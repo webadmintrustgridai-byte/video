@@ -1,0 +1,28 @@
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: gatewatch-mediamtx
+    restart: unless-stopped
+    ports:
+      - "8554:8554"       # RTSP ingest
+      - "8888:8888"       # HLS (.m3u8) egress
+      - "8889:8889"       # WebRTC (WHEP) egress
+      - "8189:8189/udp"   # WebRTC ICE UDP
+      - "8189:8189/tcp"   # WebRTC ICE TCP
+      - "9997:9997"       # MediaMTX HTTP Control API
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+
+  # Optional synthetic RTSP camera publisher for local end-to-end testing:
+  # Run with: docker compose --profile test-stream up -d
+  test-rtsp-cam:
+    image: jrottenberg/ffmpeg:6.1-alpine
+    container_name: gatewatch-test-rtsp
+    profiles: ["test-stream"]
+    depends_on:
+      - mediamtx
+    restart: unless-stopped
+    command: >
+      -re -f lavfi -i testsrc2=size=1280x720:rate=25
+      -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p
+      -g 25 -f rtsp -rtsp_transport tcp rtsp://mediamtx:8554/cam-01

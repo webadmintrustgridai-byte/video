@@ -1,0 +1,58 @@
+# MediaMTX RTSP-to-HLS / WebRTC Gateway Configuration for Gatewatch ANPR
+# Bridges IP/CCTV RTSP cameras to browser-safe LL-HLS (.m3u8) and WebRTC (WHEP).
+# Browsers NEVER connect directly to rtsp:// streams.
+
+logLevel: info
+logDestinations: [stdout]
+
+# Control API for gateway health & active path telemetry
+api: yes
+apiAddress: :9997
+apiAllowOrigin: '*'
+
+# RTSP ingest (CCTV cameras pull/push)
+rtsp: yes
+rtspAddress: :8554
+rtspTransports: [tcp, udp]
+
+# Low-Latency HLS (.m3u8) egress for Hls.js
+hls: yes
+hlsAddress: :8888
+hlsAllowOrigin: '*'
+hlsVariant: lowLatency
+hlsSegmentCount: 7
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+hlsAlwaysRemux: no
+
+# WebRTC (WHEP) egress for sub-second browser playback
+webrtc: yes
+webrtcAddress: :8889
+webrtcAllowOrigin: '*'
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+
+# Camera path definitions
+# Replace RTSP credentials/IPs with your site's CCTV cameras or publish via FFmpeg.
+paths:
+  cam-01:
+    # Example IP camera pull (on-demand to conserve bandwidth when no viewer is active)
+    # source: rtsp://admin:password@192.168.10.21:554/Streaming/Channels/101
+    source: publisher
+    sourceOnDemand: no
+
+  cam-02:
+    source: publisher
+    sourceOnDemand: no
+
+  cam-03:
+    source: publisher
+    sourceOnDemand: no
+
+  cam-04:
+    source: publisher
+    sourceOnDemand: no
+
+  # Allow any dynamic camera path pushed to rtsp://localhost:8554/<camera-slug>
+  all_others:
+    source: publisher

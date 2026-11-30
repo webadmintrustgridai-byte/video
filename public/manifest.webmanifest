@@ -1,0 +1,56 @@
+{
+  "name": "Gatewatch Vehicle Intelligence & ANPR Platform",
+  "short_name": "Gatewatch",
+  "description": "ISI Security Operations, Automated Number Plate Recognition, CCTV Monitoring & Access Control.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#10171b",
+  "theme_color": "#10171b",
+  "categories": ["security", "utilities", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Live CCTV Wall",
+      "short_name": "Camera Wall",
+      "description": "View live CCTV camera grids",
+      "url": "/?section=camera-wall",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "ANPR Detections",
+      "short_name": "Detections",
+      "description": "Live vehicle detection feed",
+      "url": "/?section=live-detections",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Currently Parked",
+      "short_name": "Parked",
+      "description": "Vehicles currently inside premises",
+      "url": "/?section=currently-parked",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Security BOLO Alerts",
+      "short_name": "Alerts",
+      "description": "Blacklist and perimeter security alerts",
+      "url": "/?section=blacklist",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
