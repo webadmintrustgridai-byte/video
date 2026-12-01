@@ -13,15 +13,12 @@
  *   6. WEEKLY_REPORT          - Weekly traffic trends, peak day/hour, unique vehicles & averages
  *   7. VEHICLE_TAGS           - AI & activity tags (Type, Color, Activity, Security status)
  *   8. SYSTEM_LOGS            - Audit and synchronization telemetry error logs
- *
- * Plus Camera Infrastructure (Preserved from Phase 2):
- *   9. Cameras               - Camera inventory & stream gateway URLs
+ *   9. Cameras                - Camera inventory & stream gateway URLs
  *  10. CameraHealthLogs       - Telemetry logs (FPS, latency, uptime, drops)
  *  11. CameraAlerts           - Camera offline & recovery alert audit trail
  */
 
 const SHEET_NAMES = {
-  // Phase 7 Modules 2-8 Sheets
   VEHICLE_MASTER: "VEHICLE_MASTER",
   VEHICLE_DETECTIONS: "VEHICLE_DETECTIONS",
   DAILY_INGRESS_EGRESS: "DAILY_INGRESS_EGRESS",
@@ -30,8 +27,6 @@ const SHEET_NAMES = {
   WEEKLY_REPORT: "WEEKLY_REPORT",
   VEHICLE_TAGS: "VEHICLE_TAGS",
   SYSTEM_LOGS: "SYSTEM_LOGS",
-
-  // Phase 2 Preserved Sheets
   CAMERAS: "Cameras",
   HEALTH_LOGS: "CameraHealthLogs",
   ALERTS: "CameraAlerts",
@@ -158,66 +153,71 @@ const SYSTEM_LOGS_HEADERS = [
   "Error_Message",
 ];
 
-// Phase 2 Preserved Headers
+// 9. Cameras Headers
 const CAMERA_HEADERS = [
   "id",
-  "camera_id",
+  "cameraId",
   "name",
   "location",
   "zone",
-  "ip_address",
-  "stream_type",
-  "stream_url",
-  "rtsp_source_url",
-  "gateway_protocol",
+  "ipAddress",
+  "streamType",
+  "streamUrl",
+  "rtspSourceUrl",
+  "gatewayProtocol",
   "resolution",
   "fps",
   "direction",
   "status",
   "enabled",
-  "installation_date",
-  "last_heartbeat",
+  "installationDate",
+  "lastHeartbeat",
   "description",
-  "preview_image",
-  "created_at",
-  "updated_at",
+  "previewImage",
+  "createdAt",
+  "updatedAt",
 ];
 
+// 10. CameraHealthLogs Headers
 const HEALTH_LOG_HEADERS = [
-  "log_id",
-  "camera_id",
+  "id",
+  "cameraId",
   "status",
   "fps",
-  "latency_ms",
-  "uptime_percent",
-  "connection_failures",
-  "reconnection_count",
-  "recorded_at",
+  "latencyMs",
+  "uptimePercent",
+  "connectionFailures",
+  "reconnectionCount",
+  "lastHeartbeat",
+  "recordedAt",
 ];
 
+// 11. CameraAlerts Headers
 const ALERT_HEADERS = [
-  "alert_id",
-  "camera_id",
-  "camera_name",
+  "id",
+  "cameraId",
+  "cameraName",
   "zone",
   "severity",
-  "event_type",
+  "eventType",
   "message",
   "acknowledged",
-  "created_at",
+  "createdAt",
 ];
 
 const MAX_DETECTION_ROWS = 5000;
 const MAX_MOVEMENT_ROWS = 5000;
+const MAX_HEALTH_LOG_ROWS = 3000;
+const MAX_ALERT_ROWS = 2000;
 const MAX_SYSTEM_LOG_ROWS = 2000;
 
 /**
  * Idempotent Database Initializer for ANPR_VEHICLE_MONITORING_DATABASE
+ * Run this once from the Apps Script Editor to create all 11 tabs and share access.
  */
 function initializeDatabase() {
   const ss = getSpreadsheet_();
-  
-  // Create / verify all 8 Phase 7 Sheets
+
   ensureSheet_(ss, SHEET_NAMES.VEHICLE_MASTER, VEHICLE_MASTER_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.VEHICLE_DETECTIONS, VEHICLE_DETECTIONS_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.DAILY_INGRESS_EGRESS, DAILY_INGRESS_EGRESS_HEADERS);
@@ -226,8 +226,6 @@ function initializeDatabase() {
   ensureSheet_(ss, SHEET_NAMES.WEEKLY_REPORT, WEEKLY_REPORT_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.VEHICLE_TAGS, VEHICLE_TAGS_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.SYSTEM_LOGS, SYSTEM_LOGS_HEADERS);
-
-  // Preserve Phase 2 Camera Sheets
   ensureSheet_(ss, SHEET_NAMES.CAMERAS, CAMERA_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.HEALTH_LOGS, HEALTH_LOG_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.ALERTS, ALERT_HEADERS);
@@ -245,11 +243,11 @@ function initializeDatabase() {
 }
 
 /**
- * Automatically grants edit access to authorized administrators and log it
+ * Automatically grants edit access to authorized administrators and logs it
  */
 function shareWithCollaborators_(ss) {
   try {
-    AUTHORIZED_COLLABORATORS.forEach(function(email) {
+    AUTHORIZED_COLLABORATORS.forEach(function (email) {
       if (email && email.indexOf("@") !== -1) {
         try {
           ss.addEditor(email);
@@ -259,7 +257,6 @@ function shareWithCollaborators_(ss) {
       }
     });
 
-    // Record initialization event in SYSTEM_LOGS
     const logSheet = ss.getSheetByName(SHEET_NAMES.SYSTEM_LOGS);
     if (logSheet && logSheet.getLastRow() === 1) {
       logSheet.appendRow([
@@ -281,60 +278,76 @@ function shareWithCollaborators_(ss) {
  */
 function doGet(e) {
   try {
-    const action = e?.parameter?.action || "health";
-    validateApiKey_(e?.parameter?.apiKey);
+    const action = (e && e.parameter && e.parameter.action) || "health";
+    validateApiKey_(e && e.parameter && e.parameter.apiKey);
 
     switch (action) {
-      case "health":
+      case "health": {
+        const ss = getSpreadsheet_();
+        const camSheet = ensureSheet_(ss, SHEET_NAMES.CAMERAS, CAMERA_HEADERS);
+        const alertSheet = ensureSheet_(ss, SHEET_NAMES.ALERTS, ALERT_HEADERS);
         return jsonResponse_({
           ok: true,
           service: "Gatewatch ANPR Google Sheets Synchronization Engine",
-          version: "2.5.0",
+          version: "3.0.0",
           timestamp: new Date().toISOString(),
           databaseName: "ANPR_VEHICLE_MONITORING_DATABASE",
+          cameraCount: Math.max(0, camSheet.getLastRow() - 1),
+          alertCount: Math.max(0, alertSheet.getLastRow() - 1),
         });
+      }
 
       case "getCurrentlyParked":
         return jsonResponse_({
           ok: true,
-          data: readSheetRows_(SHEET_NAMES.CURRENTLY_PARKED),
+          data: readSheetRows_(SHEET_NAMES.CURRENTLY_PARKED, CURRENTLY_PARKED_HEADERS),
         });
 
       case "getVehicleMaster":
         return jsonResponse_({
           ok: true,
-          data: readSheetRows_(SHEET_NAMES.VEHICLE_MASTER),
+          data: readSheetRows_(SHEET_NAMES.VEHICLE_MASTER, VEHICLE_MASTER_HEADERS),
         });
 
       case "getDailyReport":
         return jsonResponse_({
           ok: true,
-          data: readSheetRows_(SHEET_NAMES.DAILY_REPORT),
+          data: readSheetRows_(SHEET_NAMES.DAILY_REPORT, DAILY_REPORT_HEADERS),
         });
 
       case "getWeeklyReport":
         return jsonResponse_({
           ok: true,
-          data: readSheetRows_(SHEET_NAMES.WEEKLY_REPORT),
+          data: readSheetRows_(SHEET_NAMES.WEEKLY_REPORT, WEEKLY_REPORT_HEADERS),
         });
 
+      case "listCameras":
       case "getCameras":
         return jsonResponse_({
           ok: true,
-          data: readSheetRows_(SHEET_NAMES.CAMERAS),
+          data: readCameraRows_(),
         });
+
+      case "listAlerts": {
+        const limit = Number((e && e.parameter && e.parameter.limit) || 50);
+        const rows = readAlertRows_();
+        return jsonResponse_({
+          ok: true,
+          data: rows.slice(-Math.max(1, limit)).reverse(),
+        });
+      }
 
       default:
         return jsonResponse_({ ok: false, error: "Unknown GET action: " + action });
     }
   } catch (err) {
-    logSystemError_("doGet", err.message);
-    return jsonResponse_({ ok: false, error: err.message });
+    logSystemError_("doGet", err.message || String(err));
+    return jsonResponse_({ ok: false, error: err.message || String(err) });
   }
 }
 
 /**
- * HTTP POST Router for Real-time Synchronization
+ * HTTP POST Router for Real-time Synchronization & Camera Management
  */
 function doPost(e) {
   try {
@@ -343,56 +356,70 @@ function doPost(e) {
     validateApiKey_(postData.apiKey);
 
     switch (action) {
-      // 1. Synchronize Vehicle Detection Record
+      // --- ANPR & Operational Sheets ---
       case "syncDetection":
         return handleSyncDetection_(postData.detection);
 
-      // 2. Synchronize Ingress / Egress Movement Record
       case "syncMovement":
         return handleSyncMovement_(postData.movement);
 
-      // 3. Batch Update Currently Parked Vehicles
       case "syncCurrentlyParked":
         return handleSyncCurrentlyParked_(postData.parkedVehicles);
 
-      // 4. Upsert Vehicle Master Record
       case "syncVehicleMaster":
         return handleSyncVehicleMaster_(postData.vehicle);
 
-      // 5. Upsert Daily Report Aggregate
       case "syncDailyReport":
         return handleSyncDailyReport_(postData.report);
 
-      // 6. Upsert Weekly Report Aggregate
       case "syncWeeklyReport":
         return handleSyncWeeklyReport_(postData.report);
 
-      // 7. Upsert Vehicle Tagging Metadata
       case "syncVehicleTags":
         return handleSyncVehicleTags_(postData.tagRecord);
 
-      // 8. Bulk Sync All Modules (for "Sync Now" button)
       case "bulkSync":
         return handleBulkSync_(postData.payload);
 
-      // 9. Camera Telemetry (Preserved Phase 2)
+      // --- Camera Infrastructure & Health ---
+      case "createCamera":
+        return handleCreateCamera_(postData.data);
+
+      case "updateCamera":
+        return handleUpdateCamera_(postData.id, postData.data);
+
+      case "deleteCamera":
+        return handleDeleteCamera_(postData.id);
+
+      case "toggleCamera":
+        return handleToggleCamera_(postData.id, postData.enabled);
+
+      case "assignZone":
+        return handleAssignZone_(postData.id, postData.location, postData.zone);
+
+      case "seedDefaults":
+        return handleSeedDefaults_(postData.cameras);
+
       case "recordHeartbeat":
-        return handleRecordHeartbeat_(postData.heartbeat);
+        return handleRecordHeartbeat_(postData.data || postData.heartbeat);
 
       case "recordAlert":
-        return handleRecordAlert_(postData.alert);
+        return handleRecordAlert_(postData.data || postData.alert);
+
+      case "acknowledgeAlert":
+        return handleAcknowledgeAlert_(postData.id);
 
       default:
         return jsonResponse_({ ok: false, error: "Unknown POST action: " + action });
     }
   } catch (err) {
-    logSystemError_("doPost", err.message);
-    return jsonResponse_({ ok: false, error: err.message });
+    logSystemError_("doPost", err.message || String(err));
+    return jsonResponse_({ ok: false, error: err.message || String(err) });
   }
 }
 
 // ----------------------------------------------------------------------------
-// HANDLER IMPLEMENTATIONS
+// ANPR & OPERATIONAL HANDLERS
 // ----------------------------------------------------------------------------
 
 function handleSyncDetection_(detection) {
@@ -401,8 +428,7 @@ function handleSyncDetection_(detection) {
   }
 
   const ss = getSpreadsheet_();
-  const sheet = ss.getSheetByName(SHEET_NAMES.VEHICLE_DETECTIONS);
-  if (!sheet) throw new Error("VEHICLE_DETECTIONS sheet missing.");
+  const sheet = ensureSheet_(ss, SHEET_NAMES.VEHICLE_DETECTIONS, VEHICLE_DETECTIONS_HEADERS);
 
   const rowData = [
     detection.id,
@@ -431,8 +457,7 @@ function handleSyncMovement_(movement) {
   }
 
   const ss = getSpreadsheet_();
-  const sheet = ss.getSheetByName(SHEET_NAMES.DAILY_INGRESS_EGRESS);
-  if (!sheet) throw new Error("DAILY_INGRESS_EGRESS sheet missing.");
+  const sheet = ensureSheet_(ss, SHEET_NAMES.DAILY_INGRESS_EGRESS, DAILY_INGRESS_EGRESS_HEADERS);
 
   const rowData = [
     movement.id,
@@ -450,7 +475,6 @@ function handleSyncMovement_(movement) {
     movement.verificationStatus || "VERIFIED",
   ];
 
-  // Idempotent upsert by Record_ID (column 1)
   upsertRowByColumn_(sheet, 1, movement.id, rowData);
   pruneSheetRows_(sheet, MAX_MOVEMENT_ROWS);
 
@@ -459,10 +483,8 @@ function handleSyncMovement_(movement) {
 
 function handleSyncCurrentlyParked_(parkedVehicles) {
   const ss = getSpreadsheet_();
-  const sheet = ss.getSheetByName(SHEET_NAMES.CURRENTLY_PARKED);
-  if (!sheet) throw new Error("CURRENTLY_PARKED sheet missing.");
+  const sheet = ensureSheet_(ss, SHEET_NAMES.CURRENTLY_PARKED, CURRENTLY_PARKED_HEADERS);
 
-  // Clear existing active rows (preserving header row 1)
   const lastRow = sheet.getLastRow();
   if (lastRow > 1) {
     sheet.getRange(2, 1, lastRow - 1, CURRENTLY_PARKED_HEADERS.length).clearContent();
@@ -470,7 +492,7 @@ function handleSyncCurrentlyParked_(parkedVehicles) {
 
   if (Array.isArray(parkedVehicles) && parkedVehicles.length > 0) {
     const nowIso = new Date().toISOString();
-    const rows = parkedVehicles.map(function(v) {
+    const rows = parkedVehicles.map(function (v) {
       return [
         v.plateNumber || v.vehicleNumber || "",
         v.vehicleType || "Car",
@@ -497,8 +519,7 @@ function handleSyncVehicleMaster_(vehicle) {
   }
 
   const ss = getSpreadsheet_();
-  const sheet = ss.getSheetByName(SHEET_NAMES.VEHICLE_MASTER);
-  if (!sheet) throw new Error("VEHICLE_MASTER sheet missing.");
+  const sheet = ensureSheet_(ss, SHEET_NAMES.VEHICLE_MASTER, VEHICLE_MASTER_HEADERS);
 
   const uniqueKey = vehicle.registrationNumber || vehicle.vehicleId;
   const now = new Date().toISOString();
@@ -529,8 +550,7 @@ function handleSyncDailyReport_(report) {
   }
 
   const ss = getSpreadsheet_();
-  const sheet = ss.getSheetByName(SHEET_NAMES.DAILY_REPORT);
-  if (!sheet) throw new Error("DAILY_REPORT sheet missing.");
+  const sheet = ensureSheet_(ss, SHEET_NAMES.DAILY_REPORT, DAILY_REPORT_HEADERS);
 
   const rowData = [
     report.reportDate,
@@ -557,8 +577,7 @@ function handleSyncWeeklyReport_(report) {
   }
 
   const ss = getSpreadsheet_();
-  const sheet = ss.getSheetByName(SHEET_NAMES.WEEKLY_REPORT);
-  if (!sheet) throw new Error("WEEKLY_REPORT sheet missing.");
+  const sheet = ensureSheet_(ss, SHEET_NAMES.WEEKLY_REPORT, WEEKLY_REPORT_HEADERS);
 
   const rowData = [
     report.weekStartDate,
@@ -584,8 +603,7 @@ function handleSyncVehicleTags_(tagRecord) {
   }
 
   const ss = getSpreadsheet_();
-  const sheet = ss.getSheetByName(SHEET_NAMES.VEHICLE_TAGS);
-  if (!sheet) throw new Error("VEHICLE_TAGS sheet missing.");
+  const sheet = ensureSheet_(ss, SHEET_NAMES.VEHICLE_TAGS, VEHICLE_TAGS_HEADERS);
 
   const tagsFormatted = Array.isArray(tagRecord.assignedTags)
     ? tagRecord.assignedTags.join(", ")
@@ -618,14 +636,14 @@ function handleBulkSync_(payload) {
   };
 
   if (Array.isArray(payload.detections)) {
-    payload.detections.forEach(function(d) {
+    payload.detections.forEach(function (d) {
       handleSyncDetection_(d);
       results.detections++;
     });
   }
 
   if (Array.isArray(payload.movements)) {
-    payload.movements.forEach(function(m) {
+    payload.movements.forEach(function (m) {
       handleSyncMovement_(m);
       results.movements++;
     });
@@ -637,7 +655,7 @@ function handleBulkSync_(payload) {
   }
 
   if (Array.isArray(payload.vehicleTags)) {
-    payload.vehicleTags.forEach(function(t) {
+    payload.vehicleTags.forEach(function (t) {
       handleSyncVehicleTags_(t);
       results.tags++;
     });
@@ -655,6 +673,221 @@ function handleBulkSync_(payload) {
 }
 
 // ----------------------------------------------------------------------------
+// CAMERA INFRASTRUCTURE, HEARTBEAT & ALERT HANDLERS
+// ----------------------------------------------------------------------------
+
+function cameraToRow_(cam) {
+  const now = new Date().toISOString();
+  return [
+    cam.id || "cam-" + Date.now().toString(36),
+    cam.cameraId || cam.camera_id || "",
+    cam.name || "",
+    cam.location || "",
+    cam.zone || "",
+    cam.ipAddress || cam.ip_address || "",
+    cam.streamType || cam.stream_type || "simulated",
+    cam.streamUrl || cam.stream_url || "",
+    cam.rtspSourceUrl || cam.rtsp_source_url || "",
+    cam.gatewayProtocol || cam.gateway_protocol || "hls",
+    cam.resolution || "1920x1080",
+    Number(cam.fps || 25),
+    cam.direction || "Entry",
+    cam.status || "ONLINE",
+    cam.enabled !== false,
+    cam.installationDate || cam.installation_date || now.slice(0, 10),
+    cam.lastHeartbeat || cam.last_heartbeat || now,
+    cam.description || "",
+    cam.previewImage || cam.preview_image || "",
+    cam.createdAt || cam.created_at || now,
+    now,
+  ];
+}
+
+function readCameraRows_() {
+  const rows = readSheetRows_(SHEET_NAMES.CAMERAS, CAMERA_HEADERS);
+  return rows.map(function (r) {
+    return {
+      id: String(r.id || ""),
+      cameraId: String(r.cameraId || r.camera_id || ""),
+      name: String(r.name || ""),
+      location: String(r.location || ""),
+      zone: String(r.zone || ""),
+      ipAddress: String(r.ipAddress || r.ip_address || ""),
+      streamType: String(r.streamType || r.stream_type || "simulated"),
+      streamUrl: String(r.streamUrl || r.stream_url || ""),
+      rtspSourceUrl: String(r.rtspSourceUrl || r.rtsp_source_url || ""),
+      gatewayProtocol: String(r.gatewayProtocol || r.gateway_protocol || "hls"),
+      resolution: String(r.resolution || "1920x1080"),
+      fps: Number(r.fps || 25),
+      direction: String(r.direction || "Entry"),
+      status: String(r.status || "ONLINE"),
+      enabled: r.enabled === true || String(r.enabled).toLowerCase() === "true",
+      installationDate: String(r.installationDate || r.installation_date || ""),
+      lastHeartbeat: String(r.lastHeartbeat || r.last_heartbeat || ""),
+      description: String(r.description || ""),
+      previewImage: String(r.previewImage || r.preview_image || ""),
+      createdAt: String(r.createdAt || r.created_at || ""),
+      updatedAt: String(r.updatedAt || r.updated_at || ""),
+    };
+  });
+}
+
+function handleCreateCamera_(data) {
+  if (!data) throw new Error("Camera data is required.");
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.CAMERAS, CAMERA_HEADERS);
+  const now = new Date().toISOString();
+  const record = Object.assign({}, data, {
+    id: data.id || "cam-" + Date.now().toString(36),
+    status: data.status || "ONLINE",
+    enabled: data.enabled !== false,
+    createdAt: data.createdAt || now,
+    updatedAt: now,
+    lastHeartbeat: data.lastHeartbeat || now,
+  });
+  upsertRowByColumn_(sheet, 1, record.id, cameraToRow_(record));
+  return jsonResponse_({ ok: true, data: record });
+}
+
+function handleUpdateCamera_(id, updates) {
+  if (!id) throw new Error("Camera id is required.");
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.CAMERAS, CAMERA_HEADERS);
+  const existing = readCameraRows_().find(function (c) {
+    return c.id === id;
+  });
+  const merged = Object.assign({}, existing || { id: id }, updates || {}, {
+    id: id,
+    updatedAt: new Date().toISOString(),
+  });
+  upsertRowByColumn_(sheet, 1, id, cameraToRow_(merged));
+  return jsonResponse_({ ok: true, data: merged });
+}
+
+function handleDeleteCamera_(id) {
+  if (!id) throw new Error("Camera id is required.");
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.CAMERAS, CAMERA_HEADERS);
+  const deleted = deleteRowByColumn_(sheet, 1, id);
+  return jsonResponse_({ ok: true, deleted: deleted });
+}
+
+function handleToggleCamera_(id, enabled) {
+  return handleUpdateCamera_(id, { enabled: Boolean(enabled) });
+}
+
+function handleAssignZone_(id, location, zone) {
+  return handleUpdateCamera_(id, { location: location || "", zone: zone || "" });
+}
+
+function handleSeedDefaults_(cameras) {
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.CAMERAS, CAMERA_HEADERS);
+  if (sheet.getLastRow() <= 1 && Array.isArray(cameras) && cameras.length > 0) {
+    const rows = cameras.map(cameraToRow_);
+    sheet.getRange(2, 1, rows.length, CAMERA_HEADERS.length).setValues(rows);
+  }
+  return jsonResponse_({ ok: true, data: readCameraRows_() });
+}
+
+function handleRecordHeartbeat_(entries) {
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.HEALTH_LOGS, HEALTH_LOG_HEADERS);
+  const list = Array.isArray(entries) ? entries : entries ? [entries] : [];
+  if (list.length === 0) {
+    return jsonResponse_({ ok: true, recorded: 0 });
+  }
+
+  const now = new Date().toISOString();
+  const rows = list.map(function (h) {
+    return [
+      h.id || "HB-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5),
+      h.cameraId || "",
+      h.status || "ONLINE",
+      Number(h.fps || 0),
+      Number(h.latencyMs || 0),
+      Number(h.uptimePercent || 0),
+      Number(h.connectionFailures || 0),
+      Number(h.reconnectionCount || 0),
+      h.lastHeartbeat || now,
+      h.recordedAt || now,
+    ];
+  });
+
+  const startRow = sheet.getLastRow() + 1;
+  sheet.getRange(startRow, 1, rows.length, HEALTH_LOG_HEADERS.length).setValues(rows);
+  pruneSheetRows_(sheet, MAX_HEALTH_LOG_ROWS);
+
+  return jsonResponse_({ ok: true, recorded: rows.length });
+}
+
+function readAlertRows_() {
+  const rows = readSheetRows_(SHEET_NAMES.ALERTS, ALERT_HEADERS);
+  return rows.map(function (r) {
+    return {
+      id: String(r.id || r.alert_id || ""),
+      cameraId: String(r.cameraId || r.camera_id || ""),
+      cameraName: String(r.cameraName || r.camera_name || ""),
+      zone: String(r.zone || ""),
+      severity: String(r.severity || "warning"),
+      eventType: String(r.eventType || r.event_type || ""),
+      message: String(r.message || ""),
+      acknowledged: r.acknowledged === true || String(r.acknowledged).toLowerCase() === "true",
+      createdAt: String(r.createdAt || r.created_at || ""),
+    };
+  });
+}
+
+function handleRecordAlert_(alert) {
+  if (!alert) throw new Error("Alert payload is required.");
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.ALERTS, ALERT_HEADERS);
+  const record = {
+    id: alert.id || "ALT-" + Date.now().toString(36).toUpperCase(),
+    cameraId: alert.cameraId || "",
+    cameraName: alert.cameraName || "",
+    zone: alert.zone || "",
+    severity: alert.severity || "warning",
+    eventType: alert.eventType || "camera_alert",
+    message: alert.message || "",
+    acknowledged: Boolean(alert.acknowledged),
+    createdAt: alert.createdAt || new Date().toISOString(),
+  };
+
+  upsertRowByColumn_(sheet, 1, record.id, [
+    record.id,
+    record.cameraId,
+    record.cameraName,
+    record.zone,
+    record.severity,
+    record.eventType,
+    record.message,
+    record.acknowledged,
+    record.createdAt,
+  ]);
+  pruneSheetRows_(sheet, MAX_ALERT_ROWS);
+
+  return jsonResponse_({ ok: true, data: record });
+}
+
+function handleAcknowledgeAlert_(id) {
+  if (!id) throw new Error("Alert id is required.");
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.ALERTS, ALERT_HEADERS);
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (let i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]).trim() === String(id).trim()) {
+        sheet.getRange(i + 2, 8).setValue(true);
+        return jsonResponse_({ ok: true, updated: true });
+      }
+    }
+  }
+  return jsonResponse_({ ok: true, updated: false });
+}
+
+// ----------------------------------------------------------------------------
 // UTILITY & PERSISTENCE HELPERS
 // ----------------------------------------------------------------------------
 
@@ -668,7 +901,7 @@ function ensureSheet_(ss, sheetName, headers) {
     sheet = ss.insertSheet(sheetName);
   }
 
-  if (sheet.getLastRow() === 0) {
+  if (sheet.getLastRow() === 0 && headers && headers.length > 0) {
     sheet.appendRow(headers);
     const headerRange = sheet.getRange(1, 1, 1, headers.length);
     headerRange
@@ -713,13 +946,28 @@ function upsertRowByColumn_(sheet, colIndex, matchValue, newRowData) {
       }
     }
   }
-  // Not found: append
   sheet.appendRow(newRowData);
 }
 
-function readSheetRows_(sheetName) {
+function deleteRowByColumn_(sheet, colIndex, matchValue) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return false;
+
+  const values = sheet.getRange(2, colIndex, lastRow - 1, 1).getValues();
+  const strMatch = String(matchValue).trim().toLowerCase();
+
+  for (let i = values.length - 1; i >= 0; i--) {
+    if (String(values[i][0]).trim().toLowerCase() === strMatch) {
+      sheet.deleteRow(i + 2);
+      return true;
+    }
+  }
+  return false;
+}
+
+function readSheetRows_(sheetName, fallbackHeaders) {
   const ss = getSpreadsheet_();
-  const sheet = ss.getSheetByName(sheetName);
+  const sheet = ensureSheet_(ss, sheetName, fallbackHeaders || []);
   if (!sheet) return [];
 
   const lastRow = sheet.getLastRow();
@@ -729,7 +977,7 @@ function readSheetRows_(sheetName) {
   const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
   const data = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
 
-  return data.map(function(row) {
+  return data.map(function (row) {
     const obj = {};
     for (let c = 0; c < headers.length; c++) {
       obj[headers[c]] = row[c];
@@ -749,7 +997,7 @@ function pruneSheetRows_(sheet, maxRows) {
 function logSystemError_(source, errorMessage) {
   try {
     const ss = getSpreadsheet_();
-    const sheet = ss.getSheetByName(SHEET_NAMES.SYSTEM_LOGS);
+    const sheet = ensureSheet_(ss, SHEET_NAMES.SYSTEM_LOGS, SYSTEM_LOGS_HEADERS);
     if (!sheet) return;
 
     sheet.appendRow([
