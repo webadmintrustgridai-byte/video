@@ -555,11 +555,6 @@ export async function computeOperationalAnalytics(params: {
   const bounds = resolveDateRangeBounds(timeRange, customStart, customEnd);
   const prevBounds = resolvePreviousPeriodBounds(bounds);
 
-  const startMs = new Date(bounds.startIso).getTime();
-  const endMs = new Date(bounds.endIso).getTime();
-  const prevStartMs = new Date(prevBounds.startIso).getTime();
-  const prevEndMs = new Date(prevBounds.endIso).getTime();
-
   let visits = localVisits;
   let detections = localDetections;
   let vehicles = localVehicles;
@@ -703,6 +698,61 @@ export async function computeOperationalAnalytics(params: {
       // Fallback seamlessly to local records
     }
   }
+
+  return computeOperationalAnalyticsSync({
+    timeRange,
+    customStart,
+    customEnd,
+    filters,
+    timezone,
+    localVisits: visits,
+    localDetections: detections,
+    localVehicles: vehicles,
+    localAlerts: alerts,
+    cameras,
+    parkingCapacity,
+    zoneCapacities,
+  });
+}
+
+/**
+ * Synchronous core computation for local/in-memory analytics rendering without UI flicker.
+ */
+export function computeOperationalAnalyticsSync(params: {
+  timeRange: AnalyticsTimeRange;
+  customStart?: string | undefined;
+  customEnd?: string | undefined;
+  filters?: AnalyticsGlobalFilters | undefined;
+  timezone?: string | undefined;
+  localVisits: VehicleMovementRecord[];
+  localDetections: DetectionRecord[];
+  localVehicles: VehicleRecord[];
+  localAlerts: SecurityAlert[];
+  cameras: CameraRecord[];
+  parkingCapacity?: number | null | undefined;
+  zoneCapacities?: Record<string, number> | undefined;
+}): OperationalAnalyticsReportData {
+  const {
+    timeRange,
+    customStart,
+    customEnd,
+    filters = {},
+    timezone = "UTC",
+    localVisits: visits,
+    localDetections: detections,
+    localVehicles: vehicles,
+    localAlerts: alerts,
+    cameras,
+    parkingCapacity = null,
+    zoneCapacities = {},
+  } = params;
+
+  const bounds = resolveDateRangeBounds(timeRange, customStart, customEnd);
+  const prevBounds = resolvePreviousPeriodBounds(bounds);
+  const startMs = new Date(bounds.startIso).getTime();
+  const endMs = new Date(bounds.endIso).getTime();
+  const prevStartMs = new Date(prevBounds.startIso).getTime();
+  const prevEndMs = new Date(prevBounds.endIso).getTime();
 
   // Build active-inside plate set (for status filtering on raw detections)
   const allFilteredActiveVisits = visits.filter(

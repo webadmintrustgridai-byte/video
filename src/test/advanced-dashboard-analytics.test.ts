@@ -6,9 +6,11 @@ import {
 } from "@/lib/anpr/anpr-types";
 import {
   computeOperationalAnalytics,
+  computeOperationalAnalyticsSync,
   isUnknownPlateNumber,
   resolveDateRangeBounds,
 } from "@/lib/anpr/analytics-engine";
+import { computeCommandCenterData } from "@/lib/anpr/command-center-engine";
 import {
   exportReportToCsv,
   exportReportToExcel,
@@ -637,5 +639,57 @@ describe("Enterprise ANPR Vehicle Intelligence Dashboard — Advanced Analytics 
     });
     expect(customWin.kpis.totalEntries).toBe(2);
     expect(customWin.activeTimeWindowLabel).toBe("Custom (09:00 – 09:30)");
+  });
+
+  it("computes Command Center 4x2 KPIs, Gate SLA <60s, Sankey flows, Calendar Heatmap, and AI insights", () => {
+    const syncAnalytics = computeOperationalAnalyticsSync({
+      timeRange: "custom",
+      customStart: dayCurrent,
+      customEnd: dayCurrent,
+      timezone: "UTC",
+      localVisits: visits,
+      localDetections: detections,
+      localVehicles: vehicles,
+      localAlerts: alerts,
+      cameras,
+    });
+
+    const cmd = computeCommandCenterData({
+      analytics: syncAnalytics,
+      timeRange: "custom",
+      customStart: dayCurrent,
+      customEnd: dayCurrent,
+      filters: {},
+      timezone: "UTC",
+      cameras,
+      healthById: {},
+      cameraAlerts: [],
+      detections,
+      visits,
+      vehicles,
+      blacklist: [],
+      securityAlerts: alerts,
+      barrierGates: [],
+      auditLogs: [],
+      failureLogs: [],
+    });
+
+    // 4x2 KPI Grid
+    expect(cmd.kpis.length).toBe(8);
+    expect(cmd.kpis.every((k) => k.sparkline.length > 0)).toBe(true);
+
+    // Gate Performance & SLA
+    expect(cmd.gatePerformance.slaTargetSeconds).toBe(60);
+    expect(cmd.gatePerformance.gates.length).toBe(cameras.length);
+    expect(cmd.rightPanel.gateStatuses[0]?.gateCode).toBe("Gate A");
+
+    // 35-day calendar heatmap & Sankey flows
+    expect(cmd.trafficAnalytics.calendarHeatmap.length).toBe(35);
+    expect(cmd.anprIntelligence.sankeyFlow.entryToZoneLinks.length).toBeGreaterThan(0);
+
+    // Operational Insights & Scorecards
+    expect(cmd.operationalInsights.aiInsights.length).toBeGreaterThan(0);
+    expect(cmd.operationalInsights.scorecards.length).toBe(4);
+    expect(cmd.gateMapNodes.length).toBe(cameras.length);
   });
 });

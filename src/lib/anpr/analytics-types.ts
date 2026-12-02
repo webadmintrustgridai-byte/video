@@ -551,3 +551,322 @@ export interface WebhookDeliveryLog {
   sentAt: string;
   errorDetails?: string | undefined;
 }
+
+// ============================================================================
+// 5. Enterprise Operations Command Center Models
+// ============================================================================
+
+export type CommandCenterTabId =
+  "overview" | "traffic" | "categories" | "gates" | "security" | "intelligence" | "insights";
+
+export type CommandCenterKpiStatus = "positive" | "nominal" | "warning" | "critical";
+
+export interface CommandCenterKpiCard {
+  id:
+    | "total_vehicles_today"
+    | "gate_entries"
+    | "gate_exits"
+    | "current_onsite"
+    | "avg_waiting_time"
+    | "avg_stay_duration"
+    | "rejected_denied"
+    | "security_compliance";
+  label: string;
+  value: string;
+  rawValue: number;
+  trendPercent: number;
+  trendDirection: "up" | "down" | "flat";
+  vsYesterdayText: string;
+  status: CommandCenterKpiStatus;
+  statusLabel: string;
+  sparkline: Array<{ label: string; value: number }>;
+  detail: string;
+}
+
+export type GateOperationalStatus = "Open" | "Busy" | "Maintenance" | "Closed";
+
+export interface CommandCenterGateMetric {
+  gateCode: string; // "Gate A", "Gate B", ...
+  gateId: string;
+  name: string;
+  cameraId: string;
+  zone: string;
+  direction: string;
+  status: GateOperationalStatus;
+  barrierState: string;
+  barrierMode: string;
+  cameraHealthStatus: string;
+  inCount: number;
+  outCount: number;
+  totalCount: number;
+  queueLength: number;
+  avgWaitSeconds: number;
+  avgProcessSeconds: number;
+  peakHour: string;
+  utilizationPercent: number;
+  congestionScore: number;
+  slaAchievementPercent: number;
+  latencyMs: number;
+  uptimePercent: number;
+}
+
+export type EnterpriseAlertCategory =
+  | "Unauthorized vehicle"
+  | "Expired permit"
+  | "Blacklisted vehicle"
+  | "Tailgating detection"
+  | "Insurance expired"
+  | "Driver mismatch"
+  | "OCR fault"
+  | "Camera offline";
+
+export interface CommandCenterAlertItem {
+  id: string;
+  category: EnterpriseAlertCategory;
+  title: string;
+  plateNumber: string;
+  location: string;
+  cameraId: string;
+  severity: "critical" | "warning" | "info";
+  status: string;
+  timestamp: string;
+  detail: string;
+}
+
+export interface CommandCenterRightPanelData {
+  gateStatuses: CommandCenterGateMetric[];
+  securityOverview: {
+    checksCompleted: number;
+    checksPending: number;
+    failedVerification: number;
+    complianceRatePercent: number;
+  };
+  recentAlerts: CommandCenterAlertItem[];
+  systemHealth: {
+    anprCamerasOnline: number;
+    anprCamerasTotal: number;
+    barriersOperational: number;
+    barriersTotal: number;
+    barriersLockedOrHeld: number;
+    networkStatus: "Optimal" | "Degraded" | "Offline";
+    avgLatencyMs: number;
+    sensorsOnline: number;
+    sensorsTotal: number;
+  };
+}
+
+export interface CalendarActivityCell {
+  date: string; // YYYY-MM-DD
+  dayNumber: string;
+  monthShort: string;
+  weekday: string;
+  count: number;
+  entries: number;
+  exits: number;
+  level: HeatmapIntensityLevel;
+}
+
+export interface SankeyFlowData {
+  entryNodes: Array<{ id: string; label: string; count: number }>;
+  zoneNodes: Array<{ id: string; label: string; count: number }>;
+  exitNodes: Array<{ id: string; label: string; count: number }>;
+  entryToZoneLinks: Array<{ from: string; to: string; count: number }>;
+  zoneToExitLinks: Array<{ from: string; to: string; count: number }>;
+  totalFlowCount: number;
+}
+
+export interface GateMapTopologyNode {
+  gateCode: string;
+  gateId: string;
+  cameraId: string;
+  name: string;
+  zone: string;
+  x: number; // 0..100 SVG coordinate
+  y: number; // 0..100 SVG coordinate
+  status: GateOperationalStatus;
+  queueLength: number;
+  inCount: number;
+  outCount: number;
+  avgWaitSeconds: number;
+}
+
+export interface CommandCenterData {
+  kpis: CommandCenterKpiCard[];
+  rightPanel: CommandCenterRightPanelData;
+  trafficAnalytics: {
+    forecastSeries: Array<{
+      hour: string;
+      actualVolume: number;
+      predictedVolume: number;
+      entries: number;
+      exits: number;
+      avgWaitSeconds: number;
+      avgDwellMinutes: number;
+    }>;
+    peakHourSummary: {
+      hour: string;
+      volume: number;
+      sharePercent: number;
+    };
+    peakDaySummary: {
+      day: string;
+      volume: number;
+      sharePercent: number;
+    };
+    calendarHeatmap: CalendarActivityCell[];
+  };
+  vehicleCategoryGroups: {
+    passenger: {
+      title: string;
+      subtitle: string;
+      count: number;
+      sharePercent: number;
+      avgStayFormatted: string;
+      trend: Array<{ label: string; value: number }>;
+    };
+    commercial: {
+      title: string;
+      subtitle: string;
+      entries: number;
+      exits: number;
+      avgProcessingSeconds: number;
+      trend: Array<{ label: string; entries: number; exits: number }>;
+    };
+    heavy: {
+      title: string;
+      subtitle: string;
+      throughput: number;
+      avgTurnaroundFormatted: string;
+      avgTurnaroundMinutes: number;
+      trend: Array<{ label: string; throughput: number; turnaroundMinutes: number }>;
+    };
+    twoWheelers: {
+      title: string;
+      subtitle: string;
+      count: number;
+      peakHour: string;
+      usagePattern: Array<{ hour: string; count: number }>;
+    };
+  };
+  gatePerformance: {
+    gates: CommandCenterGateMetric[];
+    slaTargetSeconds: number;
+    overallSlaPercent: number;
+    waitingTrend: Array<Record<string, string | number>>;
+  };
+  securityCompliance: {
+    checksCompleted: number;
+    checksPending: number;
+    checksFailed: number;
+    permitVerificationRate: number;
+    licenseValidationRate: number;
+    insuranceValidationRate: number;
+    blacklistMatches: number;
+    unauthorizedAttempts: number;
+    anprRecognitionAccuracy: number;
+    complianceScore: number;
+    ocrAccuracyTrend: Array<{
+      slot: string;
+      accuracy: number;
+      failures: number;
+      totalReads: number;
+    }>;
+    incidentTimeline: CommandCenterAlertItem[];
+  };
+  anprIntelligence: {
+    sankeyFlow: SankeyFlowData;
+    frequentlyVisiting: Array<{
+      plateNumber: string;
+      vehicleType: VehicleType;
+      category: string;
+      visitCount: number;
+      primaryGate: string;
+      avgStayFormatted: string;
+      lastSeen: string;
+    }>;
+    vehicleJourneys: Array<{
+      id: string;
+      plateNumber: string;
+      vehicleType: VehicleType;
+      category: string;
+      entryGate: string;
+      internalZone: string;
+      exitGate: string;
+      stayFormatted: string;
+      status: "IN" | "OUT" | "UNMATCHED";
+      timestamp: string;
+    }>;
+    entryExitCorrelation: {
+      matchedPairs: number;
+      activeInside: number;
+      unmatchedExits: number;
+      matchedRatePercent: number;
+      sameGateReturnPercent: number;
+      crossGateTransferPercent: number;
+    };
+    cameraPerformance: Array<{
+      cameraId: string;
+      name: string;
+      zone: string;
+      status: string;
+      totalReads: number;
+      avgConfidence: number;
+      verifiedRate: number;
+      lowConfidenceReads: number;
+      fps: number;
+      latencyMs: number;
+      uptimePercent: number;
+    }>;
+    suspiciousPatterns: Array<{
+      id: string;
+      patternType: string;
+      plateNumber: string;
+      cameraId: string;
+      severity: "critical" | "warning" | "info";
+      description: string;
+      timestamp: string;
+    }>;
+  };
+  operationalInsights: {
+    topCongestedGates: CommandCenterGateMetric[];
+    longestWaitingVehicles: Array<{
+      id: string;
+      plateNumber: string;
+      vehicleType: VehicleType;
+      category: string;
+      gate: string;
+      waitOrStayFormatted: string;
+      minutes: number;
+      isInside: boolean;
+    }>;
+    bottlenecks: Array<{
+      gateCode: string;
+      gateName: string;
+      issue: string;
+      congestionScore: number;
+      avgWaitSeconds: number;
+    }>;
+    aiInsights: Array<{
+      id: string;
+      category: "Congestion" | "Wait Time" | "Throughput" | "Security";
+      headline: string;
+      metricBadge: string;
+      tone: "warning" | "positive" | "info" | "critical";
+    }>;
+    recommendations: Array<{
+      id: string;
+      priority: "High" | "Medium" | "Low";
+      title: string;
+      action: string;
+      impact: string;
+    }>;
+    scorecards: Array<{
+      id: string;
+      label: string;
+      score: number;
+      target: string;
+      status: "Optimal" | "Attention" | "Critical";
+    }>;
+  };
+  gateMapNodes: GateMapTopologyNode[];
+}

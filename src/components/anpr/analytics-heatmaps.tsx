@@ -94,7 +94,7 @@ export function AnalyticsHeatmapsPanel({
 
   return (
     <section
-      className="rounded-xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs space-y-4"
+      className="ops-glass-card rounded-xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs space-y-4"
       aria-label="Interactive Traffic Heatmaps"
     >
       {/* Header & Switcher */}

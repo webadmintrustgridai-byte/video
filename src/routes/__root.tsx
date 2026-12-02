@@ -87,8 +87,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "description",
         content: "ISI security operations and vehicle intelligence dashboard.",
       },
-      { name: "author", content: "ISI Security Operations" },
-      { name: "theme-color", content: "#f8fafc" },
+      { name: "author", content: "TrustGrid.ai · Gatewatch Security Operations" },
+      { name: "theme-color", content: "#0a1120" },
       { property: "og:title", content: "Gatewatch | Vehicle Intelligence" },
       {
         property: "og:description",
@@ -122,7 +122,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className="dark">
       <head>
         <HeadContent />
       </head>

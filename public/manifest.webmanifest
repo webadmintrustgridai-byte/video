@@ -8,7 +8,11 @@
   "orientation": "any",
   "background_color": "#ffffff",
   "theme_color": "#f8fafc",
-  "categories": ["security", "utilities", "productivity"],
+  "categories": [
+    "security",
+    "utilities",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -29,28 +33,48 @@
       "short_name": "Camera Wall",
       "description": "View live CCTV camera grids",
       "url": "/?section=camera-wall",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "ANPR Detections",
       "short_name": "Detections",
       "description": "Live vehicle detection feed",
       "url": "/?section=live-detections",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "Currently Parked",
       "short_name": "Parked",
       "description": "Vehicles currently inside premises",
       "url": "/?section=currently-parked",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "Security BOLO Alerts",
       "short_name": "Alerts",
       "description": "Blacklist and perimeter security alerts",
       "url": "/?section=blacklist",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }
