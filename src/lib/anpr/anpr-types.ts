@@ -1,23 +1,74 @@
 export type VehicleType =
-  | "Car"
-  | "SUV"
-  | "Truck"
-  | "Bus"
-  | "Motorcycle"
-  | "Van"
-  | "Commercial";
+  "Car" | "SUV" | "Truck" | "Bus" | "Motorcycle" | "Van" | "Auto Rickshaw" | "Commercial" | "Other";
+
+export const ALL_VEHICLE_TYPES: readonly VehicleType[] = [
+  "Motorcycle",
+  "Car",
+  "SUV",
+  "Bus",
+  "Truck",
+  "Van",
+  "Auto Rickshaw",
+  "Commercial",
+  "Other",
+] as const;
+
+export const VEHICLE_TYPE_LABELS: Record<VehicleType, string> = {
+  Motorcycle: "Two Wheelers",
+  Car: "Cars",
+  SUV: "SUVs",
+  Bus: "Buses",
+  Truck: "Trucks",
+  Van: "Vans",
+  "Auto Rickshaw": "Auto Rickshaws",
+  Commercial: "Heavy Commercial",
+  Other: "Other / Unknown",
+};
+
+export function normalizeVehicleType(raw: string | null | undefined): VehicleType {
+  if (!raw) return "Other";
+  const v = raw.trim().toLowerCase();
+  if (v === "car" || v === "sedan" || v === "hatchback" || v === "coupe") return "Car";
+  if (v === "suv" || v === "muv" || v === "crossover" || v === "jeep") return "SUV";
+  if (
+    v === "motorcycle" ||
+    v === "bike" ||
+    v === "scooter" ||
+    v === "two wheeler" ||
+    v === "two-wheeler" ||
+    v === "2w"
+  ) {
+    return "Motorcycle";
+  }
+  if (v === "bus" || v === "shuttle" || v === "coach") return "Bus";
+  if (v === "truck" || v === "lorry" || v === "tipper") return "Truck";
+  if (v === "van" || v === "minivan" || v === "tempo" || v === "pickup") return "Van";
+  if (
+    v === "auto rickshaw" ||
+    v === "auto-rickshaw" ||
+    v === "autorickshaw" ||
+    v === "auto" ||
+    v === "rickshaw" ||
+    v === "3w" ||
+    v === "three wheeler"
+  ) {
+    return "Auto Rickshaw";
+  }
+  if (
+    v === "commercial" ||
+    v === "heavy commercial" ||
+    v === "hcv" ||
+    v === "lcv" ||
+    v === "trailer" ||
+    v === "tanker"
+  ) {
+    return "Commercial";
+  }
+  return "Other";
+}
 
 export type VehicleColor =
-  | "White"
-  | "Silver"
-  | "Black"
-  | "Grey"
-  | "Blue"
-  | "Red"
-  | "Yellow"
-  | "Green"
-  | "Brown"
-  | "Unknown";
+  "White" | "Silver" | "Black" | "Grey" | "Blue" | "Red" | "Yellow" | "Green" | "Brown" | "Unknown";
 
 export type ConfidenceTier = "high" | "medium" | "low";
 
@@ -30,7 +81,8 @@ export type VerificationStatus =
 
 export type ProcessingStatus = "queued" | "processing" | "completed" | "failed" | "retrying";
 
-export type AIProviderType = "builtin_cv_ocr" | "edge_yolo" | "cloud_vision" | "simulated_benchmark";
+export type AIProviderType =
+  "builtin_cv_ocr" | "edge_yolo" | "cloud_vision" | "simulated_benchmark";
 
 export interface BoundingBox {
   x: number; // 0 to 1 normalized, or pixel coordinates

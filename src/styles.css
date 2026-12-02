@@ -56,9 +56,53 @@
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
-:root {
+/* Default: Clean Enterprise SaaS Light Theme */
+:root,
+:root.light,
+.light {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: oklch(0.978 0.005 247);
+  --foreground: oklch(0.18 0.02 252);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.02 252);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.02 252);
+  --primary: oklch(0.49 0.145 172);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.945 0.008 247);
+  --secondary-foreground: oklch(0.24 0.02 252);
+  --muted: oklch(0.955 0.006 247);
+  --muted-foreground: oklch(0.46 0.02 252);
+  --accent: oklch(0.94 0.028 172);
+  --accent-foreground: oklch(0.28 0.09 172);
+  --destructive: oklch(0.56 0.21 27);
+  --destructive-foreground: oklch(0.99 0 0);
+  --border: oklch(0.9 0.009 247);
+  --input: oklch(0.88 0.01 247);
+  --ring: oklch(0.49 0.145 172);
+  --chart-1: oklch(0.5 0.14 172);
+  --chart-2: oklch(0.55 0.15 232);
+  --chart-3: oklch(0.66 0.16 74);
+  --chart-4: oklch(0.55 0.17 288);
+  --chart-5: oklch(0.57 0.2 27);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.18 0.02 252);
+  --sidebar-primary: oklch(0.49 0.145 172);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.95 0.022 172);
+  --sidebar-accent-foreground: oklch(0.28 0.09 172);
+  --sidebar-border: oklch(0.9 0.009 247);
+  --sidebar-ring: oklch(0.49 0.145 172);
+  --ops-panel: oklch(0.968 0.006 247);
+  --ops-positive: oklch(0.47 0.145 162);
+  --ops-warning: oklch(0.62 0.16 68);
+}
+
+/* Optional Dark CCTV Mode (when .dark class is toggled) */
+:root.dark,
+.dark {
   color-scheme: dark;
-  --radius: 0.5rem;
   --background: oklch(0.16 0.014 243);
   --foreground: oklch(0.93 0.012 222);
   --card: oklch(0.19 0.016 243);
@@ -79,9 +123,9 @@
   --input: oklch(0.31 0.016 243);
   --ring: oklch(0.76 0.12 166);
   --chart-1: oklch(0.78 0.15 166);
-  --chart-2: oklch(0.8 0.13 78);
-  --chart-3: oklch(0.72 0.12 219);
-  --chart-4: oklch(0.7 0.16 35);
+  --chart-2: oklch(0.72 0.12 219);
+  --chart-3: oklch(0.8 0.13 78);
+  --chart-4: oklch(0.7 0.16 300);
   --chart-5: oklch(0.68 0.17 28);
   --sidebar: oklch(0.18 0.016 243);
   --sidebar-foreground: oklch(0.93 0.012 222);
@@ -96,50 +140,6 @@
   --ops-warning: oklch(0.81 0.13 79);
 }
 
-.dark {
-  color-scheme: dark;
-}
-
-:root.light,
-.light {
-  color-scheme: light;
-  --background: oklch(0.985 0.005 243);
-  --foreground: oklch(0.18 0.015 243);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.015 243);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.015 243);
-  --primary: oklch(0.48 0.15 166);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.94 0.008 243);
-  --secondary-foreground: oklch(0.22 0.015 243);
-  --muted: oklch(0.94 0.006 243);
-  --muted-foreground: oklch(0.46 0.02 243);
-  --accent: oklch(0.93 0.025 167);
-  --accent-foreground: oklch(0.25 0.08 166);
-  --destructive: oklch(0.58 0.22 28);
-  --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.88 0.01 243);
-  --input: oklch(0.88 0.01 243);
-  --ring: oklch(0.48 0.15 166);
-  --chart-1: oklch(0.55 0.15 166);
-  --chart-2: oklch(0.65 0.16 78);
-  --chart-3: oklch(0.52 0.14 219);
-  --chart-4: oklch(0.55 0.18 35);
-  --chart-5: oklch(0.58 0.22 28);
-  --sidebar: oklch(0.975 0.005 243);
-  --sidebar-foreground: oklch(0.18 0.015 243);
-  --sidebar-primary: oklch(0.48 0.15 166);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.93 0.02 167);
-  --sidebar-accent-foreground: oklch(0.25 0.08 166);
-  --sidebar-border: oklch(0.88 0.01 243);
-  --sidebar-ring: oklch(0.48 0.15 166);
-  --ops-panel: oklch(0.96 0.006 243);
-  --ops-positive: oklch(0.48 0.15 166);
-  --ops-warning: oklch(0.68 0.16 79);
-}
-
 @layer base {
   * {
     border-color: var(--color-border);
@@ -149,6 +149,8 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
   }
 }
 
@@ -166,11 +168,31 @@
     inset: -60% 0 auto;
     height: 45%;
     content: "";
-    background: linear-gradient(180deg, transparent, color-mix(in oklab, var(--ops-positive) 10%, transparent), transparent);
+    background: linear-gradient(
+      180deg,
+      transparent,
+      color-mix(in oklab, var(--ops-positive) 10%, transparent),
+      transparent
+    );
     animation: camera-sweep 7s linear infinite;
   }
 
   @keyframes camera-sweep {
-    to { transform: translateY(320%); }
+    to {
+      transform: translateY(320%);
+    }
+  }
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    max-width: 100% !important;
   }
 }

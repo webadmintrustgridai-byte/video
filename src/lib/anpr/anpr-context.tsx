@@ -81,7 +81,14 @@ const STORAGE_KEYS = {
 };
 
 function createInitialDetections(): DetectionRecord[] {
-  const baseTime = "2026-11-30T12:42:18.000Z";
+  const now = new Date();
+  const tMinusMinutes = (mins: number) => new Date(now.getTime() - mins * 60000).toISOString();
+  const t1 = tMinusMinutes(105);
+  const t2 = tMinusMinutes(190);
+  const t3 = tMinusMinutes(45);
+  const t4 = tMinusMinutes(320);
+  const t5 = tMinusMinutes(60);
+
   return [
     {
       id: "det-seed-01",
@@ -97,7 +104,7 @@ function createInitialDetections(): DetectionRecord[] {
       vehicleColor: "White",
       vehicleSnapshotUrl: campusEntryImage,
       plateSnapshotUrl: campusEntryImage,
-      detectionTimestamp: baseTime,
+      detectionTimestamp: t1,
       verificationStatus: "verified",
       processingStatus: "completed",
       source: "real_ai",
@@ -105,8 +112,8 @@ function createInitialDetections(): DetectionRecord[] {
       plateBBox: { x: 0.38, y: 0.68, width: 0.24, height: 0.12 },
       formatType: "standard",
       auditTrail: [],
-      createdAt: baseTime,
-      updatedAt: baseTime,
+      createdAt: t1,
+      updatedAt: t1,
     },
     {
       id: "det-seed-02",
@@ -122,7 +129,7 @@ function createInitialDetections(): DetectionRecord[] {
       vehicleColor: "Black",
       vehicleSnapshotUrl: parkingDeckImage,
       plateSnapshotUrl: parkingDeckImage,
-      detectionTimestamp: "2026-11-30T12:41:52.000Z",
+      detectionTimestamp: t2,
       verificationStatus: "verified",
       processingStatus: "completed",
       source: "real_ai",
@@ -130,8 +137,8 @@ function createInitialDetections(): DetectionRecord[] {
       plateBBox: { x: 0.4, y: 0.65, width: 0.22, height: 0.11 },
       formatType: "standard",
       auditTrail: [],
-      createdAt: "2026-11-30T12:41:52.000Z",
-      updatedAt: "2026-11-30T12:41:52.000Z",
+      createdAt: t2,
+      updatedAt: t2,
     },
     {
       id: "det-seed-03",
@@ -147,7 +154,7 @@ function createInitialDetections(): DetectionRecord[] {
       vehicleColor: "Silver",
       vehicleSnapshotUrl: westGateImage,
       plateSnapshotUrl: westGateImage,
-      detectionTimestamp: "2026-11-30T12:40:09.000Z",
+      detectionTimestamp: t3,
       verificationStatus: "review_recommended",
       processingStatus: "completed",
       source: "real_ai",
@@ -155,8 +162,8 @@ function createInitialDetections(): DetectionRecord[] {
       plateBBox: { x: 0.42, y: 0.7, width: 0.2, height: 0.1 },
       formatType: "standard",
       auditTrail: [],
-      createdAt: "2026-11-30T12:40:09.000Z",
-      updatedAt: "2026-11-30T12:40:09.000Z",
+      createdAt: t3,
+      updatedAt: t3,
     },
     {
       id: "det-seed-04",
@@ -172,7 +179,7 @@ function createInitialDetections(): DetectionRecord[] {
       vehicleColor: "Black",
       vehicleSnapshotUrl: campusEntryImage,
       plateSnapshotUrl: campusEntryImage,
-      detectionTimestamp: "2026-11-30T12:38:44.000Z",
+      detectionTimestamp: t4,
       verificationStatus: "verified",
       processingStatus: "completed",
       source: "real_ai",
@@ -180,8 +187,8 @@ function createInitialDetections(): DetectionRecord[] {
       plateBBox: { x: 0.44, y: 0.72, width: 0.16, height: 0.08 },
       formatType: "standard",
       auditTrail: [],
-      createdAt: "2026-11-30T12:38:44.000Z",
-      updatedAt: "2026-11-30T12:38:44.000Z",
+      createdAt: t4,
+      updatedAt: t4,
     },
     {
       id: "det-seed-05",
@@ -197,7 +204,7 @@ function createInitialDetections(): DetectionRecord[] {
       vehicleColor: "White",
       vehicleSnapshotUrl: logisticsYardImage,
       plateSnapshotUrl: logisticsYardImage,
-      detectionTimestamp: "2026-11-30T12:30:15.000Z",
+      detectionTimestamp: t5,
       verificationStatus: "manual_verification_required",
       processingStatus: "completed",
       source: "real_ai",
@@ -205,8 +212,8 @@ function createInitialDetections(): DetectionRecord[] {
       plateBBox: { x: 0.4, y: 0.75, width: 0.22, height: 0.12 },
       formatType: "standard",
       auditTrail: [],
-      createdAt: "2026-11-30T12:30:15.000Z",
-      updatedAt: "2026-11-30T12:30:15.000Z",
+      createdAt: t5,
+      updatedAt: t5,
     },
   ];
 }
@@ -219,7 +226,9 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEYS.DETECTIONS);
         if (raw) return JSON.parse(raw) as DetectionRecord[];
-      } catch {}
+      } catch {
+        /* Fallback to seeded detections if localStorage JSON is unreadable */
+      }
     }
     return createInitialDetections();
   });
@@ -229,7 +238,9 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEYS.CONFIG);
         if (raw) return { ...DEFAULT_PIPELINE_CONFIG, ...JSON.parse(raw) };
-      } catch {}
+      } catch {
+        /* Fallback to default pipeline configuration */
+      }
     }
     return DEFAULT_PIPELINE_CONFIG;
   });
@@ -245,8 +256,13 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      window.localStorage.setItem(STORAGE_KEYS.DETECTIONS, JSON.stringify(detections.slice(0, 100)));
-    } catch {}
+      window.localStorage.setItem(
+        STORAGE_KEYS.DETECTIONS,
+        JSON.stringify(detections.slice(0, 100)),
+      );
+    } catch {
+      /* Ignore storage quota limits */
+    }
   }, [detections]);
 
   // Persist pipeline config
@@ -254,7 +270,9 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
     if (typeof window === "undefined") return;
     try {
       window.localStorage.setItem(STORAGE_KEYS.CONFIG, JSON.stringify(pipelineConfig));
-    } catch {}
+    } catch {
+      /* Ignore storage quota limits */
+    }
   }, [pipelineConfig]);
 
   const handleNewDetectionRecord = useCallback(
@@ -273,12 +291,24 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
       if (pipelineConfig.saveSnapshotsToSupabase && supabaseClient) {
         try {
           const [vUrl, pUrl] = await Promise.all([
-            uploadSnapshotToSupabase(record.vehicleSnapshotUrl, "vehicle", record.cameraId, supabaseClient),
-            uploadSnapshotToSupabase(record.plateSnapshotUrl, "plate", record.cameraId, supabaseClient),
+            uploadSnapshotToSupabase(
+              record.vehicleSnapshotUrl,
+              "vehicle",
+              record.cameraId,
+              supabaseClient,
+            ),
+            uploadSnapshotToSupabase(
+              record.plateSnapshotUrl,
+              "plate",
+              record.cameraId,
+              supabaseClient,
+            ),
           ]);
           record.vehicleSnapshotUrl = vUrl;
           record.plateSnapshotUrl = pUrl;
-        } catch {}
+        } catch {
+          /* Retain inline snapshot data URLs when Supabase upload fails */
+        }
       }
 
       // Persist to Supabase detections table if connected
@@ -465,7 +495,9 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
 
   const markVerificationStatus = useCallback((detectionId: string, status: VerificationStatus) => {
     setDetections((prev) =>
-      prev.map((item) => (item.id === detectionId ? { ...item, verificationStatus: status } : item)),
+      prev.map((item) =>
+        item.id === detectionId ? { ...item, verificationStatus: status } : item,
+      ),
     );
     toast.info(`Status updated to ${status}`);
   }, []);
@@ -489,7 +521,7 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
   const triggerManualTestDetection = useCallback(
     async (cameraId?: string): Promise<DetectionRecord | null> => {
       const targetCam = cameraId
-        ? cameras.find((c) => c.cameraId === cameraId || c.id === cameraId) ?? cameras[0]
+        ? (cameras.find((c) => c.cameraId === cameraId || c.id === cameraId) ?? cameras[0])
         : cameras[0];
 
       if (!targetCam) return null;
@@ -508,7 +540,7 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
       ctx.fillText(`${targetCam.cameraId} · LIVE TEST VEHICLE`, 140, 180);
 
       const captured = captureAndProcessCameraFrame(targetCam.id, canvas, true);
-      return captured ? detections[0] ?? null : null;
+      return captured ? (detections[0] ?? null) : null;
     },
     [cameras, captureAndProcessCameraFrame, detections],
   );

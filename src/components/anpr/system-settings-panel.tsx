@@ -46,13 +46,7 @@ import { useSettings } from "@/lib/anpr/settings-context";
 import type { SystemConfiguration } from "@/lib/anpr/settings-types";
 
 type SettingsTab =
-  | "ai_ocr"
-  | "streaming"
-  | "storage"
-  | "security"
-  | "localization"
-  | "notifications"
-  | "tariffs";
+  "ai_ocr" | "streaming" | "storage" | "security" | "localization" | "notifications" | "tariffs";
 
 export function SystemSettingsPanel() {
   const { config, updateConfig, resetToDefaults, exportSettingsJson, importSettingsJson } =
@@ -91,7 +85,10 @@ export function SystemSettingsPanel() {
       userRole: currentUser?.role || "admin",
     });
     if (res.success) {
-      setFeedback({ type: "success", text: "System configuration saved and verified successfully." });
+      setFeedback({
+        type: "success",
+        text: "System configuration saved and verified successfully.",
+      });
     } else {
       setFeedback({ type: "error", text: res.error || "Failed to update configuration." });
     }
@@ -152,7 +149,8 @@ export function SystemSettingsPanel() {
             </h1>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            Tune AI inference models, retention schedules, notification channels, streaming parameters & tariffs
+            Tune AI inference models, retention schedules, notification channels, streaming
+            parameters & tariffs
           </p>
         </div>
 
@@ -180,10 +178,11 @@ export function SystemSettingsPanel() {
 
       {feedback && (
         <div
-          className={`flex items-center justify-between rounded-md border px-4 py-3 text-xs ${feedback.type === "success"
+          className={`flex items-center justify-between rounded-md border px-4 py-3 text-xs ${
+            feedback.type === "success"
               ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
               : "border-destructive/40 bg-destructive/10 text-destructive"
-            }`}
+          }`}
         >
           <div className="flex items-center gap-2">
             {feedback.type === "success" ? (
@@ -223,10 +222,11 @@ export function SystemSettingsPanel() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id as SettingsTab)}
-              className={`flex items-center gap-2 rounded-md px-3 py-2 font-medium transition-colors ${isActive
+              className={`flex items-center gap-2 rounded-md px-3 py-2 font-medium transition-colors ${
+                isActive
                   ? "bg-primary text-primary-foreground shadow-sm"
                   : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
-                }`}
+              }`}
             >
               <Icon className="size-3.5" />
               {tab.label}
@@ -241,9 +241,12 @@ export function SystemSettingsPanel() {
         {activeTab === "ai_ocr" && (
           <div className="rounded-lg border border-border/80 bg-card p-5 space-y-5">
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Computer Vision & ANPR OCR Pipeline</h2>
+              <h2 className="text-sm font-semibold text-foreground">
+                Computer Vision & ANPR OCR Pipeline
+              </h2>
               <p className="text-xs text-muted-foreground">
-                Tune frame sampling frequency, OCR confidence verification tiering and inference backend.
+                Tune frame sampling frequency, OCR confidence verification tiering and inference
+                backend.
               </p>
             </div>
 
@@ -266,7 +269,8 @@ export function SystemSettingsPanel() {
                     disabled={!canManageSettings}
                   />
                   <span className="text-xs text-muted-foreground">
-                    Detections scoring below {localForm.ocrConfidenceThreshold}% flag for manual review.
+                    Detections scoring below {localForm.ocrConfidenceThreshold}% flag for manual
+                    review.
                   </span>
                 </div>
               </div>
@@ -289,7 +293,8 @@ export function SystemSettingsPanel() {
                     disabled={!canManageSettings}
                   />
                   <span className="text-xs text-muted-foreground">
-                    Sample active stream frames every {localForm.frameCaptureIntervalSeconds} seconds.
+                    Sample active stream frames every {localForm.frameCaptureIntervalSeconds}{" "}
+                    seconds.
                   </span>
                 </div>
               </div>
@@ -300,23 +305,33 @@ export function SystemSettingsPanel() {
                 </Label>
                 <Select
                   value={localForm.aiProvider}
-                  onValueChange={(val: any) => handleFieldChange("aiProvider", val)}
+                  onValueChange={(val) =>
+                    handleFieldChange("aiProvider", val as SystemConfiguration["aiProvider"])
+                  }
                   disabled={!canManageSettings}
                 >
                   <SelectTrigger id="aiProvider" className="h-9 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="yolo_v8_easyocr">YOLOv8 Vehicle Detection + EasyOCR (High Accuracy)</SelectItem>
-                    <SelectItem value="cloud_vision">Google Cloud Vision API (Managed Cloud)</SelectItem>
-                    <SelectItem value="tesseract_embedded">Tesseract OCR Lightweight Engine (Edge)</SelectItem>
+                    <SelectItem value="yolo_v8_easyocr">
+                      YOLOv8 Vehicle Detection + EasyOCR (High Accuracy)
+                    </SelectItem>
+                    <SelectItem value="cloud_vision">
+                      Google Cloud Vision API (Managed Cloud)
+                    </SelectItem>
+                    <SelectItem value="tesseract_embedded">
+                      Tesseract OCR Lightweight Engine (Edge)
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="flex items-center justify-between rounded-md border border-border/70 p-3">
                 <div className="space-y-0.5">
-                  <Label htmlFor="motionSampling" className="text-xs font-medium">Motion-Triggered Sampling</Label>
+                  <Label htmlFor="motionSampling" className="text-xs font-medium">
+                    Motion-Triggered Sampling
+                  </Label>
                   <p className="text-[11px] text-muted-foreground">
                     Only invoke OCR inference when optical motion occurs in plate region.
                   </p>
@@ -338,7 +353,9 @@ export function SystemSettingsPanel() {
         {activeTab === "streaming" && (
           <div className="rounded-lg border border-border/80 bg-card p-5 space-y-5">
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Video Gateway & Monitoring Preferences</h2>
+              <h2 className="text-sm font-semibold text-foreground">
+                Video Gateway & Monitoring Preferences
+              </h2>
               <p className="text-xs text-muted-foreground">
                 Set CCTV grid default layouts, low-latency WebRTC routing, and reconnect limits.
               </p>
@@ -346,10 +363,17 @@ export function SystemSettingsPanel() {
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="defaultCameraGrid" className="text-xs">Default Camera Wall Layout</Label>
+                <Label htmlFor="defaultCameraGrid" className="text-xs">
+                  Default Camera Wall Layout
+                </Label>
                 <Select
                   value={localForm.defaultCameraGrid}
-                  onValueChange={(val: any) => handleFieldChange("defaultCameraGrid", val)}
+                  onValueChange={(val) =>
+                    handleFieldChange(
+                      "defaultCameraGrid",
+                      val as SystemConfiguration["defaultCameraGrid"],
+                    )
+                  }
                   disabled={!canManageSettings}
                 >
                   <SelectTrigger id="defaultCameraGrid" className="h-9 text-xs">
@@ -384,7 +408,9 @@ export function SystemSettingsPanel() {
 
               <div className="flex items-center justify-between rounded-md border border-border/70 p-3">
                 <div className="space-y-0.5">
-                  <Label htmlFor="lowLatencyWebRtc" className="text-xs font-medium">Ultra Low-Latency WebRTC</Label>
+                  <Label htmlFor="lowLatencyWebRtc" className="text-xs font-medium">
+                    Ultra Low-Latency WebRTC
+                  </Label>
                   <p className="text-[11px] text-muted-foreground">
                     Prefer WebRTC (WHEP) sub-second latency before falling back to HLS (.m3u8).
                   </p>
@@ -401,7 +427,9 @@ export function SystemSettingsPanel() {
 
               <div className="flex items-center justify-between rounded-md border border-border/70 p-3">
                 <div className="space-y-0.5">
-                  <Label htmlFor="enableDigitalZoom" className="text-xs font-medium">Digital Zoom & Pan</Label>
+                  <Label htmlFor="enableDigitalZoom" className="text-xs font-medium">
+                    Digital Zoom & Pan
+                  </Label>
                   <p className="text-[11px] text-muted-foreground">
                     Enable 1x–3x optical interpolation zoom controls on CCTV stream tiles.
                   </p>
@@ -409,9 +437,7 @@ export function SystemSettingsPanel() {
                 <Switch
                   id="enableDigitalZoom"
                   checked={localForm.enableDigitalZoom}
-                  onCheckedChange={(checked) =>
-                    handleFieldChange("enableDigitalZoom", checked)
-                  }
+                  onCheckedChange={(checked) => handleFieldChange("enableDigitalZoom", checked)}
                   disabled={!canManageSettings}
                 />
               </div>
@@ -423,7 +449,9 @@ export function SystemSettingsPanel() {
         {activeTab === "storage" && (
           <div className="rounded-lg border border-border/80 bg-card p-5 space-y-5">
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Storage Policies & Archival Retention</h2>
+              <h2 className="text-sm font-semibold text-foreground">
+                Storage Policies & Archival Retention
+              </h2>
               <p className="text-xs text-muted-foreground">
                 Control retention duration for vehicle crops, full snapshots and NVR CCTV segments.
               </p>
@@ -478,9 +506,12 @@ export function SystemSettingsPanel() {
 
               <div className="flex items-center justify-between rounded-md border border-border/70 p-3 md:col-span-2">
                 <div className="space-y-0.5">
-                  <Label htmlFor="autoPurgeExpired" className="text-xs font-medium">Automatic Nightly Purge</Label>
+                  <Label htmlFor="autoPurgeExpired" className="text-xs font-medium">
+                    Automatic Nightly Purge
+                  </Label>
                   <p className="text-[11px] text-muted-foreground">
-                    Run automated cron job at 02:00 UTC to prune expired snapshots and free Supabase bucket storage.
+                    Run automated cron job at 02:00 UTC to prune expired snapshots and free Supabase
+                    bucket storage.
                   </p>
                 </div>
                 <Switch
@@ -500,16 +531,21 @@ export function SystemSettingsPanel() {
         {activeTab === "security" && (
           <div className="rounded-lg border border-border/80 bg-card p-5 space-y-5">
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Security Alert Protocols & Barrier Gates</h2>
+              <h2 className="text-sm font-semibold text-foreground">
+                Security Alert Protocols & Barrier Gates
+              </h2>
               <p className="text-xs text-muted-foreground">
-                Audible alarm configuration, full-screen takeover modal, and automatic barrier close timers.
+                Audible alarm configuration, full-screen takeover modal, and automatic barrier close
+                timers.
               </p>
             </div>
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <div className="flex items-center justify-between rounded-md border border-border/70 p-3">
                 <div className="space-y-0.5">
-                  <Label htmlFor="alertSoundEnabled" className="text-xs font-medium">Audible Alert Sound</Label>
+                  <Label htmlFor="alertSoundEnabled" className="text-xs font-medium">
+                    Audible Alert Sound
+                  </Label>
                   <p className="text-[11px] text-muted-foreground">
                     Synthesizer chime on critical threat level blacklist hits.
                   </p>
@@ -517,9 +553,7 @@ export function SystemSettingsPanel() {
                 <Switch
                   id="alertSoundEnabled"
                   checked={localForm.alertSoundEnabled}
-                  onCheckedChange={(checked) =>
-                    handleFieldChange("alertSoundEnabled", checked)
-                  }
+                  onCheckedChange={(checked) => handleFieldChange("alertSoundEnabled", checked)}
                   disabled={!canManageSettings}
                 />
               </div>
@@ -561,7 +595,8 @@ export function SystemSettingsPanel() {
                     disabled={!canManageSettings}
                   />
                   <span className="text-xs text-muted-foreground">
-                    Gate arm lowers {localForm.barrierAutoCloseDelaySeconds}s after vehicle clears induction loop.
+                    Gate arm lowers {localForm.barrierAutoCloseDelaySeconds}s after vehicle clears
+                    induction loop.
                   </span>
                 </div>
               </div>
@@ -573,7 +608,9 @@ export function SystemSettingsPanel() {
         {activeTab === "localization" && (
           <div className="rounded-lg border border-border/80 bg-card p-5 space-y-5">
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Timezone & Localization Preferences</h2>
+              <h2 className="text-sm font-semibold text-foreground">
+                Timezone & Localization Preferences
+              </h2>
               <p className="text-xs text-muted-foreground">
                 Set facility regional timezone and timestamp formatting standards.
               </p>
@@ -581,7 +618,9 @@ export function SystemSettingsPanel() {
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
               <div className="space-y-2">
-                <Label htmlFor="timezoneSelect" className="text-xs">Facility Timezone</Label>
+                <Label htmlFor="timezoneSelect" className="text-xs">
+                  Facility Timezone
+                </Label>
                 <Select
                   value={localForm.timezone}
                   onValueChange={(val) => handleFieldChange("timezone", val)}
@@ -601,10 +640,14 @@ export function SystemSettingsPanel() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="dateFormatSelect" className="text-xs">Date Format</Label>
+                <Label htmlFor="dateFormatSelect" className="text-xs">
+                  Date Format
+                </Label>
                 <Select
                   value={localForm.dateFormat}
-                  onValueChange={(val: any) => handleFieldChange("dateFormat", val)}
+                  onValueChange={(val) =>
+                    handleFieldChange("dateFormat", val as SystemConfiguration["dateFormat"])
+                  }
                   disabled={!canManageSettings}
                 >
                   <SelectTrigger id="dateFormatSelect" className="h-9 text-xs">
@@ -619,10 +662,14 @@ export function SystemSettingsPanel() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="timeFormatSelect" className="text-xs">Time Format</Label>
+                <Label htmlFor="timeFormatSelect" className="text-xs">
+                  Time Format
+                </Label>
                 <Select
                   value={localForm.timeFormat}
-                  onValueChange={(val: any) => handleFieldChange("timeFormat", val)}
+                  onValueChange={(val) =>
+                    handleFieldChange("timeFormat", val as SystemConfiguration["timeFormat"])
+                  }
                   disabled={!canManageSettings}
                 >
                   <SelectTrigger id="timeFormatSelect" className="h-9 text-xs">
@@ -642,7 +689,9 @@ export function SystemSettingsPanel() {
         {activeTab === "notifications" && (
           <div className="rounded-lg border border-border/80 bg-card p-5 space-y-5">
             <div>
-              <h2 className="text-sm font-semibold text-foreground">SMTP Email & Webhook Delivery Engine</h2>
+              <h2 className="text-sm font-semibold text-foreground">
+                SMTP Email & Webhook Delivery Engine
+              </h2>
               <p className="text-xs text-muted-foreground">
                 Configure outgoing incident dispatch email servers and webhook retry timeouts.
               </p>
@@ -650,7 +699,9 @@ export function SystemSettingsPanel() {
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="smtpServer" className="text-xs">SMTP Host</Label>
+                <Label htmlFor="smtpServer" className="text-xs">
+                  SMTP Host
+                </Label>
                 <Input
                   id="smtpServer"
                   value={localForm.smtpServer}
@@ -661,7 +712,9 @@ export function SystemSettingsPanel() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="smtpPort" className="text-xs">SMTP Port</Label>
+                <Label htmlFor="smtpPort" className="text-xs">
+                  SMTP Port
+                </Label>
                 <Input
                   id="smtpPort"
                   type="number"
@@ -682,7 +735,10 @@ export function SystemSettingsPanel() {
                   onChange={(e) =>
                     handleFieldChange(
                       "alertRecipientEmails",
-                      e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                      e.target.value
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter(Boolean),
                     )
                   }
                   className="h-9 text-xs font-mono"
@@ -692,7 +748,9 @@ export function SystemSettingsPanel() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="webhookRetryCount" className="text-xs">Webhook Auto-Retry Count</Label>
+                <Label htmlFor="webhookRetryCount" className="text-xs">
+                  Webhook Auto-Retry Count
+                </Label>
                 <Input
                   id="webhookRetryCount"
                   type="number"
@@ -706,7 +764,9 @@ export function SystemSettingsPanel() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="webhookTimeoutMs" className="text-xs">Webhook Timeout (Milliseconds)</Label>
+                <Label htmlFor="webhookTimeoutMs" className="text-xs">
+                  Webhook Timeout (Milliseconds)
+                </Label>
                 <Input
                   id="webhookTimeoutMs"
                   type="number"
@@ -726,7 +786,9 @@ export function SystemSettingsPanel() {
         {activeTab === "tariffs" && (
           <div className="rounded-lg border border-border/80 bg-card p-5 space-y-5">
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Parking Tariffs & Dwell Rates</h2>
+              <h2 className="text-sm font-semibold text-foreground">
+                Parking Tariffs & Dwell Rates
+              </h2>
               <p className="text-xs text-muted-foreground">
                 Automated exit billing rate cards, free grace periods, and exempt categories.
               </p>
@@ -734,7 +796,9 @@ export function SystemSettingsPanel() {
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
               <div className="space-y-2">
-                <Label htmlFor="gracePeriod" className="text-xs">Free Grace Period (Minutes)</Label>
+                <Label htmlFor="gracePeriod" className="text-xs">
+                  Free Grace Period (Minutes)
+                </Label>
                 <Input
                   id="gracePeriod"
                   type="number"
@@ -750,7 +814,9 @@ export function SystemSettingsPanel() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="hourlyRate" className="text-xs">Hourly Rate (₹ / Hour)</Label>
+                <Label htmlFor="hourlyRate" className="text-xs">
+                  Hourly Rate (₹ / Hour)
+                </Label>
                 <Input
                   id="hourlyRate"
                   type="number"
@@ -763,7 +829,32 @@ export function SystemSettingsPanel() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="dailyMax" className="text-xs">Max Daily Cap (₹ / Day)</Label>
+                <Label htmlFor="parkingCapacity" className="text-xs">
+                  Total Parking / Site Capacity (Bays)
+                </Label>
+                <Input
+                  id="parkingCapacity"
+                  type="number"
+                  min={1}
+                  max={100000}
+                  placeholder="Unconfigured (leave blank)"
+                  value={localForm.parkingCapacity ?? ""}
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    handleFieldChange(
+                      "parkingCapacity",
+                      val === "" ? null : Math.max(1, Number(val)),
+                    );
+                  }}
+                  className="h-9 font-mono text-xs"
+                  disabled={!canManageSettings}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="dailyMax" className="text-xs">
+                  Max Daily Cap (₹ / Day)
+                </Label>
                 <Input
                   id="dailyMax"
                   type="number"
@@ -792,10 +883,11 @@ export function SystemSettingsPanel() {
                               : [...localForm.freeParkingCategories, cat];
                             handleFieldChange("freeParkingCategories", next);
                           }}
-                          className={`rounded px-3 py-1 text-xs font-semibold border transition-colors ${isFree
+                          className={`rounded px-3 py-1 text-xs font-semibold border transition-colors ${
+                            isFree
                               ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-400"
                               : "border-border/70 text-muted-foreground hover:bg-secondary/60"
-                            }`}
+                          }`}
                         >
                           {cat} {isFree ? "✓ (Exempt)" : ""}
                         </button>
@@ -851,7 +943,8 @@ export function SystemSettingsPanel() {
               <h3 className="font-semibold text-sm">Restore Factory Configuration?</h3>
             </div>
             <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-              This will reset all AI confidence thresholds, retention windows, alert chimes and parking fee tariffs to system factory baselines.
+              This will reset all AI confidence thresholds, retention windows, alert chimes and
+              parking fee tariffs to system factory baselines.
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <Button

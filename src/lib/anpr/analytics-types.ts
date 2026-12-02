@@ -1,11 +1,45 @@
 import type { VehicleColor, VehicleType } from "./anpr-types";
-import type { ThreatLevel, VehicleCategory, VisitStatus } from "./registry-types";
+import type { ThreatLevel, VehicleCategory } from "./registry-types";
 
 // ============================================================================
 // 1. Operational Analytics KPI & Aggregations
 // ============================================================================
 
+export type AnalyticsTimeRange =
+  "today" | "yesterday" | "last_7_days" | "last_30_days" | "this_month" | "custom";
+
+export type InOutFilterStatus = "ALL" | "IN" | "OUT" | "UNMATCHED_EXIT";
+
+export type TimeWindowPreset =
+  "all_day" | "morning" | "afternoon" | "evening" | "night" | "custom_time";
+
+export interface AnalyticsGlobalFilters {
+  vehicleType?: VehicleType | "ALL" | undefined;
+  inOutStatus?: InOutFilterStatus | undefined;
+  cameraId?: string | undefined; // "ALL" or specific cameraId
+  registrationNumber?: string | undefined;
+  vehicleColor?: VehicleColor | "ALL" | undefined;
+  timeWindowPreset?: TimeWindowPreset | undefined;
+  startTime?: string | undefined; // "HH:mm"
+  endTime?: string | undefined; // "HH:mm"
+}
+
+export interface TimingPeriodStat {
+  id: "morning" | "afternoon" | "evening" | "night";
+  label: string;
+  timeRangeLabel: string;
+  startTime: string;
+  endTime: string;
+  entries: number;
+  exits: number;
+  total: number;
+  percentage: number;
+  averageStayFormatted: string;
+  peakHour: string;
+}
+
 export interface AnalyticsKpiSummary {
+  // Preserved Phase 5 keys
   totalVehiclesToday: number;
   totalEntries: number;
   totalExits: number;
@@ -15,10 +49,21 @@ export interface AnalyticsKpiSummary {
   blacklistIncidents: number;
   averageParkingDurationMinutes: number;
   averageParkingDurationFormatted: string;
+
+  // Advanced Enterprise Intelligence KPIs
+  totalVehiclesDetected: number;
+  currentlyInside: number;
+  vehiclesOutside: number;
+  uniqueVehiclesDetected: number;
+  unknownPlateDetections: number;
+  repeatVehicleVisits: number;
+  peakTrafficHour: string;
+  peakTrafficVolume: number;
+  duplicateSuppressedCount: number;
 }
 
 export interface HourlyTrafficDataPoint {
-  hour: string; // "00" through "23"
+  hour: string; // "00:00" through "23:00"
   entries: number;
   exits: number;
   total: number;
@@ -30,6 +75,9 @@ export interface DailyTrafficDataPoint {
   entries: number;
   exits: number;
   total: number;
+  previousTotal?: number | undefined;
+  previousEntries?: number | undefined;
+  previousExits?: number | undefined;
 }
 
 export interface WeeklyTrafficDataPoint {
@@ -56,8 +104,12 @@ export interface PeakTrafficHour {
 
 export interface VehicleTypeDistribution {
   type: VehicleType;
+  label: string;
   count: number;
   percentage: number;
+  previousCount: number;
+  deltaPercent: number | null;
+  trend: "up" | "down" | "flat";
 }
 
 export interface VehicleColorDistribution {
@@ -71,10 +123,204 @@ export interface CameraTrafficStat {
   cameraName: string;
   location: string;
   zone: string;
+  direction?: string | undefined;
   totalTraffic: number;
   entries: number;
   exits: number;
   peakHour: string;
+}
+
+export interface IngressEgressSummary {
+  inVehicles: {
+    totalEntered: number;
+    enteredToday: number;
+    currentlyInside: number;
+    firstTimeEntries: number;
+    repeatEntries: number;
+    previousEntered: number;
+    trendPercent: number | null;
+    trend: "up" | "down" | "flat";
+  };
+  outVehicles: {
+    totalExited: number;
+    exitedToday: number;
+    matchedExits: number;
+    unmatchedExits: number;
+    averageStayMinutes: number;
+    averageStayFormatted: string;
+    previousExited: number;
+    trendPercent: number | null;
+    trend: "up" | "down" | "flat";
+  };
+}
+
+export interface StayDurationBucket {
+  key: "lt_15m" | "15_30m" | "30_60m" | "1_2h" | "2_4h" | "gt_4h";
+  label: string;
+  count: number;
+  percentage: number;
+}
+
+export interface StayDurationAnalytics {
+  buckets: StayDurationBucket[];
+  averageMinutes: number;
+  averageFormatted: string;
+  minMinutes: number;
+  minFormatted: string;
+  maxMinutes: number;
+  maxFormatted: string;
+  sampleCount: number;
+}
+
+export interface TrafficFlowAnalytics {
+  totalIncoming: number;
+  totalOutgoing: number;
+  currentOccupancy: number;
+  imbalance: number;
+  imbalanceLabel: "Net Inflow" | "Net Outflow" | "Balanced";
+  hourlyFlow: Array<{
+    hour: string;
+    incoming: number;
+    outgoing: number;
+    netFlow: number;
+    cumulativeOccupancy: number;
+  }>;
+}
+
+export type HeatmapIntensityLevel = 0 | 1 | 2 | 3 | 4;
+
+export interface WeeklyHourlyHeatmapCell {
+  day: string; // "Mon".."Sun"
+  dayIndex: number; // 0..6
+  hour: number; // 0..23
+  hourLabel: string; // "00:00"
+  total: number;
+  entries: number;
+  exits: number;
+  level: HeatmapIntensityLevel;
+  entryLevel: HeatmapIntensityLevel;
+  exitLevel: HeatmapIntensityLevel;
+}
+
+export interface CameraMovementHeatmapRow {
+  cameraId: string;
+  cameraName: string;
+  location: string;
+  zone: string;
+  direction: string;
+  entries: number;
+  exits: number;
+  totalTraffic: number;
+  congestionShare: number;
+  slots: Array<{
+    slotLabel: string;
+    count: number;
+    entries: number;
+    exits: number;
+    level: HeatmapIntensityLevel;
+  }>;
+}
+
+export interface VehicleTypeHeatmapData {
+  timeBlockLabels: string[];
+  byTimeBlock: Array<{
+    type: VehicleType;
+    label: string;
+    total: number;
+    blocks: Array<{
+      blockLabel: string;
+      count: number;
+      level: HeatmapIntensityLevel;
+    }>;
+  }>;
+  dayLabels: string[];
+  byDayOfWeek: Array<{
+    type: VehicleType;
+    label: string;
+    total: number;
+    days: Array<{
+      day: string;
+      count: number;
+      level: HeatmapIntensityLevel;
+    }>;
+  }>;
+}
+
+export interface HeatmapAnalytics {
+  days: string[];
+  hours: string[];
+  weeklyHourly: WeeklyHourlyHeatmapCell[];
+  maxTotalCell: number;
+  maxEntryCell: number;
+  maxExitCell: number;
+  peakSlot: {
+    day: string;
+    hourLabel: string;
+    total: number;
+  } | null;
+  entryExitSummary: {
+    peakEntryHour: string;
+    peakExitHour: string;
+    peakEntryDay: string;
+    peakExitDay: string;
+    congestionPeriods: Array<{
+      day: string;
+      hourLabel: string;
+      entries: number;
+      exits: number;
+      total: number;
+    }>;
+  };
+  cameraMovement: {
+    hasGeoCoordinates: boolean;
+    slotLabels: string[];
+    rows: CameraMovementHeatmapRow[];
+    busiestCamera: string;
+    busiestZone: string;
+  };
+  vehicleTypeHeatmap: VehicleTypeHeatmapData;
+}
+
+export interface RepeatVehicleAnalytics {
+  uniqueKnownVehicles: number;
+  repeatVehiclesCount: number;
+  repeatVisitEvents: number;
+  repeatRatePercentage: number;
+  topRepeatVehicles: Array<{
+    plateNumber: string;
+    vehicleType: VehicleType;
+    vehicleCategory: string;
+    visitCount: number;
+    lastSeen: string;
+    averageStayFormatted: string;
+  }>;
+}
+
+export interface LiveMonitoringVehicleItem {
+  id: string;
+  plateNumber: string;
+  isUnknownPlate: boolean;
+  vehicleType: VehicleType;
+  vehicleColor: VehicleColor;
+  cameraId: string;
+  cameraName: string;
+  detectionTimestamp: string | null;
+  entryTimestamp: string | null;
+  exitTimestamp: string | null;
+  status: "IN" | "OUT" | "UNMATCHED_EXIT" | "DETECTED";
+  snapshotUrl: string;
+  confidence: number | null;
+  durationFormatted: string | null;
+  elapsedFormatted: string | null;
+  vehicleCategory: string;
+}
+
+export interface LiveMonitoringSummary {
+  liveDetectedCount: number;
+  currentlyInsideCount: number;
+  latestEntries: LiveMonitoringVehicleItem[];
+  latestExits: LiveMonitoringVehicleItem[];
+  recentActivity: LiveMonitoringVehicleItem[];
 }
 
 export interface ParkingAnalyticsSummary {
@@ -90,20 +336,43 @@ export interface ParkingAnalyticsSummary {
   locationWiseOccupancy: Array<{
     zone: string;
     occupied: number;
-    capacity: number;
-    percentage: number;
+    capacity: number | null;
+    percentage: number | null;
   }>;
   dailyParkingTrend: Array<{
     hour: string;
     occupancy: number;
   }>;
+
+  // Extended Occupancy Intelligence
+  isCapacityConfigured: boolean;
+  configuredCapacity: number | null;
+  availableCapacity: number | null;
+  averageLiveOccupancyMinutes: number;
+  averageLiveOccupancyFormatted: string;
+  vehicleTypeOccupancy: Array<{
+    type: VehicleType;
+    label: string;
+    count: number;
+    percentage: number;
+  }>;
 }
 
 export interface OperationalAnalyticsReportData {
-  timeRange: "today" | "yesterday" | "last_7_days" | "last_30_days" | "custom";
+  timeRange: AnalyticsTimeRange;
   startDate: string;
   endDate: string;
+  timezone: string;
+  activeTimeWindowLabel: string;
+  appliedFilters: AnalyticsGlobalFilters;
   kpis: AnalyticsKpiSummary;
+  ingressEgress: IngressEgressSummary;
+  stayDuration: StayDurationAnalytics;
+  timingBreakdown: TimingPeriodStat[];
+  trafficFlow: TrafficFlowAnalytics;
+  heatmaps: HeatmapAnalytics;
+  repeatVehicles: RepeatVehicleAnalytics;
+  liveMonitoring: LiveMonitoringSummary;
   hourlyTraffic: HourlyTrafficDataPoint[];
   dailyTraffic: DailyTrafficDataPoint[];
   weeklyTraffic: WeeklyTrafficDataPoint[];
@@ -172,13 +441,19 @@ export interface TimelineDetectionMarker {
 
 export type ReportType =
   | "daily_movement"
+  | "weekly_vehicle"
+  | "monthly_vehicle"
+  | "vehicle_type_report"
+  | "entry_exit_summary"
+  | "stay_duration_report"
+  | "peak_traffic_report"
+  | "camera_analytics_report"
   | "visitor_vehicles"
   | "blacklist_incidents"
   | "overstay_12h"
   | "camera_uptime"
   | "registered_vehicles"
-  | "unregistered_vehicles"
-  | "entry_exit_summary";
+  | "unregistered_vehicles";
 
 export interface ReportFilterCriteria {
   reportType: ReportType;
@@ -188,8 +463,12 @@ export interface ReportFilterCriteria {
   endTime?: string | undefined; // HH:mm
   cameraId?: string | undefined; // "ALL" or specific ID
   vehicleCategory?: string | undefined; // "ALL" or specific category
+  vehicleType?: VehicleType | "ALL" | undefined;
+  inOutStatus?: InOutFilterStatus | undefined;
+  vehicleColor?: VehicleColor | "ALL" | undefined;
   registrationNumber?: string | undefined;
   incidentSeverity?: string | undefined; // "ALL" or "Critical", "Warning", etc.
+  timezone?: string | undefined;
 }
 
 export interface GeneratedReport {
@@ -235,14 +514,16 @@ export interface NotificationItem {
   resolvedAt?: string | null | undefined;
   resolutionNotes?: string | null | undefined;
   createdAt: string;
-  metadata?: {
-    plateNumber?: string;
-    cameraId?: string;
-    location?: string;
-    threatLevel?: string;
-    snapshotUrl?: string;
-    overstayDuration?: string;
-  } | undefined;
+  metadata?:
+    | {
+        plateNumber?: string;
+        cameraId?: string;
+        location?: string;
+        threatLevel?: string;
+        snapshotUrl?: string;
+        overstayDuration?: string;
+      }
+    | undefined;
 }
 
 export interface WebhookEndpoint {
@@ -250,7 +531,9 @@ export interface WebhookEndpoint {
   name: string;
   url: string;
   secretToken: string;
-  subscribedEvents: Array<"detections" | "blacklist_alert" | "overstay" | "gate_emergency" | "camera_offline">;
+  subscribedEvents: Array<
+    "detections" | "blacklist_alert" | "overstay" | "gate_emergency" | "camera_offline"
+  >;
   enabled: boolean;
   createdAt: string;
   lastPingAt?: string | null | undefined;

@@ -60,7 +60,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ANPRProvider, useANPR } from "@/lib/anpr/anpr-context";
-import type { DetectionRecord } from "@/lib/anpr/anpr-types";
+import {
+  ALL_VEHICLE_TYPES,
+  normalizeVehicleType,
+  VEHICLE_TYPE_LABELS,
+  type DetectionRecord,
+} from "@/lib/anpr/anpr-types";
+import { formatDurationHoursMins } from "@/lib/anpr/analytics-engine";
 import { AuthProvider, useAuth } from "@/lib/anpr/auth-context";
 import { type AppRole, ROLE_DEFINITIONS } from "@/lib/anpr/auth-types";
 import { CameraPlatformProvider, useCameraPlatform } from "@/lib/anpr/camera-context";
@@ -101,17 +107,6 @@ import { VehicleMovementHistory } from "./vehicle-movement-history";
 import { VehicleRegistryPanel } from "./vehicle-registry-panel";
 import { VideoAnalysisDialog } from "./video-analysis-dialog";
 
-type Detection = {
-  id: string;
-  plate: string;
-  vehicle: string;
-  camera: string;
-  location: string;
-  time: string;
-  confidence: number;
-  registered: boolean;
-};
-
 type DashboardSection =
   | "overview"
   | "camera-wall"
@@ -132,64 +127,6 @@ type DashboardSection =
   | "gateway-settings"
   | "user-management"
   | "system-settings";
-
-const detections: Detection[] = [
-  {
-    id: "evt-1",
-    plate: "TN 09 CK 1482",
-    vehicle: "Sedan",
-    camera: "North entrance",
-    location: "Building A",
-    time: "12:42:18",
-    confidence: 98,
-    registered: true,
-  },
-  {
-    id: "evt-2",
-    plate: "KA 03 MN 9091",
-    vehicle: "SUV",
-    camera: "Parking level 2",
-    location: "East wing",
-    time: "12:41:52",
-    confidence: 94,
-    registered: true,
-  },
-  {
-    id: "evt-3",
-    plate: "MH 12 QX 6077",
-    vehicle: "Hatchback",
-    camera: "West gate",
-    location: "Residential block",
-    time: "12:40:09",
-    confidence: 81,
-    registered: false,
-  },
-  {
-    id: "evt-4",
-    plate: "KL 07 BP 2214",
-    vehicle: "Motorcycle",
-    camera: "North entrance",
-    location: "Building A",
-    time: "12:38:44",
-    confidence: 97,
-    registered: true,
-  },
-];
-
-const movementBars = [
-  { hour: "07", value: 28 },
-  { hour: "08", value: 46 },
-  { hour: "09", value: 75 },
-  { hour: "10", value: 54 },
-  { hour: "11", value: 66 },
-  { hour: "12", value: 90 },
-  { hour: "13", value: 61 },
-  { hour: "14", value: 48 },
-  { hour: "15", value: 72 },
-  { hour: "16", value: 38 },
-  { hour: "17", value: 56 },
-  { hour: "18", value: 24 },
-];
 
 const SECTION_LABELS: Record<DashboardSection, string> = {
   overview: "Overview",
@@ -247,7 +184,8 @@ function LoginDialog({
             Account Login & Shift Sign-in
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Sign in with your designated account. Select Administrator for system management or Standard User for frontline gate operations.
+            Sign in with your designated account. Select Administrator for system management or
+            Standard User for frontline gate operations.
           </DialogDescription>
         </DialogHeader>
 
@@ -309,9 +247,11 @@ function LoginDialog({
               }`}
             >
               <div className="flex w-full items-center justify-between">
-                <span className="font-semibold text-xs text-purple-400">👑 Administrator</span>
+                <span className="font-semibold text-xs text-purple-700 dark:text-purple-400">
+                  👑 Administrator
+                </span>
                 {activeRole === "admin" && (
-                  <span className="size-1.5 rounded-full bg-purple-400" />
+                  <span className="size-1.5 rounded-full bg-purple-600 dark:bg-purple-400" />
                 )}
               </div>
               <p className="text-[11px] text-foreground font-medium">Chief Commander Davis</p>
@@ -328,9 +268,11 @@ function LoginDialog({
               }`}
             >
               <div className="flex w-full items-center justify-between">
-                <span className="font-semibold text-xs text-emerald-400">👤 Standard User</span>
+                <span className="font-semibold text-xs text-emerald-700 dark:text-emerald-400">
+                  👤 Standard User
+                </span>
                 {activeRole !== "admin" && (
-                  <span className="size-1.5 rounded-full bg-emerald-400" />
+                  <span className="size-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
                 )}
               </div>
               <p className="text-[11px] text-foreground font-medium">Officer Rajiv Sharma</p>
@@ -341,7 +283,9 @@ function LoginDialog({
 
         {/* Directory Accounts List */}
         <div className="space-y-1.5 pt-2 border-t border-border/70">
-          <p className="text-[11px] font-semibold text-muted-foreground">All Registered Personnel</p>
+          <p className="text-[11px] font-semibold text-muted-foreground">
+            All Registered Personnel
+          </p>
           <div className="max-h-32 space-y-1 overflow-y-auto">
             {users.map((u) => {
               const isCurrent = currentUser?.id === u.id;
@@ -358,10 +302,14 @@ function LoginDialog({
                   }`}
                 >
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] text-muted-foreground">{u.badgeNumber}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {u.badgeNumber}
+                    </span>
                     <span className="font-medium text-foreground">{u.fullName}</span>
                   </div>
-                  <span className="text-[10px] font-mono text-muted-foreground uppercase">{u.role === "admin" ? "Admin" : "User"}</span>
+                  <span className="text-[10px] font-mono text-muted-foreground uppercase">
+                    {u.role === "admin" ? "Admin" : "User"}
+                  </span>
                 </div>
               );
             })}
@@ -400,14 +348,32 @@ function SidebarContent({
   onOpenLoginModal?: () => void;
 }) {
   const { currentUser, activeRole } = useAuth();
-  const navCategories = [
+  const navCategories: Array<{
+    title: string;
+    headerColor: string;
+    indicatorColor: string;
+    iconColor: string;
+    items: Array<{
+      id: string;
+      label: string;
+      hint?: string;
+      icon: typeof LayoutDashboard;
+      badge?: string | undefined;
+      warningBadge?: string | undefined;
+    }>;
+  }> = [
     {
       title: "LIVE OPERATIONS",
       headerColor: "text-emerald-500 dark:text-emerald-400",
       indicatorColor: "bg-emerald-500",
       iconColor: "text-emerald-500 dark:text-emerald-400",
       items: [
-        { id: "overview", label: "Overview", hint: "Main dashboard metrics", icon: LayoutDashboard },
+        {
+          id: "overview",
+          label: "Overview",
+          hint: "Main dashboard metrics",
+          icon: LayoutDashboard,
+        },
         {
           id: "camera-wall",
           label: "Camera wall",
@@ -428,7 +394,8 @@ function SidebarContent({
           label: "Currently parked",
           hint: "Active cars inside with timers",
           icon: ParkingCircle,
-          badge: currentlyParkedCount > 0 ? String(currentlyParkedCount).padStart(2, "0") : undefined,
+          badge:
+            currentlyParkedCount > 0 ? String(currentlyParkedCount).padStart(2, "0") : undefined,
           warningBadge: overstayCount > 0 ? `${overstayCount} overstay` : undefined,
         },
         {
@@ -475,7 +442,8 @@ function SidebarContent({
           label: "Notification center",
           hint: "Urgent alarms & camera warnings",
           icon: BellRing,
-          warningBadge: unreadNotificationCount > 0 ? `${unreadNotificationCount} unread` : undefined,
+          warningBadge:
+            unreadNotificationCount > 0 ? `${unreadNotificationCount} unread` : undefined,
         },
       ],
     },
@@ -536,9 +504,24 @@ function SidebarContent({
           hint: "Settings & Google Sheets URL",
           icon: Settings,
         },
-        { id: "pipeline-controls", label: "AI pipeline & OCR", hint: "AI model & OCR parameters", icon: Cpu },
-        { id: "gateway-settings", label: "Gateway & backend", hint: "MediaMTX & RTSP streaming", icon: Server },
-        { id: "video-review", label: "Video review", hint: "Analyze test video clips", icon: FileVideo2 },
+        {
+          id: "pipeline-controls",
+          label: "AI pipeline & OCR",
+          hint: "AI model & OCR parameters",
+          icon: Cpu,
+        },
+        {
+          id: "gateway-settings",
+          label: "Gateway & backend",
+          hint: "MediaMTX & RTSP streaming",
+          icon: Server,
+        },
+        {
+          id: "video-review",
+          label: "Video review",
+          hint: "Analyze test video clips",
+          icon: FileVideo2,
+        },
       ],
     },
   ];
@@ -563,53 +546,60 @@ function SidebarContent({
         {navCategories
           .filter((cat) => activeRole === "admin" || cat.title !== "SYSTEM & INFRASTRUCTURE")
           .map((cat) => (
-          <div key={cat.title} className="space-y-1">
-            <p className={`px-2 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${cat.headerColor}`}>
-              <span className={`size-1.5 rounded-full ${cat.indicatorColor}`} />
-              <span>{cat.title}</span>
-            </p>
-            <nav className="space-y-0.5" aria-label={cat.title}>
-              {cat.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeSection === item.id;
-                return (
-                  <Button
-                    key={item.id}
-                    type="button"
-                    variant="ghost"
-                    onClick={() => onSelect(item.id)}
-                    className={`h-auto min-h-[38px] w-full justify-start items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                      isActive
-                        ? "bg-primary/15 text-primary font-semibold shadow-xs"
-                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                    }`}
-                    aria-current={isActive ? "page" : undefined}
-                  >
-                    <Icon className={`size-4 shrink-0 ${isActive ? "text-primary" : cat.iconColor}`} aria-hidden="true" />
-                    <div className="flex flex-col min-w-0 text-left">
-                      <span className="truncate text-xs leading-tight font-medium">{item.label}</span>
-                      {item.hint && (
-                        <span className="truncate text-[10px] text-muted-foreground/60 leading-tight font-normal">
-                          {item.hint}
+            <div key={cat.title} className="space-y-1">
+              <p
+                className={`px-2 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${cat.headerColor}`}
+              >
+                <span className={`size-1.5 rounded-full ${cat.indicatorColor}`} />
+                <span>{cat.title}</span>
+              </p>
+              <nav className="space-y-0.5" aria-label={cat.title}>
+                {cat.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeSection === item.id;
+                  return (
+                    <Button
+                      key={item.id}
+                      type="button"
+                      variant="ghost"
+                      onClick={() => onSelect(item.id)}
+                      className={`h-auto min-h-[38px] w-full justify-start items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        isActive
+                          ? "bg-primary/15 text-primary font-semibold shadow-xs"
+                          : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                      }`}
+                      aria-current={isActive ? "page" : undefined}
+                    >
+                      <Icon
+                        className={`size-4 shrink-0 ${isActive ? "text-primary" : cat.iconColor}`}
+                        aria-hidden="true"
+                      />
+                      <div className="flex flex-col min-w-0 text-left">
+                        <span className="truncate text-xs leading-tight font-medium">
+                          {item.label}
+                        </span>
+                        {item.hint && (
+                          <span className="truncate text-[10px] text-muted-foreground/60 leading-tight font-normal">
+                            {item.hint}
+                          </span>
+                        )}
+                      </div>
+                      {item.badge && (
+                        <span className="ml-auto font-mono text-[9px] text-muted-foreground shrink-0">
+                          {item.badge}
                         </span>
                       )}
-                    </div>
-                    {item.badge && (
-                      <span className="ml-auto font-mono text-[9px] text-muted-foreground shrink-0">
-                        {item.badge}
-                      </span>
-                    )}
-                    {item.warningBadge && (
-                      <span className="ml-auto rounded-sm bg-ops-warning/15 px-1 py-0.5 font-mono text-[9px] font-semibold text-ops-warning shrink-0">
-                        {item.warningBadge}
-                      </span>
-                    )}
-                  </Button>
-                );
-              })}
-            </nav>
-          </div>
-        ))}
+                      {item.warningBadge && (
+                        <span className="ml-auto rounded-sm bg-ops-warning/15 px-1 py-0.5 font-mono text-[9px] font-semibold text-ops-warning shrink-0">
+                          {item.warningBadge}
+                        </span>
+                      )}
+                    </Button>
+                  );
+                })}
+              </nav>
+            </div>
+          ))}
       </div>
 
       <div className="mt-auto p-4">
@@ -636,9 +626,13 @@ function SidebarContent({
           title="Click to Switch User / Log in"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`flex size-8 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${
-              activeRole === "admin" ? "bg-purple-600/20 text-purple-400" : "bg-emerald-600/20 text-emerald-400"
-            }`}>
+            <div
+              className={`flex size-8 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${
+                activeRole === "admin"
+                  ? "bg-purple-600/15 text-purple-700 dark:bg-purple-600/20 dark:text-purple-400"
+                  : "bg-emerald-600/15 text-emerald-700 dark:bg-emerald-600/20 dark:text-emerald-400"
+              }`}
+            >
               {currentUser
                 ? currentUser.fullName
                     .split(" ")
@@ -653,7 +647,8 @@ function SidebarContent({
                 {currentUser?.fullName || "Operations"}
               </p>
               <p className="truncate text-[10px] font-mono text-muted-foreground">
-                {activeRole === "admin" ? "👑 Admin" : "👤 User"} · {currentUser?.badgeNumber || "OPS-01"}
+                {activeRole === "admin" ? "👑 Admin" : "👤 User"} ·{" "}
+                {currentUser?.badgeNumber || "OPS-01"}
               </p>
             </div>
           </div>
@@ -723,17 +718,10 @@ export function OperationsDashboardContent() {
     addCamera,
   } = useCameraPlatform();
 
-  const {
-    detections: liveDetections,
-    unreviewedCount,
-    captureAndProcessFromDataUrl,
-  } = useANPR();
+  const { detections: liveDetections, unreviewedCount, captureAndProcessFromDataUrl } = useANPR();
 
-  const {
-    currentlyParkedSummary,
-    blacklist,
-    recordMovementFromDetection,
-  } = useRegistry();
+  const { visits, vehicles, currentlyParkedSummary, blacklist, recordMovementFromDetection } =
+    useRegistry();
 
   const { unreadCount: unreadNotificationCount } = useNotifications();
 
@@ -765,18 +753,17 @@ export function OperationsDashboardContent() {
   });
 
   const [isLightMode, setIsLightMode] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return (
-      document.documentElement.classList.contains("light") ||
-      localStorage.getItem("gatewatch_theme") === "light"
-    );
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("gatewatch_theme") !== "dark";
   });
 
   useEffect(() => {
     if (isLightMode) {
+      document.documentElement.classList.remove("dark");
       document.documentElement.classList.add("light");
     } else {
       document.documentElement.classList.remove("light");
+      document.documentElement.classList.add("dark");
     }
   }, [isLightMode]);
 
@@ -784,10 +771,12 @@ export function OperationsDashboardContent() {
     const next = !isLightMode;
     setIsLightMode(next);
     if (next) {
+      document.documentElement.classList.remove("dark");
       document.documentElement.classList.add("light");
       localStorage.setItem("gatewatch_theme", "light");
     } else {
       document.documentElement.classList.remove("light");
+      document.documentElement.classList.add("dark");
       localStorage.setItem("gatewatch_theme", "dark");
     }
   };
@@ -817,15 +806,145 @@ export function OperationsDashboardContent() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const registeredPlatesSet = useMemo(() => {
+    const set = new Set<string>();
+    vehicles
+      .filter((v) => v.status === "Active")
+      .forEach((v) =>
+        set.add((v.normalizedPlate || v.registrationNumber).replace(/\s+/g, "").toUpperCase()),
+      );
+    return set;
+  }, [vehicles]);
+
   const visibleDetections = useMemo(() => {
+    const nonDuplicate = liveDetections.filter((d) => !d.isDuplicateSuppressed);
     const query = searchTerm.trim().toLowerCase();
-    if (!query) return detections;
-    return detections.filter((detection) =>
-      [detection.plate, detection.vehicle, detection.camera, detection.location].some((value) =>
-        value.toLowerCase().includes(query),
-      ),
+    const list = !query
+      ? nonDuplicate
+      : nonDuplicate.filter((detection) =>
+          [
+            detection.plateNumber,
+            detection.vehicleType,
+            VEHICLE_TYPE_LABELS[normalizeVehicleType(detection.vehicleType)],
+            detection.cameraName,
+            detection.cameraLocation,
+            detection.cameraId,
+          ].some((value) => value.toLowerCase().includes(query)),
+        );
+    return list.slice(0, 8);
+  }, [liveDetections, searchTerm]);
+
+  const overviewAnalytics = useMemo(() => {
+    const totalEntries = visits.filter((v) => !v.missingEntry).length;
+    const totalExits = visits.filter((v) => v.exitTimestamp !== null).length;
+    const deduplicatedDetections = liveDetections.filter((d) => !d.isDuplicateSuppressed);
+    const uniquePlates = new Set<string>();
+    visits.forEach((v) =>
+      uniquePlates.add((v.normalizedPlate || v.plateNumber).replace(/\s+/g, "").toUpperCase()),
     );
-  }, [searchTerm]);
+    deduplicatedDetections.forEach((d) =>
+      uniquePlates.add(d.plateNumber.replace(/\s+/g, "").toUpperCase()),
+    );
+
+    const matchedDurations = visits
+      .filter(
+        (v) => !v.missingEntry && typeof v.durationMinutes === "number" && v.durationMinutes > 0,
+      )
+      .map((v) => v.durationMinutes as number);
+    const avgStayMinutes =
+      matchedDurations.length > 0
+        ? Math.round(matchedDurations.reduce((a, b) => a + b, 0) / matchedDurations.length)
+        : currentlyParkedSummary.averageDurationMinutes;
+
+    // Real 24-hour bucket counts
+    const hourCounts = Array.from({ length: 24 }, (_, h) => ({
+      hourNum: h,
+      hour: String(h).padStart(2, "0"),
+      entries: 0,
+      exits: 0,
+      total: 0,
+    }));
+    visits.forEach((v) => {
+      if (!v.missingEntry) {
+        const eh = new Date(v.entryTimestamp).getHours();
+        if (hourCounts[eh]) {
+          hourCounts[eh]!.entries += 1;
+          hourCounts[eh]!.total += 1;
+        }
+      }
+      if (v.exitTimestamp) {
+        const xh = new Date(v.exitTimestamp).getHours();
+        if (hourCounts[xh]) {
+          hourCounts[xh]!.exits += 1;
+          hourCounts[xh]!.total += 1;
+        }
+      }
+    });
+
+    const maxHourTotal = Math.max(1, ...hourCounts.map((h) => h.total));
+    const peakBucket = [...hourCounts].sort((a, b) => b.total - a.total)[0];
+    const peakHourLabel =
+      peakBucket && peakBucket.total > 0
+        ? `${peakBucket.hour}:00 - ${String((peakBucket.hourNum + 1) % 24).padStart(2, "0")}:00`
+        : "No traffic";
+
+    // Full 24-hour timings (00:00 – 23:00)
+    const windowBars = hourCounts.map((b) => ({
+      ...b,
+      heightPercent: b.total > 0 ? Math.max(14, Math.round((b.total / maxHourTotal) * 100)) : 5,
+      isPeak: peakBucket !== undefined && peakBucket.total > 0 && b.hourNum === peakBucket.hourNum,
+    }));
+
+    const shiftTotals = [
+      {
+        label: "Morning",
+        range: "06–12",
+        total: hourCounts.slice(6, 12).reduce((a, b) => a + b.total, 0),
+      },
+      {
+        label: "Afternoon",
+        range: "12–18",
+        total: hourCounts.slice(12, 18).reduce((a, b) => a + b.total, 0),
+      },
+      {
+        label: "Evening",
+        range: "18–22",
+        total: hourCounts.slice(18, 22).reduce((a, b) => a + b.total, 0),
+      },
+      {
+        label: "Night",
+        range: "22–06",
+        total: [...hourCounts.slice(22, 24), ...hourCounts.slice(0, 6)].reduce(
+          (a, b) => a + b.total,
+          0,
+        ),
+      },
+    ];
+
+    // Vehicle class breakdown
+    const typeCounts = ALL_VEHICLE_TYPES.map((type) => {
+      const count = visits.filter((v) => normalizeVehicleType(v.vehicleType) === type).length;
+      return {
+        type,
+        label: VEHICLE_TYPE_LABELS[type],
+        count,
+        percentage: visits.length > 0 ? Math.round((count / visits.length) * 100) : 0,
+      };
+    });
+
+    return {
+      totalDetected: Math.max(visits.length, deduplicatedDetections.length),
+      uniqueVehicles: uniquePlates.size,
+      totalEntries,
+      totalExits,
+      avgStayFormatted: formatDurationHoursMins(avgStayMinutes),
+      peakHourLabel,
+      peakHourVolume: peakBucket?.total ?? 0,
+      windowBars,
+      shiftTotals,
+      typeCounts,
+    };
+  }, [visits, liveDetections, currentlyParkedSummary.averageDurationMinutes]);
 
   const cameraStats = useMemo(() => {
     let online = 0;
@@ -1153,7 +1272,7 @@ export function OperationsDashboardContent() {
                 className={`rounded px-2.5 py-0.5 text-[10px] font-mono transition-colors ${
                   activeRole === "admin"
                     ? "bg-purple-600 text-white shadow-xs font-bold"
-                    : "text-purple-400 hover:bg-purple-500/15"
+                    : "text-purple-700 hover:bg-purple-500/15 dark:text-purple-400"
                 }`}
                 title="Switch role to Administrator"
               >
@@ -1169,7 +1288,7 @@ export function OperationsDashboardContent() {
                 className={`rounded px-2.5 py-0.5 text-[10px] font-mono transition-colors ${
                   activeRole !== "admin"
                     ? "bg-emerald-600 text-white shadow-xs font-bold"
-                    : "text-emerald-400 hover:bg-emerald-500/15"
+                    : "text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400"
                 }`}
                 title="Switch role to Standard User"
               >
@@ -1196,10 +1315,14 @@ export function OperationsDashboardContent() {
                 onClick={() => setIsLoginModalOpen(true)}
                 className={`flex size-8 items-center justify-center rounded-full font-mono text-[10px] font-bold cursor-pointer hover:ring-2 hover:ring-primary/40 transition-all ${
                   activeRole === "admin"
-                    ? "bg-purple-600/20 text-purple-400"
-                    : "bg-emerald-600/20 text-emerald-400"
+                    ? "bg-purple-600/15 text-purple-700 dark:bg-purple-600/20 dark:text-purple-400"
+                    : "bg-emerald-600/15 text-emerald-700 dark:bg-emerald-600/20 dark:text-emerald-400"
                 }`}
-                title={currentUser ? `${currentUser.fullName} (${activeRole === "admin" ? "Admin" : "User"}) - Click to switch` : "Click to log in"}
+                title={
+                  currentUser
+                    ? `${currentUser.fullName} (${activeRole === "admin" ? "Admin" : "User"}) - Click to switch`
+                    : "Click to log in"
+                }
               >
                 {currentUser
                   ? currentUser.fullName
@@ -1279,35 +1402,48 @@ export function OperationsDashboardContent() {
                 </span>
               </div>
 
-              {/* Site Metrics */}
+              {/* Site Metrics (100% Real-Time Database & Detection Records) */}
               <section
-                className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4"
+                className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
                 aria-label="Site operations metrics"
               >
                 <MetricCard
-                  label="Vehicle events today"
-                  value="184"
-                  detail="Illustrative count"
+                  label="Total vehicles"
+                  value={String(overviewAnalytics.totalDetected)}
+                  detail={`${overviewAnalytics.uniqueVehicles} unique plates`}
                   icon={Activity}
-                  trend="12%"
                 />
                 <MetricCard
-                  label="Vehicles on site"
+                  label="In vehicles (Ingress)"
+                  value={String(overviewAnalytics.totalEntries)}
+                  detail="Verified gate entries"
+                  icon={ArrowDownRight}
+                  tone="primary"
+                />
+                <MetricCard
+                  label="Out vehicles (Egress)"
+                  value={String(overviewAnalytics.totalExits)}
+                  detail="Verified gate exits"
+                  icon={ArrowUpRight}
+                  tone="neutral"
+                />
+                <MetricCard
+                  label="Currently inside"
                   value={String(currentlyParkedSummary.totalInside)}
                   detail={
                     currentlyParkedSummary.overstayCount > 0
                       ? `${currentlyParkedSummary.overstayCount} overstay alerts`
                       : `${currentlyParkedSummary.registeredCount} reg · ${currentlyParkedSummary.visitorCount} visitors`
                   }
-                  icon={ArrowDownRight}
-                  tone={currentlyParkedSummary.overstayCount > 0 ? "warning" : "neutral"}
+                  icon={ParkingCircle}
+                  tone={currentlyParkedSummary.overstayCount > 0 ? "warning" : "primary"}
                 />
                 <MetricCard
-                  label="Plates reviewed"
-                  value="156"
-                  detail="Demo OCR records"
-                  icon={ScanLine}
-                  trend="8%"
+                  label="Avg stay duration"
+                  value={overviewAnalytics.avgStayFormatted}
+                  detail={`Peak: ${overviewAnalytics.peakHourLabel}`}
+                  icon={Clock3}
+                  tone="neutral"
                 />
                 <MetricCard
                   label="Cameras online"
@@ -1326,8 +1462,66 @@ export function OperationsDashboardContent() {
                 />
               </section>
 
+              {/* Row 2: Live Vehicle Classification Snapshot + Quick Analytics Jump */}
+              <section
+                className="mt-4 rounded-lg border border-border/80 bg-card p-3.5 sm:p-4"
+                aria-label="Vehicle classification summary"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-border/70">
+                  <div className="flex items-center gap-2">
+                    <Car className="size-4 text-primary" aria-hidden="true" />
+                    <h2 className="text-xs font-semibold text-foreground">
+                      Vehicle Classification Snapshot
+                    </h2>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      Live breakdown across 9 categories
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 gap-1.5 text-[11px]"
+                      onClick={() => setActiveSection("analytics")}
+                    >
+                      <BarChart3 className="size-3.5 text-primary" />
+                      Open Full Intelligence & Heatmaps
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                      onClick={() => setActiveSection("reports")}
+                    >
+                      <FileSpreadsheet className="size-3.5" />
+                      Reports
+                    </Button>
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">
+                  {overviewAnalytics.typeCounts.map((item) => (
+                    <button
+                      key={item.type}
+                      type="button"
+                      onClick={() => setActiveSection("analytics")}
+                      className="rounded-md border border-border/70 bg-ops-panel/60 px-2.5 py-2 text-left transition-colors hover:border-primary/50 hover:bg-ops-panel"
+                    >
+                      <p className="truncate text-[10px] font-medium text-muted-foreground">
+                        {item.label}
+                      </p>
+                      <div className="mt-1 flex items-baseline justify-between gap-1 font-mono">
+                        <span className="text-sm font-bold text-foreground">{item.count}</span>
+                        <span className="text-[9px] text-primary">{item.percentage}%</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
               {/* Multi-Camera Wall Preview on Overview */}
-              <div className="mt-7">
+              <div className="mt-6">
                 <MultiCameraWall
                   clock={clock}
                   compactHeader
@@ -1339,8 +1533,8 @@ export function OperationsDashboardContent() {
                 />
               </div>
 
-              {/* Recent Vehicle Events + Hourly Movement */}
-              <div className="mt-7 grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.9fr)]">
+              {/* Recent Vehicle Events + Real Hourly Movement */}
+              <div className="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.9fr)]">
                 <section className="rounded-lg border border-border/80 bg-card">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-5">
                     <div>
@@ -1348,7 +1542,7 @@ export function OperationsDashboardContent() {
                         Recent vehicle events
                       </h2>
                       <p className="mt-1 text-[10px] text-muted-foreground">
-                        Illustrative records · not model-verified
+                        Live ANPR detection records · click any plate to inspect OCR & snapshot
                       </p>
                     </div>
                     <div className="flex items-center gap-2 md:hidden">
@@ -1367,7 +1561,8 @@ export function OperationsDashboardContent() {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="hidden text-xs text-muted-foreground sm:inline-flex"
+                      onClick={() => setActiveSection("live-detections")}
+                      className="hidden text-xs text-muted-foreground hover:text-primary sm:inline-flex"
                     >
                       View all
                       <ArrowRight aria-hidden="true" />
@@ -1375,69 +1570,90 @@ export function OperationsDashboardContent() {
                   </div>
                   <div className="divide-y divide-border/60">
                     {visibleDetections.length > 0 ? (
-                      visibleDetections.map((detection) => (
-                        <article
-                          key={detection.id}
-                          className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(140px,1.2fr)_minmax(95px,0.7fr)_minmax(130px,1fr)_auto] sm:px-5"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                                {detection.plate}
-                              </span>
-                              {detection.registered ? (
-                                <span className="hidden rounded-sm bg-primary/10 px-1.5 py-0.5 text-[8px] uppercase text-primary md:inline">
-                                  Known
+                      visibleDetections.map((detection) => {
+                        const isKnown = registeredPlatesSet.has(
+                          detection.plateNumber.replace(/\s+/g, "").toUpperCase(),
+                        );
+                        const formattedTime = new Intl.DateTimeFormat("en-IN", {
+                          month: "short",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                          hour12: false,
+                        }).format(new Date(detection.detectionTimestamp));
+                        return (
+                          <article
+                            key={detection.id}
+                            onClick={() => setSelectedDetection(detection)}
+                            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 transition-colors hover:bg-ops-panel/60 sm:grid-cols-[minmax(140px,1.2fr)_minmax(95px,0.7fr)_minmax(130px,1fr)_auto] sm:px-5"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                                  {detection.plateNumber}
                                 </span>
-                              ) : (
-                                <span className="hidden rounded-sm bg-ops-warning/10 px-1.5 py-0.5 text-[8px] uppercase text-ops-warning md:inline">
-                                  Review
-                                </span>
-                              )}
+                                {isKnown ? (
+                                  <span className="hidden rounded-sm bg-primary/10 px-1.5 py-0.5 text-[8px] uppercase text-primary md:inline">
+                                    Known
+                                  </span>
+                                ) : (
+                                  <span className="hidden rounded-sm bg-ops-warning/10 px-1.5 py-0.5 text-[8px] uppercase text-ops-warning md:inline">
+                                    Review
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-1 truncate text-[10px] text-muted-foreground">
+                                {detection.vehicleColor}{" "}
+                                {VEHICLE_TYPE_LABELS[normalizeVehicleType(detection.vehicleType)]} ·{" "}
+                                {detection.cameraName}
+                              </p>
                             </div>
-                            <p className="mt-1 truncate text-[10px] text-muted-foreground">
-                              {detection.vehicle} · {detection.camera}
-                            </p>
-                          </div>
-                          <div className="hidden sm:block">
-                            <p className="text-[10px] text-foreground">{detection.location}</p>
-                            <p className="mt-1 text-[9px] text-muted-foreground">
-                              {detection.camera}
-                            </p>
-                          </div>
-                          <div className="hidden sm:block">
-                            <p className="font-mono text-[10px] tabular-nums text-foreground">
-                              {detection.time}
-                            </p>
-                            <p className="mt-1 text-[9px] text-muted-foreground">
-                              Simulated timestamp
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-mono text-xs tabular-nums text-foreground">
-                              {detection.confidence}%
-                            </p>
-                            <p className="mt-1 text-[9px] text-muted-foreground">demo score</p>
-                          </div>
-                        </article>
-                      ))
+                            <div className="hidden sm:block">
+                              <p className="text-[10px] text-foreground truncate">
+                                {detection.cameraLocation}
+                              </p>
+                              <p className="mt-1 font-mono text-[9px] text-muted-foreground">
+                                {detection.cameraId} · {detection.zone}
+                              </p>
+                            </div>
+                            <div className="hidden sm:block">
+                              <p className="font-mono text-[10px] tabular-nums text-foreground">
+                                {formattedTime}
+                              </p>
+                              <p className="mt-1 text-[9px] text-muted-foreground">
+                                {detection.verificationStatus.replace(/_/g, " ")}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-mono text-xs tabular-nums text-foreground">
+                                {detection.confidence}%
+                              </p>
+                              <p className="mt-1 text-[9px] text-muted-foreground">OCR conf</p>
+                            </div>
+                          </article>
+                        );
+                      })
                     ) : (
                       <p className="px-5 py-8 text-center text-xs text-muted-foreground">
-                        No sample events match that search.
+                        No vehicle detection events match that search.
                       </p>
                     )}
                   </div>
                   <div className="border-t border-border/70 px-4 py-2.5 text-[9px] text-muted-foreground sm:px-5">
-                    Sample registration numbers and confidence scores are illustrative only.
+                    Connected to active ANPR pipeline & registry · {liveDetections.length} recorded
+                    detection{liveDetections.length === 1 ? "" : "s"}.
                   </div>
                 </section>
 
-                <section className="rounded-lg border border-border/80 bg-card">
+                <section className="rounded-lg border border-border/80 bg-card shadow-xs">
                   <div className="flex items-center justify-between border-b border-border/70 px-4 py-4 sm:px-5">
                     <div>
-                      <h2 className="text-sm font-semibold text-foreground">Vehicle movement</h2>
+                      <h2 className="text-sm font-semibold text-foreground">
+                        Vehicle movement (All 24h Timings)
+                      </h2>
                       <p className="mt-1 text-[10px] text-muted-foreground">
-                        Hourly sample · last 12 hours
+                        Full-day hourly traffic · 00:00 – 23:00 IST
                       </p>
                     </div>
                     <Button
@@ -1445,44 +1661,75 @@ export function OperationsDashboardContent() {
                       variant="ghost"
                       size="icon"
                       aria-label="More chart options"
-                      title="More chart options"
+                      title="Open Operational Analytics"
+                      onClick={() => setActiveSection("analytics")}
                     >
                       <MoreHorizontal aria-hidden="true" />
                     </Button>
                   </div>
-                  <div className="px-4 pb-4 pt-5 sm:px-5">
-                    <div
-                      className="flex items-end justify-between gap-2"
-                      aria-label="Illustrative hourly vehicle movement chart"
-                    >
-                      {movementBars.map((bar, index) => (
-                        <div
-                          key={bar.hour}
-                          className="flex min-w-0 flex-1 flex-col items-center gap-2"
-                        >
-                          <span className="font-mono text-[8px] tabular-nums text-muted-foreground">
-                            {index === 5 ? "18" : index === 8 ? "14" : ""}
-                          </span>
-                          <div className="flex h-28 w-full items-end rounded-t-sm bg-secondary/60">
-                            <div
-                              className={`w-full rounded-t-sm ${
-                                index === 5 ? "bg-primary" : "bg-primary/45"
-                              }`}
-                              style={{ height: `${bar.value}%` }}
-                              title={`${bar.hour}:00 · sample ${bar.value}`}
-                            />
+                  <div className="px-4 pb-4 pt-4 sm:px-5">
+                    <div className="overflow-x-auto pb-1">
+                      <div
+                        className="flex min-w-[440px] items-end justify-between gap-1"
+                        aria-label="Hourly vehicle movement chart"
+                      >
+                        {overviewAnalytics.windowBars.map((bar) => (
+                          <div
+                            key={bar.hour}
+                            className="flex min-w-0 flex-1 flex-col items-center gap-1.5"
+                          >
+                            <span className="font-mono text-[8px] tabular-nums text-muted-foreground">
+                              {bar.total > 0 ? bar.total : ""}
+                            </span>
+                            <div className="flex h-28 w-full items-end rounded-t-sm bg-secondary/70">
+                              <div
+                                className={`w-full rounded-t-sm transition-all ${
+                                  bar.isPeak
+                                    ? "bg-primary"
+                                    : bar.total > 0
+                                      ? "bg-primary/60"
+                                      : "bg-secondary"
+                                }`}
+                                style={{ height: `${bar.heightPercent}%` }}
+                                title={`${bar.hour}:00–${String((bar.hourNum + 1) % 24).padStart(2, "0")}:00 · ${bar.total} movements (${bar.entries} IN / ${bar.exits} OUT)`}
+                              />
+                            </div>
+                            <span className="font-mono text-[8px] tabular-nums text-muted-foreground">
+                              {bar.hourNum % 2 === 0 ? bar.hour : ""}
+                            </span>
                           </div>
-                          <span className="font-mono text-[8px] tabular-nums text-muted-foreground">
-                            {bar.hour}
-                          </span>
-                        </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Shift Timings Quick Strip */}
+                    <div className="mt-3 grid grid-cols-4 gap-1.5">
+                      {overviewAnalytics.shiftTotals.map((st) => (
+                        <button
+                          key={st.label}
+                          type="button"
+                          onClick={() => setActiveSection("analytics")}
+                          className="rounded-md border border-border/70 bg-ops-panel px-2 py-1.5 text-center transition-colors hover:border-primary/40"
+                        >
+                          <p className="text-[9px] font-medium text-muted-foreground">{st.label}</p>
+                          <p className="font-mono text-[8px] text-muted-foreground/80">
+                            {st.range}h
+                          </p>
+                          <p className="mt-0.5 font-mono text-xs font-bold text-foreground">
+                            {st.total}
+                          </p>
+                        </button>
                       ))}
                     </div>
-                    <div className="mt-4 flex items-center justify-between border-t border-border/70 pt-3 text-[10px]">
-                      <span className="text-muted-foreground">Peak sample hour</span>
-                      <span className="inline-flex items-center gap-1.5 font-mono text-primary">
+
+                    <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-3 text-[10px]">
+                      <span className="text-muted-foreground">Peak traffic timing</span>
+                      <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-primary">
                         <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                        12:00 · demo
+                        {overviewAnalytics.peakHourLabel}
+                        {overviewAnalytics.peakHourVolume > 0
+                          ? ` · ${overviewAnalytics.peakHourVolume} mov`
+                          : ""}
                       </span>
                     </div>
                   </div>
@@ -1563,7 +1810,9 @@ export function OperationsDashboardContent() {
 
           {/* ================= LIVE ANPR DETECTIONS VIEW ================= */}
           {activeSection === "live-detections" && (
-            <LiveDetectionFeed onSelectDetection={(det: DetectionRecord) => setSelectedDetection(det)} />
+            <LiveDetectionFeed
+              onSelectDetection={(det: DetectionRecord) => setSelectedDetection(det)}
+            />
           )}
 
           {/* ================= CURRENTLY PARKED VIEW ================= */}

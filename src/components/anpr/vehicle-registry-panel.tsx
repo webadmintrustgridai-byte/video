@@ -40,7 +40,10 @@ import type { VehicleColor, VehicleType } from "@/lib/anpr/anpr-types";
 import { normalizeIndianPlateNumber } from "@/lib/anpr/indian-plate-normalizer";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { VehicleCategory, VehicleRecord, VehicleStatus } from "@/lib/anpr/registry-types";
-import { vehicleTaggingEngine, type VehicleIntelligenceProfile } from "@/lib/anpr/vehicle-tagging-engine";
+import {
+  vehicleTaggingEngine,
+  type VehicleIntelligenceProfile,
+} from "@/lib/anpr/vehicle-tagging-engine";
 
 const CATEGORIES: VehicleCategory[] = [
   "Resident",
@@ -62,7 +65,9 @@ const VEHICLE_TYPES: VehicleType[] = [
   "Bus",
   "Motorcycle",
   "Van",
+  "Auto Rickshaw",
   "Commercial",
+  "Other",
 ];
 
 const VEHICLE_COLORS: VehicleColor[] = [
@@ -279,7 +284,8 @@ export function VehicleRegistryPanel() {
             Vehicle Registry
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            Central authorization database · Resident, staff, visitor, delivery and blacklisted vehicles
+            Central authorization database · Resident, staff, visitor, delivery and blacklisted
+            vehicles
           </p>
         </div>
         <Button
@@ -338,7 +344,10 @@ export function VehicleRegistryPanel() {
       {/* Filter & Search Bar */}
       <div className="flex flex-col gap-3 rounded-lg border border-border/80 bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+          <Search
+            className="absolute left-3 top-2.5 size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -437,7 +446,10 @@ export function VehicleRegistryPanel() {
                       >
                         {v.vehicleCategory}
                       </Badge>
-                      <Badge variant="outline" className="text-[10px] bg-ops-panel text-muted-foreground">
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-ops-panel text-muted-foreground"
+                      >
                         {v.status}
                       </Badge>
                     </div>
@@ -816,7 +828,8 @@ export function VehicleRegistryPanel() {
               Manage Vehicle Tags · {tagVehicle?.registrationNumber}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Add or remove operational, profiling, or security tags for this vehicle. Changes are logged to the immutable audit trail and synchronized to Google Sheets.
+              Add or remove operational, profiling, or security tags for this vehicle. Changes are
+              logged to the immutable audit trail and synchronized to Google Sheets.
             </DialogDescription>
           </DialogHeader>
 
@@ -840,7 +853,9 @@ export function VehicleRegistryPanel() {
               <Label className="text-[11px] text-muted-foreground">Operator Custom Tags</Label>
               <div className="flex flex-wrap gap-1.5 mt-1.5 min-h-[36px] p-2 rounded-md border border-border/70 bg-ops-panel">
                 {customTags.length === 0 ? (
-                  <span className="text-[11px] text-muted-foreground italic">No custom tags assigned yet.</span>
+                  <span className="text-[11px] text-muted-foreground italic">
+                    No custom tags assigned yet.
+                  </span>
                 ) : (
                   customTags.map((tag) => (
                     <span
@@ -882,7 +897,12 @@ export function VehicleRegistryPanel() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setTagVehicle(null)} className="text-xs">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setTagVehicle(null)}
+              className="text-xs"
+            >
               Cancel
             </Button>
             <Button size="sm" onClick={handleSaveTags} className="text-xs">

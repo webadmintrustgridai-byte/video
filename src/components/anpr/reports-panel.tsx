@@ -1,11 +1,14 @@
 import {
   AlertCircle,
-  ArrowUpRight,
+  BarChart3,
   Calendar,
+  Camera,
+  Car,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Cloud,
   CloudOff,
   Download,
@@ -13,13 +16,11 @@ import {
   FileSpreadsheet,
   FileText,
   Filter,
-  Image as ImageIcon,
+  Flame,
   Printer,
   RefreshCw,
   Search,
   ShieldAlert,
-  Sparkles,
-  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -28,35 +29,59 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useANPR } from "@/lib/anpr/anpr-context";
+import {
+  ALL_VEHICLE_TYPES,
+  VEHICLE_TYPE_LABELS,
+  type VehicleColor,
+  type VehicleType,
+} from "@/lib/anpr/anpr-types";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
-import type { GeneratedReport, ReportFilterCriteria, ReportType } from "@/lib/anpr/analytics-types";
+import type {
+  GeneratedReport,
+  InOutFilterStatus,
+  ReportFilterCriteria,
+  ReportType,
+} from "@/lib/anpr/analytics-types";
 import {
   downloadCsvFile,
+  downloadExcelFile,
+  downloadPdfFile,
   exportReportToCsv,
+  exportReportToExcel,
+  exportReportToPdf,
   generateComprehensiveDailyReport,
   generateComprehensiveWeeklyReport,
   generateReportDataset,
 } from "@/lib/anpr/export-service";
 import { googleSheetsSync, useSyncState } from "@/lib/anpr/google-sheets-sync-service";
 import { useRegistry } from "@/lib/anpr/registry-context";
+import { useSettings } from "@/lib/anpr/settings-context";
 
 const REPORT_TABS: Array<{ id: ReportType; label: string; icon: typeof FileText }> = [
-  { id: "daily_movement", label: "Daily Movement", icon: FileText },
+  { id: "daily_movement", label: "Daily Vehicle", icon: FileText },
+  { id: "weekly_vehicle", label: "Weekly Vehicle", icon: Calendar },
+  { id: "monthly_vehicle", label: "Monthly Vehicle", icon: BarChart3 },
+  { id: "vehicle_type_report", label: "Vehicle Type", icon: Car },
+  { id: "entry_exit_summary", label: "Ingress / Egress", icon: FileSpreadsheet },
+  { id: "stay_duration_report", label: "Stay Duration", icon: Clock },
+  { id: "peak_traffic_report", label: "Peak Traffic", icon: Flame },
+  { id: "camera_analytics_report", label: "Camera Analytics", icon: Camera },
   { id: "visitor_vehicles", label: "Visitor Vehicles", icon: FileSpreadsheet },
   { id: "blacklist_incidents", label: "Blacklist Incidents", icon: ShieldAlert },
   { id: "overstay_12h", label: "Overstay (>12h)", icon: Calendar },
   { id: "camera_uptime", label: "Camera Uptime", icon: RefreshCw },
   { id: "registered_vehicles", label: "Registered Vehicles", icon: CheckCircle2 },
   { id: "unregistered_vehicles", label: "Unregistered Entries", icon: Eye },
-  { id: "entry_exit_summary", label: "Entry/Exit Summary", icon: FileSpreadsheet },
 ];
 
 export function ReportsPanel() {
   const { cameras } = useCameraPlatform();
   const { detections } = useANPR();
   const { visits, vehicles, securityAlerts } = useRegistry();
+  const { currentUser } = useAuth();
+  const { config } = useSettings();
 
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
@@ -67,6 +92,9 @@ export function ReportsPanel() {
   const [endTime, setEndTime] = useState<string>("23:59");
   const [selectedCameraId, setSelectedCameraId] = useState<string>("ALL");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
+  const [selectedVehicleType, setSelectedVehicleType] = useState<VehicleType | "ALL">("ALL");
+  const [selectedInOutStatus, setSelectedInOutStatus] = useState<InOutFilterStatus>("ALL");
+  const [selectedColor, setSelectedColor] = useState<VehicleColor | "ALL">("ALL");
   const [plateFilter, setPlateFilter] = useState<string>("");
   const [severityFilter, setSeverityFilter] = useState<string>("ALL");
 
@@ -102,11 +130,13 @@ export function ReportsPanel() {
       // 3. Dispatch queue
       await googleSheetsSync.syncNow();
       toast.success("Google Sheets Synchronization Completed", {
-        description: "Reports, Ingress/Egress, and Parked database synchronized to ANPR_VEHICLE_MONITORING_DATABASE.",
+        description:
+          "Reports, Ingress/Egress, and Parked database synchronized to ANPR_VEHICLE_MONITORING_DATABASE.",
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : undefined;
       toast.error("Google Sheets Sync Failed", {
-        description: err?.message || "Check network connection or Apps Script URL configuration.",
+        description: message || "Check network connection or Apps Script URL configuration.",
       });
     } finally {
       setIsSyncingSheets(false);
@@ -144,7 +174,8 @@ export function ReportsPanel() {
       cameras,
     });
     toast.success("Generated Comprehensive Weekly Report", {
-      description: "Aggregated 7-day traffic trends and queued for Google Sheets WEEKLY_REPORT synchronization.",
+      description:
+        "Aggregated 7-day traffic trends and queued for Google Sheets WEEKLY_REPORT synchronization.",
     });
   }
 
@@ -158,17 +189,25 @@ export function ReportsPanel() {
       endTime,
       cameraId: selectedCameraId === "ALL" ? undefined : selectedCameraId,
       vehicleCategory: selectedCategory === "ALL" ? undefined : selectedCategory,
+      vehicleType: selectedVehicleType === "ALL" ? undefined : selectedVehicleType,
+      inOutStatus: selectedInOutStatus === "ALL" ? undefined : selectedInOutStatus,
+      vehicleColor: selectedColor === "ALL" ? undefined : selectedColor,
       registrationNumber: plateFilter.trim() || undefined,
       incidentSeverity: severityFilter === "ALL" ? undefined : severityFilter,
+      timezone: config.timezone,
     };
 
-    return generateReportDataset(filters, {
-      visits,
-      detections,
-      vehicles,
-      alerts: securityAlerts,
-      cameras,
-    });
+    return generateReportDataset(
+      filters,
+      {
+        visits,
+        detections,
+        vehicles,
+        alerts: securityAlerts,
+        cameras,
+      },
+      currentUser?.fullName || "Security Operations",
+    );
   }, [
     activeReportType,
     startDate,
@@ -177,8 +216,13 @@ export function ReportsPanel() {
     endTime,
     selectedCameraId,
     selectedCategory,
+    selectedVehicleType,
+    selectedInOutStatus,
+    selectedColor,
     plateFilter,
     severityFilter,
+    config.timezone,
+    currentUser?.fullName,
     visits,
     detections,
     vehicles,
@@ -189,7 +233,17 @@ export function ReportsPanel() {
   // Reset page when report type changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeReportType, startDate, endDate, selectedCameraId, selectedCategory, plateFilter]);
+  }, [
+    activeReportType,
+    startDate,
+    endDate,
+    selectedCameraId,
+    selectedCategory,
+    selectedVehicleType,
+    selectedInOutStatus,
+    selectedColor,
+    plateFilter,
+  ]);
 
   // Paginated records
   const totalPages = Math.max(1, Math.ceil(report.records.length / pageSize));
@@ -207,6 +261,24 @@ export function ReportsPanel() {
     });
   }
 
+  function handleExportExcel() {
+    const xlsxBytes = exportReportToExcel(report);
+    const filename = `${report.reportType}_${startDate}_to_${endDate}.xlsx`;
+    downloadExcelFile(filename, xlsxBytes);
+    toast.success(`Exported ${report.title} to Excel (.xlsx)`, {
+      description: `Multi-sheet workbook saved as ${filename}`,
+    });
+  }
+
+  function handleExportPdf() {
+    const pdfBytes = exportReportToPdf(report);
+    const filename = `${report.reportType}_${startDate}_to_${endDate}.pdf`;
+    downloadPdfFile(filename, pdfBytes);
+    toast.success(`Exported ${report.title} to PDF`, {
+      description: `Formatted report saved as ${filename}`,
+    });
+  }
+
   function handleTriggerPrint() {
     window.print();
   }
@@ -218,6 +290,9 @@ export function ReportsPanel() {
     setEndTime("23:59");
     setSelectedCameraId("ALL");
     setSelectedCategory("ALL");
+    setSelectedVehicleType("ALL");
+    setSelectedInOutStatus("ALL");
+    setSelectedColor("ALL");
     setPlateFilter("");
     setSeverityFilter("ALL");
     toast.info("Report filters reset to default");
@@ -238,7 +313,8 @@ export function ReportsPanel() {
             </span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            Generate, filter, print, and export 8 official operational reports sourced directly from verified vehicle records
+            Generate, filter, print, and export 14 management & operational reports in PDF, Excel
+            (.xlsx), and CSV formats
           </p>
         </div>
 
@@ -251,8 +327,30 @@ export function ReportsPanel() {
             onClick={handleExportCsv}
             className="gap-1.5 text-xs"
           >
-            <Download className="size-3.5 text-ops-positive" aria-hidden="true" />
+            <Download className="size-3.5 text-sky-400" aria-hidden="true" />
             Export CSV
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportExcel}
+            className="gap-1.5 text-xs"
+          >
+            <FileSpreadsheet className="size-3.5 text-emerald-400" aria-hidden="true" />
+            Export Excel (.xlsx)
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportPdf}
+            className="gap-1.5 text-xs"
+          >
+            <FileText className="size-3.5 text-rose-400" aria-hidden="true" />
+            Download PDF
           </Button>
 
           <Button
@@ -262,7 +360,7 @@ export function ReportsPanel() {
             className="gap-1.5 text-xs"
           >
             <Printer className="size-3.5" aria-hidden="true" />
-            Print / PDF View
+            Print Preview
           </Button>
         </div>
       </div>
@@ -272,21 +370,34 @@ export function ReportsPanel() {
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-1.5 font-mono text-xs">
             <span className="font-semibold text-foreground">Google Sheets:</span>
-            {syncState.status === "SYNCED" ? (
-              <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 gap-1 text-[11px]">
+            {syncState.status === "SYNCED" || syncState.status === "SUCCESS" ? (
+              <Badge
+                variant="outline"
+                className="border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-400 gap-1 text-[11px]"
+              >
                 <Check className="size-3" /> Synced ({syncState.syncedCount} records)
               </Badge>
             ) : syncState.status === "SYNCING" ? (
-              <Badge variant="outline" className="border-sky-500/40 bg-sky-500/10 text-sky-400 gap-1 text-[11px]">
+              <Badge
+                variant="outline"
+                className="border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-400 gap-1 text-[11px]"
+              >
                 <RefreshCw className="size-3 animate-spin" /> Syncing...
               </Badge>
-            ) : syncState.status === "OFFLINE" ? (
-              <Badge variant="outline" className="border-slate-500/40 bg-slate-500/10 text-slate-400 gap-1 text-[11px]">
-                <CloudOff className="size-3" /> Offline ({syncState.pendingQueueLength} pending)
+            ) : syncState.status === "ERROR" ? (
+              <Badge
+                variant="outline"
+                className="border-red-300 bg-red-50 text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-400 gap-1 text-[11px]"
+              >
+                <AlertCircle className="size-3" /> Error ({syncState.pendingQueueLength} queued)
               </Badge>
             ) : (
-              <Badge variant="outline" className="border-red-500/40 bg-red-500/10 text-red-400 gap-1 text-[11px]">
-                <AlertCircle className="size-3" /> Error ({syncState.pendingQueueLength} queued)
+              <Badge
+                variant="outline"
+                className="border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-500/40 dark:bg-slate-500/10 dark:text-slate-400 gap-1 text-[11px]"
+              >
+                <CloudOff className="size-3" /> {syncState.isConfigured ? "Ready" : "Local"} (
+                {syncState.pendingQueueLength} pending)
               </Badge>
             )}
           </div>
@@ -380,7 +491,10 @@ export function ReportsPanel() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
           {/* Start Date */}
           <div className="space-y-1">
-            <label htmlFor="filter-start-date" className="font-mono text-[10px] uppercase text-muted-foreground">
+            <label
+              htmlFor="filter-start-date"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
               Start Date
             </label>
             <Input
@@ -394,7 +508,10 @@ export function ReportsPanel() {
 
           {/* End Date */}
           <div className="space-y-1">
-            <label htmlFor="filter-end-date" className="font-mono text-[10px] uppercase text-muted-foreground">
+            <label
+              htmlFor="filter-end-date"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
               End Date
             </label>
             <Input
@@ -406,9 +523,46 @@ export function ReportsPanel() {
             />
           </div>
 
+          {/* Start Time */}
+          <div className="space-y-1">
+            <label
+              htmlFor="filter-start-time"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
+              Start Time
+            </label>
+            <Input
+              id="filter-start-time"
+              type="time"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+              className="h-8 font-mono text-xs bg-ops-panel"
+            />
+          </div>
+
+          {/* End Time */}
+          <div className="space-y-1">
+            <label
+              htmlFor="filter-end-time"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
+              End Time
+            </label>
+            <Input
+              id="filter-end-time"
+              type="time"
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
+              className="h-8 font-mono text-xs bg-ops-panel"
+            />
+          </div>
+
           {/* Camera Filter */}
           <div className="space-y-1">
-            <label htmlFor="filter-camera-select" className="font-mono text-[10px] uppercase text-muted-foreground">
+            <label
+              htmlFor="filter-camera-select"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
               Camera / Lane
             </label>
             <select
@@ -429,7 +583,10 @@ export function ReportsPanel() {
 
           {/* Vehicle Category Filter */}
           <div className="space-y-1">
-            <label htmlFor="filter-category-select" className="font-mono text-[10px] uppercase text-muted-foreground">
+            <label
+              htmlFor="filter-category-select"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
               Vehicle Category
             </label>
             <select
@@ -452,7 +609,10 @@ export function ReportsPanel() {
 
           {/* Registration Number Search */}
           <div className="space-y-1">
-            <label htmlFor="filter-plate-input" className="font-mono text-[10px] uppercase text-muted-foreground">
+            <label
+              htmlFor="filter-plate-input"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
               Plate Number
             </label>
             <div className="relative">
@@ -467,9 +627,93 @@ export function ReportsPanel() {
             </div>
           </div>
 
+          {/* Vehicle Type Filter */}
+          <div className="space-y-1">
+            <label
+              htmlFor="filter-vtype-select"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
+              Vehicle Type
+            </label>
+            <select
+              id="filter-vtype-select"
+              aria-label="Filter by Vehicle Type"
+              value={selectedVehicleType}
+              onChange={(e) => setSelectedVehicleType(e.target.value as VehicleType | "ALL")}
+              className="h-8 w-full rounded-md border border-input bg-ops-panel px-2.5 text-xs text-foreground focus:outline-none"
+            >
+              <option value="ALL">All Vehicle Types</option>
+              {ALL_VEHICLE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {VEHICLE_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* IN / OUT Status Filter */}
+          <div className="space-y-1">
+            <label
+              htmlFor="filter-inout-select"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
+              IN / OUT Status
+            </label>
+            <select
+              id="filter-inout-select"
+              aria-label="Filter by IN or OUT Status"
+              value={selectedInOutStatus}
+              onChange={(e) => setSelectedInOutStatus(e.target.value as InOutFilterStatus)}
+              className="h-8 w-full rounded-md border border-input bg-ops-panel px-2.5 text-xs text-foreground focus:outline-none"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="IN">IN (Currently Inside)</option>
+              <option value="OUT">OUT (Exited)</option>
+              <option value="UNMATCHED_EXIT">Unmatched Exits</option>
+            </select>
+          </div>
+
+          {/* Vehicle Color Filter */}
+          <div className="space-y-1">
+            <label
+              htmlFor="filter-color-select"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
+              Vehicle Color
+            </label>
+            <select
+              id="filter-color-select"
+              aria-label="Filter by Vehicle Color"
+              value={selectedColor}
+              onChange={(e) => setSelectedColor(e.target.value as VehicleColor | "ALL")}
+              className="h-8 w-full rounded-md border border-input bg-ops-panel px-2.5 text-xs text-foreground focus:outline-none"
+            >
+              <option value="ALL">All Colors</option>
+              {[
+                "White",
+                "Silver",
+                "Black",
+                "Grey",
+                "Blue",
+                "Red",
+                "Yellow",
+                "Green",
+                "Brown",
+                "Unknown",
+              ].map((col) => (
+                <option key={col} value={col}>
+                  {col}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Incident Severity Filter */}
           <div className="space-y-1">
-            <label htmlFor="filter-severity-select" className="font-mono text-[10px] uppercase text-muted-foreground">
+            <label
+              htmlFor="filter-severity-select"
+              className="font-mono text-[10px] uppercase text-muted-foreground"
+            >
               Incident Severity
             </label>
             <select
@@ -496,20 +740,16 @@ export function ReportsPanel() {
             <p className="text-xs text-muted-foreground">{report.description}</p>
           </div>
           <p className="font-mono text-[10px] text-muted-foreground">
-            Generated: {new Date(report.generatedAt).toLocaleString("en-IN")} · Range: {startDate} to {endDate}
+            Generated: {new Date(report.generatedAt).toLocaleString("en-IN")} · Range: {startDate}{" "}
+            to {endDate}
           </p>
         </div>
 
         {/* Dynamic Summary KPI Tiles */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {report.summaryMetrics.map((kpi, idx) => (
-            <div
-              key={idx}
-              className="rounded-lg border border-border/80 bg-card p-3.5"
-            >
-              <p className="text-[10px] font-medium uppercase text-muted-foreground">
-                {kpi.label}
-              </p>
+            <div key={idx} className="rounded-lg border border-border/80 bg-card p-3.5">
+              <p className="text-[10px] font-medium uppercase text-muted-foreground">{kpi.label}</p>
               <p className="mt-1 font-mono text-xl font-bold tabular-nums text-foreground">
                 {kpi.value}
               </p>
@@ -532,23 +772,31 @@ export function ReportsPanel() {
           ) : (
             paginatedRecords.map((row, idx) => {
               const itemIndex = (currentPage - 1) * pageSize + idx + 1;
-              const plateVal = row["plateNumber"] || row["registrationNumber"] || row["vehicleNumber"];
+              const plateVal =
+                row["plateNumber"] || row["registrationNumber"] || row["vehicleNumber"];
 
               return (
-                <article key={row["id"] ? String(row["id"]) : idx} className="p-3.5 space-y-2 text-xs">
+                <article
+                  key={row["id"] ? String(row["id"]) : idx}
+                  className="p-3.5 space-y-2 text-xs"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 font-mono">
-                      <span className="text-[10px] text-muted-foreground font-semibold">#{itemIndex}</span>
-                      {plateVal && (
-                        <span className="font-bold text-foreground text-sm">{String(plateVal)}</span>
+                      <span className="text-[10px] text-muted-foreground font-semibold">
+                        #{itemIndex}
+                      </span>
+                      {Boolean(plateVal) && (
+                        <span className="font-bold text-foreground text-sm">
+                          {String(plateVal)}
+                        </span>
                       )}
                     </div>
-                    {row["status"] && (
+                    {Boolean(row["status"]) && (
                       <Badge variant="outline" className="font-mono text-[9px] uppercase">
                         {String(row["status"])}
                       </Badge>
                     )}
-                    {row["threatLevel"] && (
+                    {Boolean(row["threatLevel"]) && (
                       <span
                         className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                           row["threatLevel"] === "Critical"
@@ -576,15 +824,19 @@ export function ReportsPanel() {
                       .slice(0, 4)
                       .map((col) => (
                         <div key={col.key} className="space-y-0.5">
-                          <p className="text-[10px] uppercase font-mono text-muted-foreground/80">{col.label}</p>
+                          <p className="text-[10px] uppercase font-mono text-muted-foreground/80">
+                            {col.label}
+                          </p>
                           <p className="font-medium text-foreground truncate">
-                            {row[col.key] !== null && row[col.key] !== undefined ? String(row[col.key]) : "--"}
+                            {row[col.key] !== null && row[col.key] !== undefined
+                              ? String(row[col.key])
+                              : "--"}
                           </p>
                         </div>
                       ))}
                   </div>
 
-                  {row["snapshotUrl"] && (
+                  {Boolean(row["snapshotUrl"]) && (
                     <div className="pt-1">
                       <button
                         type="button"
@@ -648,7 +900,9 @@ export function ReportsPanel() {
                             key={col.key}
                             className={`px-4 py-3 ${col.align === "right" ? "text-right" : col.align === "center" ? "text-center" : "text-left"}`}
                           >
-                            {col.key === "plateNumber" || col.key === "registrationNumber" || col.key === "vehicleNumber" ? (
+                            {col.key === "plateNumber" ||
+                            col.key === "registrationNumber" ||
+                            col.key === "vehicleNumber" ? (
                               <span className="font-mono font-bold text-foreground">
                                 {String(val)}
                               </span>
@@ -669,9 +923,7 @@ export function ReportsPanel() {
                                 {String(val)}
                               </Badge>
                             ) : col.key === "category" ? (
-                              <span className="font-medium text-foreground">
-                                {String(val)}
-                              </span>
+                              <span className="font-medium text-foreground">{String(val)}</span>
                             ) : (
                               <span className="text-muted-foreground font-mono text-[11px]">
                                 {val !== null && val !== undefined ? String(val) : "--"}
@@ -713,7 +965,8 @@ export function ReportsPanel() {
         <div className="flex items-center justify-between border-t border-border/70 px-4 py-3 text-xs text-muted-foreground">
           <p>
             Showing {(currentPage - 1) * pageSize + 1} -{" "}
-            {Math.min(currentPage * pageSize, report.records.length)} of {report.records.length} records
+            {Math.min(currentPage * pageSize, report.records.length)} of {report.records.length}{" "}
+            records
           </p>
 
           <div className="flex items-center gap-2">
@@ -793,13 +1046,19 @@ export function ReportsPanel() {
               <div className="grid grid-cols-2 gap-4 rounded-md border border-border/80 bg-ops-panel p-4 text-xs">
                 <div>
                   <p className="text-muted-foreground font-medium">Platform / Organization:</p>
-                  <p className="font-semibold text-foreground">GATEWATCH Vehicle Intelligence · ISI Campus</p>
+                  <p className="font-semibold text-foreground">
+                    GATEWATCH Vehicle Intelligence · ISI Campus
+                  </p>
                   <p className="text-muted-foreground mt-1">Generated By: {report.generatedBy}</p>
                 </div>
                 <div className="text-right">
                   <p className="text-muted-foreground font-medium">Generation Date & Time:</p>
-                  <p className="font-mono text-foreground">{new Date(report.generatedAt).toLocaleString("en-IN")}</p>
-                  <p className="text-muted-foreground mt-1">Filter Window: {startDate} to {endDate}</p>
+                  <p className="font-mono text-foreground">
+                    {new Date(report.generatedAt).toLocaleString("en-IN")}
+                  </p>
+                  <p className="text-muted-foreground mt-1">
+                    Filter Window: {startDate} to {endDate}
+                  </p>
                 </div>
               </div>
 
@@ -807,7 +1066,9 @@ export function ReportsPanel() {
               <div className="grid grid-cols-4 gap-3">
                 {report.summaryMetrics.map((kpi, idx) => (
                   <div key={idx} className="rounded border border-border/80 p-3 bg-secondary/30">
-                    <p className="text-[10px] uppercase text-muted-foreground font-medium">{kpi.label}</p>
+                    <p className="text-[10px] uppercase text-muted-foreground font-medium">
+                      {kpi.label}
+                    </p>
                     <p className="font-mono text-lg font-bold text-foreground mt-1">{kpi.value}</p>
                   </div>
                 ))}
@@ -820,7 +1081,9 @@ export function ReportsPanel() {
                     <tr className="bg-secondary/60 border-b border-border font-mono text-[10px] uppercase text-muted-foreground">
                       <th className="p-2 text-left">#</th>
                       {report.columns.map((col) => (
-                        <th key={col.key} className="p-2 text-left">{col.label}</th>
+                        <th key={col.key} className="p-2 text-left">
+                          {col.label}
+                        </th>
                       ))}
                     </tr>
                   </thead>
@@ -830,7 +1093,9 @@ export function ReportsPanel() {
                         <td className="p-2 font-mono text-muted-foreground">{idx + 1}</td>
                         {report.columns.map((col) => (
                           <td key={col.key} className="p-2 font-mono">
-                            {row[col.key] !== null && row[col.key] !== undefined ? String(row[col.key]) : "--"}
+                            {row[col.key] !== null && row[col.key] !== undefined
+                              ? String(row[col.key])
+                              : "--"}
                           </td>
                         ))}
                       </tr>
@@ -840,7 +1105,8 @@ export function ReportsPanel() {
               </div>
               {report.records.length > 50 && (
                 <p className="text-[10px] text-muted-foreground text-center">
-                  Showing first 50 of {report.records.length} records in print preview. Complete dataset exported in CSV.
+                  Showing first 50 of {report.records.length} records in print preview. Complete
+                  dataset exported in CSV.
                 </p>
               )}
 
@@ -853,7 +1119,9 @@ export function ReportsPanel() {
                 </div>
                 <div className="text-right">
                   <p className="font-mono text-[10px]">Confidential · Internal Security Use Only</p>
-                  <p className="font-mono text-[10px] mt-1">Doc ID: REP-{report.reportType.toUpperCase()}-{Date.now().toString().slice(-6)}</p>
+                  <p className="font-mono text-[10px] mt-1">
+                    Doc ID: REP-{report.reportType.toUpperCase()}-{Date.now().toString().slice(-6)}
+                  </p>
                 </div>
               </div>
             </div>

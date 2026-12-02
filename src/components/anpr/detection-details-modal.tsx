@@ -48,7 +48,9 @@ const VEHICLE_TYPES: VehicleType[] = [
   "Bus",
   "Motorcycle",
   "Van",
+  "Auto Rickshaw",
   "Commercial",
+  "Other",
 ];
 
 const VERIFICATION_STATUSES: Array<{ value: VerificationStatus; label: string }> = [
@@ -72,7 +74,9 @@ export function DetectionDetailsModal({
 
   const [activeTab, setActiveTab] = useState<"overview" | "correction" | "audit">("overview");
   const [editPlate, setEditPlate] = useState(detection?.plateNumber ?? "");
-  const [editVehicleType, setEditVehicleType] = useState<VehicleType>(detection?.vehicleType ?? "Car");
+  const [editVehicleType, setEditVehicleType] = useState<VehicleType>(
+    detection?.vehicleType ?? "Car",
+  );
   const [editStatus, setEditStatus] = useState<VerificationStatus>(
     detection?.verificationStatus ?? "manually_corrected",
   );
@@ -117,7 +121,10 @@ export function DetectionDetailsModal({
             <DialogTitle className="text-base font-semibold">
               Vehicle Intelligence · {detection.plateNumber}
             </DialogTitle>
-            <Badge variant="outline" className={`font-mono text-[10px] uppercase ${confidenceColor}`}>
+            <Badge
+              variant="outline"
+              className={`font-mono text-[10px] uppercase ${confidenceColor}`}
+            >
               {detection.confidence}% Confidence
             </Badge>
             <Badge variant="secondary" className="font-mono text-[10px] uppercase">
@@ -125,11 +132,16 @@ export function DetectionDetailsModal({
             </Badge>
           </div>
           <DialogDescription className="mt-0.5 text-xs">
-            {detection.cameraName} ({detection.cameraId}) · {detection.zone} · {detection.cameraLocation}
+            {detection.cameraName} ({detection.cameraId}) · {detection.zone} ·{" "}
+            {detection.cameraLocation}
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="w-full">
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as typeof activeTab)}
+          className="w-full"
+        >
           <div className="border-b border-border/70 px-5 pt-2 sm:px-6">
             <TabsList className="bg-ops-panel text-xs">
               <TabsTrigger value="overview" className="text-xs">
@@ -221,7 +233,9 @@ export function DetectionDetailsModal({
                     <p className="text-xs font-semibold text-foreground">
                       Cropped Number Plate Snapshot
                     </p>
-                    <span className="font-mono text-[10px] text-primary">Preprocessed & Deskewed</span>
+                    <span className="font-mono text-[10px] text-primary">
+                      Preprocessed & Deskewed
+                    </span>
                   </div>
                   <div className="flex flex-col sm:flex-row items-center gap-4">
                     <div className="overflow-hidden rounded border border-border bg-black max-w-[240px]">
@@ -236,10 +250,12 @@ export function DetectionDetailsModal({
                         {detection.plateNumber}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
-                        Raw OCR text: <span className="font-mono text-foreground">{detection.rawOcrText}</span>
+                        Raw OCR text:{" "}
+                        <span className="font-mono text-foreground">{detection.rawOcrText}</span>
                       </p>
                       <p className="text-[11px] text-muted-foreground">
-                        Plate format: <span className="capitalize text-foreground">{detection.formatType}</span>
+                        Plate format:{" "}
+                        <span className="capitalize text-foreground">{detection.formatType}</span>
                       </p>
                     </div>
                   </div>
@@ -252,7 +268,9 @@ export function DetectionDetailsModal({
                   <div className="divide-y divide-border/60 rounded-md border border-border/80 bg-ops-panel/60 text-xs">
                     <div className="flex items-center justify-between px-3.5 py-2">
                       <span className="text-muted-foreground">Registration Plate</span>
-                      <span className="font-mono font-bold text-foreground">{detection.plateNumber}</span>
+                      <span className="font-mono font-bold text-foreground">
+                        {detection.plateNumber}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between px-3.5 py-2">
                       <span className="text-muted-foreground">Vehicle Classification</span>
@@ -334,8 +352,8 @@ export function DetectionDetailsModal({
                     Chain of Custody & Audit Trail
                   </p>
                   <p className="mt-1 leading-4">
-                    Any modification to vehicle registration or classification is logged permanently with
-                    timestamp and operator ID.
+                    Any modification to vehicle registration or classification is logged permanently
+                    with timestamp and operator ID.
                   </p>
                 </div>
               </div>
@@ -349,8 +367,8 @@ export function DetectionDetailsModal({
               <div>
                 <p className="font-semibold">Operator OCR Correction Mode</p>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Update misread alphanumeric characters, adjust vehicle classification, or override confidence.
-                  Indian plate format normalization rules apply automatically.
+                  Update misread alphanumeric characters, adjust vehicle classification, or override
+                  confidence. Indian plate format normalization rules apply automatically.
                 </p>
               </div>
             </div>
@@ -382,7 +400,10 @@ export function DetectionDetailsModal({
 
               <div className="space-y-1.5">
                 <Label className="text-xs">Vehicle Classification</Label>
-                <Select value={editVehicleType} onValueChange={(v) => setEditVehicleType(v as VehicleType)}>
+                <Select
+                  value={editVehicleType}
+                  onValueChange={(v) => setEditVehicleType(v as VehicleType)}
+                >
                   <SelectTrigger className="text-xs">
                     <SelectValue />
                   </SelectTrigger>
@@ -443,7 +464,12 @@ export function DetectionDetailsModal({
             </div>
 
             <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-              <Button type="button" variant="outline" size="sm" onClick={() => setActiveTab("overview")}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveTab("overview")}
+              >
                 Cancel
               </Button>
               <Button type="button" size="sm" onClick={handleSaveCorrection}>
@@ -457,7 +483,8 @@ export function DetectionDetailsModal({
             <div className="flex items-center justify-between pb-1">
               <h3 className="text-xs font-semibold text-foreground">Operator Audit Trail</h3>
               <span className="font-mono text-[10px] text-muted-foreground">
-                {detection.auditTrail.length} modification{detection.auditTrail.length === 1 ? "" : "s"}
+                {detection.auditTrail.length} modification
+                {detection.auditTrail.length === 1 ? "" : "s"}
               </span>
             </div>
 
@@ -470,14 +497,22 @@ export function DetectionDetailsModal({
                 {detection.auditTrail.map((entry) => (
                   <div key={entry.id} className="p-3 text-xs space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-primary">{entry.operatorName} ({entry.operatorId})</span>
+                      <span className="font-semibold text-primary">
+                        {entry.operatorName} ({entry.operatorId})
+                      </span>
                       <span className="font-mono text-[10px] text-muted-foreground">
                         {entry.timestamp.slice(0, 19).replace("T", " ")}
                       </span>
                     </div>
                     <p className="text-foreground">
-                      Changed <span className="font-mono line-through text-muted-foreground">{entry.previousValue}</span>{" "}
-                      → <span className="font-mono font-bold text-ops-positive">{entry.newValue}</span>
+                      Changed{" "}
+                      <span className="font-mono line-through text-muted-foreground">
+                        {entry.previousValue}
+                      </span>{" "}
+                      →{" "}
+                      <span className="font-mono font-bold text-ops-positive">
+                        {entry.newValue}
+                      </span>
                     </p>
                     <p className="text-[11px] text-muted-foreground italic">"{entry.reason}"</p>
                   </div>

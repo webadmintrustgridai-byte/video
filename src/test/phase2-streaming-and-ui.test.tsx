@@ -201,6 +201,7 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
     fireEvent.click(within(dialog).getByRole("button", { name: /Register Camera/i }));
 
     await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.getAllByText("South Perimeter ANPR").length).toBeGreaterThan(0);
     });
 
@@ -213,6 +214,7 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
     fireEvent.click(within(editDialog).getByRole("button", { name: /Save Camera Changes/i }));
 
     await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.getAllByText("South Perimeter Gate V2").length).toBeGreaterThan(0);
     });
 
@@ -225,6 +227,7 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
     fireEvent.click(within(zoneDialog).getByRole("button", { name: /Save Assignment/i }));
 
     await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.getAllByText(/North Tower/).length).toBeGreaterThan(0);
     });
 

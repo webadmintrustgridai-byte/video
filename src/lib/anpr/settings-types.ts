@@ -43,6 +43,8 @@ export interface SystemConfiguration {
   webhookTimeoutMs: number;
 
   // Parking & Tariff Configuration
+  parkingCapacity: number | null; // Administrator-configured total monitoring/parking capacity (null = not configured)
+  zoneCapacities: Record<string, number>; // Optional per-zone capacity overrides
   parkingGracePeriodMinutes: number;
   parkingHourlyRate: number;
   parkingMaxDailyRate: number;
@@ -81,6 +83,8 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfiguration = {
   webhookRetryCount: 3,
   webhookTimeoutMs: 5000,
 
+  parkingCapacity: null,
+  zoneCapacities: {},
   parkingGracePeriodMinutes: 20,
   parkingHourlyRate: 40,
   parkingMaxDailyRate: 300,
