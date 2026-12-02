@@ -179,13 +179,21 @@ function LoginDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
-            <KeyRound className="size-4 text-primary" />
-            Account Login & Shift Sign-in
-          </DialogTitle>
+          <div className="mb-1 flex items-center gap-3">
+            <div className="flex h-10 shrink-0 items-center justify-center rounded-md border border-border/70 bg-white px-2 py-1 shadow-xs">
+              <img
+                src="/trustgrid-logo.png"
+                alt="TrustGrid.ai"
+                className="h-7 w-auto object-contain"
+              />
+            </div>
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold">
+              <KeyRound className="size-4 text-primary" />
+              Account Login & Shift Sign-in
+            </DialogTitle>
+          </div>
           <DialogDescription className="text-xs text-muted-foreground">
-            Sign in with your designated account. Select Administrator for system management or
-            Standard User for frontline gate operations.
+            Sign in with your designated account. Select Administrator for system management or Standard User for frontline gate operations.
           </DialogDescription>
         </DialogHeader>
 
@@ -197,19 +205,18 @@ function LoginDialog({
           <div className="mt-2 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div
-                className={`flex size-9 items-center justify-center rounded-full font-mono text-xs font-bold ${
-                  activeRole === "admin"
-                    ? "bg-purple-500/20 text-purple-400"
-                    : "bg-emerald-500/20 text-emerald-400"
-                }`}
+                className={`flex size-9 items-center justify-center rounded-full font-mono text-xs font-bold ${activeRole === "admin"
+                  ? "bg-purple-500/20 text-purple-400"
+                  : "bg-emerald-500/20 text-emerald-400"
+                  }`}
               >
                 {currentUser
                   ? currentUser.fullName
-                      .split(" ")
-                      .map((n) => n[0])
-                      .join("")
-                      .slice(0, 2)
-                      .toUpperCase()
+                    .split(" ")
+                    .map((n) => n[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()
                   : "OP"}
               </div>
               <div>
@@ -222,11 +229,10 @@ function LoginDialog({
               </div>
             </div>
             <span
-              className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-bold ${
-                activeRole === "admin"
-                  ? "bg-purple-600/20 text-purple-400 border border-purple-500/30"
-                  : "bg-emerald-600/20 text-emerald-400 border border-emerald-500/30"
-              }`}
+              className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-bold ${activeRole === "admin"
+                ? "bg-purple-600/20 text-purple-400 border border-purple-500/30"
+                : "bg-emerald-600/20 text-emerald-400 border border-emerald-500/30"
+                }`}
             >
               {activeRole === "admin" ? "ADMIN" : "USER"}
             </span>
@@ -240,16 +246,13 @@ function LoginDialog({
             <button
               type="button"
               onClick={() => handleSelectRole("admin")}
-              className={`flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-all ${
-                activeRole === "admin"
-                  ? "border-purple-500 bg-purple-500/10 shadow-xs"
-                  : "border-border/70 bg-card hover:border-purple-500/50 hover:bg-muted/40"
-              }`}
+              className={`flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-all ${activeRole === "admin"
+                ? "border-purple-500 bg-purple-500/10 shadow-xs"
+                : "border-border/70 bg-card hover:border-purple-500/50 hover:bg-muted/40"
+                }`}
             >
               <div className="flex w-full items-center justify-between">
-                <span className="font-semibold text-xs text-purple-700 dark:text-purple-400">
-                  👑 Administrator
-                </span>
+                <span className="font-semibold text-xs text-purple-700 dark:text-purple-400">👑 Administrator</span>
                 {activeRole === "admin" && (
                   <span className="size-1.5 rounded-full bg-purple-600 dark:bg-purple-400" />
                 )}
@@ -261,16 +264,13 @@ function LoginDialog({
             <button
               type="button"
               onClick={() => handleSelectRole("security_operator")}
-              className={`flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-all ${
-                activeRole !== "admin"
-                  ? "border-emerald-500 bg-emerald-500/10 shadow-xs"
-                  : "border-border/70 bg-card hover:border-emerald-500/50 hover:bg-muted/40"
-              }`}
+              className={`flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-all ${activeRole !== "admin"
+                ? "border-emerald-500 bg-emerald-500/10 shadow-xs"
+                : "border-border/70 bg-card hover:border-emerald-500/50 hover:bg-muted/40"
+                }`}
             >
               <div className="flex w-full items-center justify-between">
-                <span className="font-semibold text-xs text-emerald-700 dark:text-emerald-400">
-                  👤 Standard User
-                </span>
+                <span className="font-semibold text-xs text-emerald-700 dark:text-emerald-400">👤 Standard User</span>
                 {activeRole !== "admin" && (
                   <span className="size-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
                 )}
@@ -283,9 +283,7 @@ function LoginDialog({
 
         {/* Directory Accounts List */}
         <div className="space-y-1.5 pt-2 border-t border-border/70">
-          <p className="text-[11px] font-semibold text-muted-foreground">
-            All Registered Personnel
-          </p>
+          <p className="text-[11px] font-semibold text-muted-foreground">All Registered Personnel</p>
           <div className="max-h-32 space-y-1 overflow-y-auto">
             {users.map((u) => {
               const isCurrent = currentUser?.id === u.id;
@@ -297,19 +295,14 @@ function LoginDialog({
                     switchRole(u.role);
                     onOpenChange(false);
                   }}
-                  className={`flex items-center justify-between p-2 rounded-md cursor-pointer text-xs transition-colors ${
-                    isCurrent ? "bg-primary/10 border border-primary/30" : "hover:bg-muted/50"
-                  }`}
+                  className={`flex items-center justify-between p-2 rounded-md cursor-pointer text-xs transition-colors ${isCurrent ? "bg-primary/10 border border-primary/30" : "hover:bg-muted/50"
+                    }`}
                 >
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] text-muted-foreground">
-                      {u.badgeNumber}
-                    </span>
+                    <span className="font-mono text-[10px] text-muted-foreground">{u.badgeNumber}</span>
                     <span className="font-medium text-foreground">{u.fullName}</span>
                   </div>
-                  <span className="text-[10px] font-mono text-muted-foreground uppercase">
-                    {u.role === "admin" ? "Admin" : "User"}
-                  </span>
+                  <span className="text-[10px] font-mono text-muted-foreground uppercase">{u.role === "admin" ? "Admin" : "User"}</span>
                 </div>
               );
             })}
@@ -362,182 +355,164 @@ function SidebarContent({
       warningBadge?: string | undefined;
     }>;
   }> = [
-    {
-      title: "LIVE OPERATIONS",
-      headerColor: "text-emerald-500 dark:text-emerald-400",
-      indicatorColor: "bg-emerald-500",
-      iconColor: "text-emerald-500 dark:text-emerald-400",
-      items: [
-        {
-          id: "overview",
-          label: "Overview",
-          hint: "Main dashboard metrics",
-          icon: LayoutDashboard,
-        },
-        {
-          id: "camera-wall",
-          label: "Camera wall",
-          hint: "Live CCTV monitoring",
-          icon: Camera,
-          badge: String(cameraCount).padStart(2, "0"),
-        },
-        {
-          id: "live-detections",
-          label: "ANPR detections",
-          hint: "Live optical plate feed",
-          icon: ScanLine,
-          badge: liveDetectionCount > 0 ? String(liveDetectionCount).padStart(2, "0") : undefined,
-          warningBadge: unreviewedCount > 0 ? `${unreviewedCount} review` : undefined,
-        },
-        {
-          id: "currently-parked",
-          label: "Currently parked",
-          hint: "Active cars inside with timers",
-          icon: ParkingCircle,
-          badge:
-            currentlyParkedCount > 0 ? String(currentlyParkedCount).padStart(2, "0") : undefined,
-          warningBadge: overstayCount > 0 ? `${overstayCount} overstay` : undefined,
-        },
-        {
-          id: "barrier-gates",
-          label: "Barrier gates",
-          hint: "Gate status & emergency open",
-          icon: KeyRound,
-        },
-      ],
-    },
-    {
-      title: "SECURITY & REGISTRY",
-      headerColor: "text-rose-500 dark:text-rose-400",
-      indicatorColor: "bg-rose-500",
-      iconColor: "text-rose-500 dark:text-rose-400",
-      items: [
-        {
-          id: "vehicle-registry",
-          label: "Vehicle registry",
-          hint: "Residents, employees, visitors",
-          icon: Car,
-        },
-        {
-          id: "movement-history",
-          label: "Movement history",
-          hint: "Past check-ins and check-outs",
-          icon: History,
-        },
-        {
-          id: "blacklist",
-          label: "Blacklist & BOLO",
-          hint: "Stolen / unauthorized threats",
-          icon: ShieldAlert,
-          warningBadge: blacklistCriticalCount > 0 ? `${blacklistCriticalCount} alert` : undefined,
-        },
-        {
-          id: "security-audit",
-          label: "Security audit",
-          hint: "Who opened which gate when",
-          icon: FileCheck,
-        },
-        {
-          id: "notifications",
-          label: "Notification center",
-          hint: "Urgent alarms & camera warnings",
-          icon: BellRing,
-          warningBadge:
-            unreadNotificationCount > 0 ? `${unreadNotificationCount} unread` : undefined,
-        },
-      ],
-    },
-    {
-      title: "ANALYTICS & REPORTS",
-      headerColor: "text-indigo-500 dark:text-indigo-400",
-      indicatorColor: "bg-indigo-500",
-      iconColor: "text-indigo-500 dark:text-indigo-400",
-      items: [
-        {
-          id: "analytics",
-          label: "Operational analytics",
-          hint: "Peak traffic hours, busy days",
-          icon: BarChart3,
-        },
-        {
-          id: "cctv-playback",
-          label: "CCTV playback",
-          hint: "Rewind footage to any event",
-          icon: Film,
-        },
-        {
-          id: "reports",
-          label: "Operational reports",
-          hint: "Daily & weekly summary sheets",
-          icon: FileSpreadsheet,
-        },
-      ],
-    },
-    {
-      title: "SYSTEM & INFRASTRUCTURE",
-      headerColor: "text-amber-500 dark:text-amber-400",
-      indicatorColor: "bg-amber-500",
-      iconColor: "text-amber-500 dark:text-amber-400",
-      items: [
-        {
-          id: "camera-management",
-          label: "Camera management",
-          hint: "Add, edit, or delete cameras",
-          icon: SlidersHorizontal,
-        },
-        {
-          id: "camera-health",
-          label: "Camera health",
-          hint: "FPS, latency, connection status",
-          icon: Gauge,
-          warningBadge: offlineCount > 0 ? String(offlineCount) : undefined,
-        },
-        {
-          id: "user-management",
-          label: "User management",
-          hint: "Assign Admin, Supervisor, Operator roles",
-          icon: Users,
-        },
-        {
-          id: "system-settings",
-          label: "System settings",
-          hint: "Settings & Google Sheets URL",
-          icon: Settings,
-        },
-        {
-          id: "pipeline-controls",
-          label: "AI pipeline & OCR",
-          hint: "AI model & OCR parameters",
-          icon: Cpu,
-        },
-        {
-          id: "gateway-settings",
-          label: "Gateway & backend",
-          hint: "MediaMTX & RTSP streaming",
-          icon: Server,
-        },
-        {
-          id: "video-review",
-          label: "Video review",
-          hint: "Analyze test video clips",
-          icon: FileVideo2,
-        },
-      ],
-    },
-  ];
+      {
+        title: "LIVE OPERATIONS",
+        headerColor: "text-emerald-500 dark:text-emerald-400",
+        indicatorColor: "bg-emerald-500",
+        iconColor: "text-emerald-500 dark:text-emerald-400",
+        items: [
+          { id: "overview", label: "Overview", hint: "Main dashboard metrics", icon: LayoutDashboard },
+          {
+            id: "camera-wall",
+            label: "Camera wall",
+            hint: "Live CCTV monitoring",
+            icon: Camera,
+            badge: String(cameraCount).padStart(2, "0"),
+          },
+          {
+            id: "live-detections",
+            label: "ANPR detections",
+            hint: "Live optical plate feed",
+            icon: ScanLine,
+            badge: liveDetectionCount > 0 ? String(liveDetectionCount).padStart(2, "0") : undefined,
+            warningBadge: unreviewedCount > 0 ? `${unreviewedCount} review` : undefined,
+          },
+          {
+            id: "currently-parked",
+            label: "Currently parked",
+            hint: "Active cars inside with timers",
+            icon: ParkingCircle,
+            badge: currentlyParkedCount > 0 ? String(currentlyParkedCount).padStart(2, "0") : undefined,
+            warningBadge: overstayCount > 0 ? `${overstayCount} overstay` : undefined,
+          },
+          {
+            id: "barrier-gates",
+            label: "Barrier gates",
+            hint: "Gate status & emergency open",
+            icon: KeyRound,
+          },
+        ],
+      },
+      {
+        title: "SECURITY & REGISTRY",
+        headerColor: "text-rose-500 dark:text-rose-400",
+        indicatorColor: "bg-rose-500",
+        iconColor: "text-rose-500 dark:text-rose-400",
+        items: [
+          {
+            id: "vehicle-registry",
+            label: "Vehicle registry",
+            hint: "Residents, employees, visitors",
+            icon: Car,
+          },
+          {
+            id: "movement-history",
+            label: "Movement history",
+            hint: "Past check-ins and check-outs",
+            icon: History,
+          },
+          {
+            id: "blacklist",
+            label: "Blacklist & BOLO",
+            hint: "Stolen / unauthorized threats",
+            icon: ShieldAlert,
+            warningBadge: blacklistCriticalCount > 0 ? `${blacklistCriticalCount} alert` : undefined,
+          },
+          {
+            id: "security-audit",
+            label: "Security audit",
+            hint: "Who opened which gate when",
+            icon: FileCheck,
+          },
+          {
+            id: "notifications",
+            label: "Notification center",
+            hint: "Urgent alarms & camera warnings",
+            icon: BellRing,
+            warningBadge: unreadNotificationCount > 0 ? `${unreadNotificationCount} unread` : undefined,
+          },
+        ],
+      },
+      {
+        title: "ANALYTICS & REPORTS",
+        headerColor: "text-indigo-500 dark:text-indigo-400",
+        indicatorColor: "bg-indigo-500",
+        iconColor: "text-indigo-500 dark:text-indigo-400",
+        items: [
+          {
+            id: "analytics",
+            label: "Operational analytics",
+            hint: "Peak traffic hours, busy days",
+            icon: BarChart3,
+          },
+          {
+            id: "cctv-playback",
+            label: "CCTV playback",
+            hint: "Rewind footage to any event",
+            icon: Film,
+          },
+          {
+            id: "reports",
+            label: "Operational reports",
+            hint: "Daily & weekly summary sheets",
+            icon: FileSpreadsheet,
+          },
+        ],
+      },
+      {
+        title: "SYSTEM & INFRASTRUCTURE",
+        headerColor: "text-amber-500 dark:text-amber-400",
+        indicatorColor: "bg-amber-500",
+        iconColor: "text-amber-500 dark:text-amber-400",
+        items: [
+          {
+            id: "camera-management",
+            label: "Camera management",
+            hint: "Add, edit, or delete cameras",
+            icon: SlidersHorizontal,
+          },
+          {
+            id: "camera-health",
+            label: "Camera health",
+            hint: "FPS, latency, connection status",
+            icon: Gauge,
+            warningBadge: offlineCount > 0 ? String(offlineCount) : undefined,
+          },
+          {
+            id: "user-management",
+            label: "User management",
+            hint: "Assign Admin, Supervisor, Operator roles",
+            icon: Users,
+          },
+          {
+            id: "system-settings",
+            label: "System settings",
+            hint: "Settings & Google Sheets URL",
+            icon: Settings,
+          },
+          { id: "pipeline-controls", label: "AI pipeline & OCR", hint: "AI model & OCR parameters", icon: Cpu },
+          { id: "gateway-settings", label: "Gateway & backend", hint: "MediaMTX & RTSP streaming", icon: Server },
+          { id: "video-review", label: "Video review", hint: "Analyze test video clips", icon: FileVideo2 },
+        ],
+      },
+    ];
 
   return (
     <>
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-border/70">
-        <div className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-xs">
-          <ScanLine className="size-5" aria-hidden="true" />
+      <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border/70">
+        <div className="flex h-11 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-white px-2 py-1 shadow-xs">
+          <img
+            src="/trustgrid-logo.png"
+            alt="TrustGrid.ai"
+            className="h-9 w-auto object-contain"
+          />
         </div>
-        <div>
+        <div className="min-w-0">
           <p className="font-mono text-sm font-semibold tracking-normal text-foreground">
             GATEWATCH
           </p>
-          <p className="text-[10px] font-medium uppercase text-muted-foreground">
-            Vehicle Intelligence
+          <p className="truncate text-[10px] font-medium uppercase text-muted-foreground">
+            TrustGrid.ai · Vehicle AI
           </p>
         </div>
       </div>
@@ -547,9 +522,7 @@ function SidebarContent({
           .filter((cat) => activeRole === "admin" || cat.title !== "SYSTEM & INFRASTRUCTURE")
           .map((cat) => (
             <div key={cat.title} className="space-y-1">
-              <p
-                className={`px-2 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${cat.headerColor}`}
-              >
+              <p className={`px-2 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${cat.headerColor}`}>
                 <span className={`size-1.5 rounded-full ${cat.indicatorColor}`} />
                 <span>{cat.title}</span>
               </p>
@@ -563,21 +536,15 @@ function SidebarContent({
                       type="button"
                       variant="ghost"
                       onClick={() => onSelect(item.id)}
-                      className={`h-auto min-h-[38px] w-full justify-start items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                        isActive
-                          ? "bg-primary/15 text-primary font-semibold shadow-xs"
-                          : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                      }`}
+                      className={`h-auto min-h-[38px] w-full justify-start items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${isActive
+                        ? "bg-primary/15 text-primary font-semibold shadow-xs"
+                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                        }`}
                       aria-current={isActive ? "page" : undefined}
                     >
-                      <Icon
-                        className={`size-4 shrink-0 ${isActive ? "text-primary" : cat.iconColor}`}
-                        aria-hidden="true"
-                      />
+                      <Icon className={`size-4 shrink-0 ${isActive ? "text-primary" : cat.iconColor}`} aria-hidden="true" />
                       <div className="flex flex-col min-w-0 text-left">
-                        <span className="truncate text-xs leading-tight font-medium">
-                          {item.label}
-                        </span>
+                        <span className="truncate text-xs leading-tight font-medium">{item.label}</span>
                         {item.hint && (
                           <span className="truncate text-[10px] text-muted-foreground/60 leading-tight font-normal">
                             {item.hint}
@@ -606,9 +573,8 @@ function SidebarContent({
         <div className="rounded-md border border-border/80 bg-ops-panel p-3">
           <div className="flex items-center gap-2">
             <span
-              className={`size-2 rounded-full ${
-                syncMode === "apps_script" ? "bg-ops-positive" : "bg-primary"
-              }`}
+              className={`size-2 rounded-full ${syncMode === "apps_script" ? "bg-ops-positive" : "bg-primary"
+                }`}
             />
             <span className="text-xs font-medium text-foreground">
               {syncMode === "apps_script" ? "Google Sheets Live" : "Live Operations Active"}
@@ -626,20 +592,15 @@ function SidebarContent({
           title="Click to Switch User / Log in"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className={`flex size-8 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${
-                activeRole === "admin"
-                  ? "bg-purple-600/15 text-purple-700 dark:bg-purple-600/20 dark:text-purple-400"
-                  : "bg-emerald-600/15 text-emerald-700 dark:bg-emerald-600/20 dark:text-emerald-400"
-              }`}
-            >
+            <div className={`flex size-8 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${activeRole === "admin" ? "bg-purple-600/15 text-purple-700 dark:bg-purple-600/20 dark:text-purple-400" : "bg-emerald-600/15 text-emerald-700 dark:bg-emerald-600/20 dark:text-emerald-400"
+              }`}>
               {currentUser
                 ? currentUser.fullName
-                    .split(" ")
-                    .map((n) => n[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase()
+                  .split(" ")
+                  .map((n) => n[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase()
                 : "OP"}
             </div>
             <div className="min-w-0 truncate">
@@ -647,8 +608,7 @@ function SidebarContent({
                 {currentUser?.fullName || "Operations"}
               </p>
               <p className="truncate text-[10px] font-mono text-muted-foreground">
-                {activeRole === "admin" ? "👑 Admin" : "👤 User"} ·{" "}
-                {currentUser?.badgeNumber || "OPS-01"}
+                {activeRole === "admin" ? "👑 Admin" : "👤 User"} · {currentUser?.badgeNumber || "OPS-01"}
               </p>
             </div>
           </div>
@@ -718,10 +678,19 @@ export function OperationsDashboardContent() {
     addCamera,
   } = useCameraPlatform();
 
-  const { detections: liveDetections, unreviewedCount, captureAndProcessFromDataUrl } = useANPR();
+  const {
+    detections: liveDetections,
+    unreviewedCount,
+    captureAndProcessFromDataUrl,
+  } = useANPR();
 
-  const { visits, vehicles, currentlyParkedSummary, blacklist, recordMovementFromDetection } =
-    useRegistry();
+  const {
+    visits,
+    vehicles,
+    currentlyParkedSummary,
+    blacklist,
+    recordMovementFromDetection,
+  } = useRegistry();
 
   const { unreadCount: unreadNotificationCount } = useNotifications();
 
@@ -810,9 +779,7 @@ export function OperationsDashboardContent() {
     const set = new Set<string>();
     vehicles
       .filter((v) => v.status === "Active")
-      .forEach((v) =>
-        set.add((v.normalizedPlate || v.registrationNumber).replace(/\s+/g, "").toUpperCase()),
-      );
+      .forEach((v) => set.add((v.normalizedPlate || v.registrationNumber).replace(/\s+/g, "").toUpperCase()));
     return set;
   }, [vehicles]);
 
@@ -822,15 +789,15 @@ export function OperationsDashboardContent() {
     const list = !query
       ? nonDuplicate
       : nonDuplicate.filter((detection) =>
-          [
-            detection.plateNumber,
-            detection.vehicleType,
-            VEHICLE_TYPE_LABELS[normalizeVehicleType(detection.vehicleType)],
-            detection.cameraName,
-            detection.cameraLocation,
-            detection.cameraId,
-          ].some((value) => value.toLowerCase().includes(query)),
-        );
+        [
+          detection.plateNumber,
+          detection.vehicleType,
+          VEHICLE_TYPE_LABELS[normalizeVehicleType(detection.vehicleType)],
+          detection.cameraName,
+          detection.cameraLocation,
+          detection.cameraId,
+        ].some((value) => value.toLowerCase().includes(query)),
+      );
     return list.slice(0, 8);
   }, [liveDetections, searchTerm]);
 
@@ -839,17 +806,11 @@ export function OperationsDashboardContent() {
     const totalExits = visits.filter((v) => v.exitTimestamp !== null).length;
     const deduplicatedDetections = liveDetections.filter((d) => !d.isDuplicateSuppressed);
     const uniquePlates = new Set<string>();
-    visits.forEach((v) =>
-      uniquePlates.add((v.normalizedPlate || v.plateNumber).replace(/\s+/g, "").toUpperCase()),
-    );
-    deduplicatedDetections.forEach((d) =>
-      uniquePlates.add(d.plateNumber.replace(/\s+/g, "").toUpperCase()),
-    );
+    visits.forEach((v) => uniquePlates.add((v.normalizedPlate || v.plateNumber).replace(/\s+/g, "").toUpperCase()));
+    deduplicatedDetections.forEach((d) => uniquePlates.add(d.plateNumber.replace(/\s+/g, "").toUpperCase()));
 
     const matchedDurations = visits
-      .filter(
-        (v) => !v.missingEntry && typeof v.durationMinutes === "number" && v.durationMinutes > 0,
-      )
+      .filter((v) => !v.missingEntry && typeof v.durationMinutes === "number" && v.durationMinutes > 0)
       .map((v) => v.durationMinutes as number);
     const avgStayMinutes =
       matchedDurations.length > 0
@@ -1058,7 +1019,7 @@ export function OperationsDashboardContent() {
       <div className="min-h-screen lg:pl-64">
         {/* Top Sticky Header */}
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border/80 bg-background/95 px-4 backdrop-blur sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <Button
               type="button"
               variant="ghost"
@@ -1069,6 +1030,13 @@ export function OperationsDashboardContent() {
             >
               <Menu aria-hidden="true" />
             </Button>
+            <div className="flex h-8 shrink-0 items-center justify-center rounded-md border border-border/70 bg-white px-1.5 py-0.5 shadow-xs lg:hidden">
+              <img
+                src="/trustgrid-logo.png"
+                alt="TrustGrid.ai"
+                className="h-6 w-auto object-contain"
+              />
+            </div>
             <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
               <span>Operations</span>
               <span className="text-border">/</span>
@@ -1162,19 +1130,17 @@ export function OperationsDashboardContent() {
                       alerts.slice(0, 6).map((alert) => (
                         <div
                           key={alert.id}
-                          className={`flex items-start justify-between gap-2 rounded-md border border-border/60 p-2 text-[11px] ${
-                            alert.acknowledged ? "opacity-65" : "bg-ops-panel/70"
-                          }`}
+                          className={`flex items-start justify-between gap-2 rounded-md border border-border/60 p-2 text-[11px] ${alert.acknowledged ? "opacity-65" : "bg-ops-panel/70"
+                            }`}
                         >
                           <div className="flex items-start gap-2">
                             <AlertTriangle
-                              className={`mt-0.5 size-3.5 shrink-0 ${
-                                alert.severity === "critical"
-                                  ? "text-destructive"
-                                  : alert.severity === "warning"
-                                    ? "text-ops-warning"
-                                    : "text-ops-positive"
-                              }`}
+                              className={`mt-0.5 size-3.5 shrink-0 ${alert.severity === "critical"
+                                ? "text-destructive"
+                                : alert.severity === "warning"
+                                  ? "text-ops-warning"
+                                  : "text-ops-positive"
+                                }`}
                               aria-hidden="true"
                             />
                             <div>
@@ -1269,11 +1235,10 @@ export function OperationsDashboardContent() {
                   const target = users.find((u) => u.role === "admin");
                   if (target) switchUser(target.id);
                 }}
-                className={`rounded px-2.5 py-0.5 text-[10px] font-mono transition-colors ${
-                  activeRole === "admin"
-                    ? "bg-purple-600 text-white shadow-xs font-bold"
-                    : "text-purple-700 hover:bg-purple-500/15 dark:text-purple-400"
-                }`}
+                className={`rounded px-2.5 py-0.5 text-[10px] font-mono transition-colors ${activeRole === "admin"
+                  ? "bg-purple-600 text-white shadow-xs font-bold"
+                  : "text-purple-700 hover:bg-purple-500/15 dark:text-purple-400"
+                  }`}
                 title="Switch role to Administrator"
               >
                 👑 Admin
@@ -1285,11 +1250,10 @@ export function OperationsDashboardContent() {
                   const target = users.find((u) => u.role !== "admin");
                   if (target) switchUser(target.id);
                 }}
-                className={`rounded px-2.5 py-0.5 text-[10px] font-mono transition-colors ${
-                  activeRole !== "admin"
-                    ? "bg-emerald-600 text-white shadow-xs font-bold"
-                    : "text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400"
-                }`}
+                className={`rounded px-2.5 py-0.5 text-[10px] font-mono transition-colors ${activeRole !== "admin"
+                  ? "bg-emerald-600 text-white shadow-xs font-bold"
+                  : "text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400"
+                  }`}
                 title="Switch role to Standard User"
               >
                 👤 User
@@ -1313,24 +1277,19 @@ export function OperationsDashboardContent() {
               <button
                 type="button"
                 onClick={() => setIsLoginModalOpen(true)}
-                className={`flex size-8 items-center justify-center rounded-full font-mono text-[10px] font-bold cursor-pointer hover:ring-2 hover:ring-primary/40 transition-all ${
-                  activeRole === "admin"
-                    ? "bg-purple-600/15 text-purple-700 dark:bg-purple-600/20 dark:text-purple-400"
-                    : "bg-emerald-600/15 text-emerald-700 dark:bg-emerald-600/20 dark:text-emerald-400"
-                }`}
-                title={
-                  currentUser
-                    ? `${currentUser.fullName} (${activeRole === "admin" ? "Admin" : "User"}) - Click to switch`
-                    : "Click to log in"
-                }
+                className={`flex size-8 items-center justify-center rounded-full font-mono text-[10px] font-bold cursor-pointer hover:ring-2 hover:ring-primary/40 transition-all ${activeRole === "admin"
+                  ? "bg-purple-600/15 text-purple-700 dark:bg-purple-600/20 dark:text-purple-400"
+                  : "bg-emerald-600/15 text-emerald-700 dark:bg-emerald-600/20 dark:text-emerald-400"
+                  }`}
+                title={currentUser ? `${currentUser.fullName} (${activeRole === "admin" ? "Admin" : "User"}) - Click to switch` : "Click to log in"}
               >
                 {currentUser
                   ? currentUser.fullName
-                      .split(" ")
-                      .map((n) => n[0])
-                      .join("")
-                      .slice(0, 2)
-                      .toUpperCase()
+                    .split(" ")
+                    .map((n) => n[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()
                   : "OP"}
               </button>
             </div>
@@ -1452,9 +1411,8 @@ export function OperationsDashboardContent() {
                   ).padStart(2, "0")}`}
                   detail={
                     cameraStats.offlineOrError > 0
-                      ? `${cameraStats.offlineOrError} camera${
-                          cameraStats.offlineOrError === 1 ? "" : "s"
-                        } offline / error`
+                      ? `${cameraStats.offlineOrError} camera${cameraStats.offlineOrError === 1 ? "" : "s"
+                      } offline / error`
                       : "All enabled cameras streaming"
                   }
                   icon={Radio}
@@ -1604,15 +1562,11 @@ export function OperationsDashboardContent() {
                                 )}
                               </div>
                               <p className="mt-1 truncate text-[10px] text-muted-foreground">
-                                {detection.vehicleColor}{" "}
-                                {VEHICLE_TYPE_LABELS[normalizeVehicleType(detection.vehicleType)]} ·{" "}
-                                {detection.cameraName}
+                                {detection.vehicleColor} {VEHICLE_TYPE_LABELS[normalizeVehicleType(detection.vehicleType)]} · {detection.cameraName}
                               </p>
                             </div>
                             <div className="hidden sm:block">
-                              <p className="text-[10px] text-foreground truncate">
-                                {detection.cameraLocation}
-                              </p>
+                              <p className="text-[10px] text-foreground truncate">{detection.cameraLocation}</p>
                               <p className="mt-1 font-mono text-[9px] text-muted-foreground">
                                 {detection.cameraId} · {detection.zone}
                               </p>
@@ -1641,17 +1595,14 @@ export function OperationsDashboardContent() {
                     )}
                   </div>
                   <div className="border-t border-border/70 px-4 py-2.5 text-[9px] text-muted-foreground sm:px-5">
-                    Connected to active ANPR pipeline & registry · {liveDetections.length} recorded
-                    detection{liveDetections.length === 1 ? "" : "s"}.
+                    Connected to active ANPR pipeline & registry · {liveDetections.length} recorded detection{liveDetections.length === 1 ? "" : "s"}.
                   </div>
                 </section>
 
                 <section className="rounded-lg border border-border/80 bg-card shadow-xs">
                   <div className="flex items-center justify-between border-b border-border/70 px-4 py-4 sm:px-5">
                     <div>
-                      <h2 className="text-sm font-semibold text-foreground">
-                        Vehicle movement (All 24h Timings)
-                      </h2>
+                      <h2 className="text-sm font-semibold text-foreground">Vehicle movement (All 24h Timings)</h2>
                       <p className="mt-1 text-[10px] text-muted-foreground">
                         Full-day hourly traffic · 00:00 – 23:00 IST
                       </p>
@@ -1683,13 +1634,8 @@ export function OperationsDashboardContent() {
                             </span>
                             <div className="flex h-28 w-full items-end rounded-t-sm bg-secondary/70">
                               <div
-                                className={`w-full rounded-t-sm transition-all ${
-                                  bar.isPeak
-                                    ? "bg-primary"
-                                    : bar.total > 0
-                                      ? "bg-primary/60"
-                                      : "bg-secondary"
-                                }`}
+                                className={`w-full rounded-t-sm transition-all ${bar.isPeak ? "bg-primary" : bar.total > 0 ? "bg-primary/60" : "bg-secondary"
+                                  }`}
                                 style={{ height: `${bar.heightPercent}%` }}
                                 title={`${bar.hour}:00–${String((bar.hourNum + 1) % 24).padStart(2, "0")}:00 · ${bar.total} movements (${bar.entries} IN / ${bar.exits} OUT)`}
                               />
@@ -1712,12 +1658,8 @@ export function OperationsDashboardContent() {
                           className="rounded-md border border-border/70 bg-ops-panel px-2 py-1.5 text-center transition-colors hover:border-primary/40"
                         >
                           <p className="text-[9px] font-medium text-muted-foreground">{st.label}</p>
-                          <p className="font-mono text-[8px] text-muted-foreground/80">
-                            {st.range}h
-                          </p>
-                          <p className="mt-0.5 font-mono text-xs font-bold text-foreground">
-                            {st.total}
-                          </p>
+                          <p className="font-mono text-[8px] text-muted-foreground/80">{st.range}h</p>
+                          <p className="mt-0.5 font-mono text-xs font-bold text-foreground">{st.total}</p>
                         </button>
                       ))}
                     </div>
@@ -1810,9 +1752,7 @@ export function OperationsDashboardContent() {
 
           {/* ================= LIVE ANPR DETECTIONS VIEW ================= */}
           {activeSection === "live-detections" && (
-            <LiveDetectionFeed
-              onSelectDetection={(det: DetectionRecord) => setSelectedDetection(det)}
-            />
+            <LiveDetectionFeed onSelectDetection={(det: DetectionRecord) => setSelectedDetection(det)} />
           )}
 
           {/* ================= CURRENTLY PARKED VIEW ================= */}
@@ -1858,7 +1798,16 @@ export function OperationsDashboardContent() {
           {activeSection === "system-settings" && <SystemSettingsPanel />}
 
           <footer className="mt-8 flex flex-col gap-2 border-t border-border/70 pt-4 text-[10px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-            <span>Gatewatch · Enterprise Vehicle Intelligence & Smart Access Platform</span>
+            <span className="inline-flex items-center gap-2">
+              <span className="inline-flex h-6 shrink-0 items-center justify-center rounded border border-border/70 bg-white px-1.5 py-0.5 shadow-2xs">
+                <img
+                  src="/trustgrid-logo.png"
+                  alt="TrustGrid.ai"
+                  className="h-4 w-auto object-contain"
+                />
+              </span>
+              <span>Gatewatch · Enterprise Vehicle Intelligence & Smart Access Platform</span>
+            </span>
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="size-3.5 text-primary" aria-hidden="true" />
               AI ANPR active · RTSP bridged via MediaMTX · Persisted via{" "}

@@ -34,6 +34,11 @@ describe("Enterprise Dashboard UI Integration — Light Theme, Timings, Heatmaps
   it("defaults to crisp Light Theme, supports theme toggling, and shows 24h Overview timings", () => {
     render(<OperationsDashboard />);
 
+    // TrustGrid.ai uploaded logo renders in sidebar, mobile header, and footer
+    const logoImages = screen.getAllByAltText("TrustGrid.ai");
+    expect(logoImages.length).toBeGreaterThanOrEqual(2);
+    expect(logoImages[0]).toHaveAttribute("src", "/trustgrid-logo.png");
+
     // Default theme is Light
     expect(document.documentElement.classList.contains("light")).toBe(true);
     expect(document.documentElement.classList.contains("dark")).toBe(false);

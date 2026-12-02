@@ -3,13 +3,14 @@
 // Phase 6: PWA Service Worker with Explicit Security Isolation
 // ============================================================================
 
-const CACHE_NAME = "gatewatch-shell-v6";
+const CACHE_NAME = "gatewatch-shell-v7";
 
 // Static App Shell assets for offline UI navigation
 const STATIC_APP_SHELL = [
   "/",
   "/manifest.webmanifest",
   "/favicon.ico",
+  "/trustgrid-logo.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];
@@ -50,9 +51,7 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((cacheNames) => {
         return Promise.all(
-          cacheNames
-            .filter((name) => name !== CACHE_NAME)
-            .map((name) => caches.delete(name)),
+          cacheNames.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name)),
         );
       })
       .then(() => self.clients.claim()),
@@ -76,7 +75,8 @@ self.addEventListener("fetch", (event) => {
         return new Response(
           JSON.stringify({
             error: "Offline",
-            message: "Live stream and sensitive ANPR telemetry require an active network connection.",
+            message:
+              "Live stream and sensitive ANPR telemetry require an active network connection.",
           }),
           {
             status: 503,

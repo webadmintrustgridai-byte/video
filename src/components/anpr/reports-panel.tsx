@@ -457,11 +457,10 @@ export function ReportsPanel() {
               key={tab.id}
               type="button"
               onClick={() => setActiveReportType(tab.id)}
-              className={`flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
-                isActive
-                  ? "bg-primary text-primary-foreground shadow"
-                  : "text-muted-foreground hover:bg-ops-panel hover:text-foreground"
-              }`}
+              className={`flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors ${isActive
+                ? "bg-primary text-primary-foreground shadow"
+                : "text-muted-foreground hover:bg-ops-panel hover:text-foreground"
+                }`}
             >
               <Icon className="size-3.5" aria-hidden="true" />
               <span>{tab.label}</span>
@@ -798,13 +797,12 @@ export function ReportsPanel() {
                     )}
                     {Boolean(row["threatLevel"]) && (
                       <span
-                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                          row["threatLevel"] === "Critical"
-                            ? "bg-destructive/20 text-destructive border border-destructive/40"
-                            : row["threatLevel"] === "Warning"
-                              ? "bg-ops-warning/20 text-ops-warning border border-ops-warning/40"
-                              : "bg-primary/20 text-primary border border-primary/40"
-                        }`}
+                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${row["threatLevel"] === "Critical"
+                          ? "bg-destructive/20 text-destructive border border-destructive/40"
+                          : row["threatLevel"] === "Warning"
+                            ? "bg-ops-warning/20 text-ops-warning border border-ops-warning/40"
+                            : "bg-primary/20 text-primary border border-primary/40"
+                          }`}
                       >
                         {String(row["threatLevel"])}
                       </span>
@@ -901,20 +899,19 @@ export function ReportsPanel() {
                             className={`px-4 py-3 ${col.align === "right" ? "text-right" : col.align === "center" ? "text-center" : "text-left"}`}
                           >
                             {col.key === "plateNumber" ||
-                            col.key === "registrationNumber" ||
-                            col.key === "vehicleNumber" ? (
+                              col.key === "registrationNumber" ||
+                              col.key === "vehicleNumber" ? (
                               <span className="font-mono font-bold text-foreground">
                                 {String(val)}
                               </span>
                             ) : col.key === "threatLevel" ? (
                               <span
-                                className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                                  val === "Critical"
-                                    ? "bg-destructive/20 text-destructive border border-destructive/40"
-                                    : val === "Warning"
-                                      ? "bg-ops-warning/20 text-ops-warning border border-ops-warning/40"
-                                      : "bg-primary/20 text-primary border border-primary/40"
-                                }`}
+                                className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${val === "Critical"
+                                  ? "bg-destructive/20 text-destructive border border-destructive/40"
+                                  : val === "Warning"
+                                    ? "bg-ops-warning/20 text-ops-warning border border-ops-warning/40"
+                                    : "bg-primary/20 text-primary border border-primary/40"
+                                  }`}
                               >
                                 {String(val)}
                               </span>
@@ -1024,14 +1021,23 @@ export function ReportsPanel() {
         <Dialog open={isPrintModalOpen} onOpenChange={setIsPrintModalOpen}>
           <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto bg-card p-6">
             <DialogHeader className="border-b border-border/70 pb-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <DialogTitle className="text-xl font-bold tracking-tight text-foreground">
-                    {report.title}
-                  </DialogTitle>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Official Gatewatch ANPR Intelligence Document · Certified Database Export
-                  </p>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 shrink-0 items-center justify-center rounded-md border border-border/70 bg-white px-2 py-1 shadow-xs">
+                    <img
+                      src="/trustgrid-logo.png"
+                      alt="TrustGrid.ai"
+                      className="h-8 w-auto object-contain"
+                    />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-xl font-bold tracking-tight text-foreground">
+                      {report.title}
+                    </DialogTitle>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Official Gatewatch ANPR Intelligence Document · Certified Database Export
+                    </p>
+                  </div>
                 </div>
                 <Button type="button" onClick={handleTriggerPrint} className="gap-1.5 text-xs">
                   <Printer className="size-4" />
