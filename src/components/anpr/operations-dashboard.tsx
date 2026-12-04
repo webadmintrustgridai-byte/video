@@ -788,8 +788,8 @@ export function OperationsDashboardContent() {
   });
 
   const [isLightMode, setIsLightMode] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return localStorage.getItem("gatewatch_theme") === "light";
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("gatewatch_theme") !== "dark";
   });
 
   useEffect(() => {
@@ -1345,7 +1345,7 @@ export function OperationsDashboardContent() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1800px] px-4 pb-10 pt-5 sm:px-6 lg:px-8 lg:pt-6">
+        <main className="mx-auto max-w-[1800px] px-3 pb-24 pt-4 sm:px-6 sm:pt-5 lg:px-8 lg:pb-10 lg:pt-6">
           {/* ============== ENTERPRISE COMMAND CENTER (OVERVIEW & ANALYTICS) ============== */}
           {(activeSection === "overview" || activeSection === "analytics") && (
             <CommandCenterWorkspace
@@ -1584,6 +1584,46 @@ export function OperationsDashboardContent() {
           </footer>
         </main>
       </div>
+
+      {/* Mobile Bottom Quick-Switch Navigation Bar (thumb-friendly single-tap access) */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border/90 bg-card/95 px-1 py-1.5 backdrop-blur-md shadow-[0_-6px_24px_-8px_rgb(15_23_42/0.12)] lg:hidden"
+      >
+        {(
+          [
+            { id: "overview", label: "Home", aria: "Mobile nav Overview", icon: LayoutDashboard },
+            { id: "camera-wall", label: "Cameras", aria: "Mobile nav Cameras", icon: Camera },
+            { id: "vehicle-tracking", label: "Vehicles", aria: "Mobile nav Vehicles", icon: Car },
+            {
+              id: "mobile-capture",
+              label: "Capture",
+              aria: "Mobile nav Field Capture",
+              icon: Smartphone,
+            },
+            { id: "alerts", label: "Alerts", aria: "Mobile nav Alerts", icon: BellRing },
+          ] as const
+        ).map((navItem) => {
+          const NavIcon = navItem.icon;
+          const active = activeSection === navItem.id;
+          return (
+            <button
+              key={navItem.id}
+              type="button"
+              aria-label={navItem.aria}
+              onClick={() => selectNavigation(navItem.id)}
+              className={`flex min-h-[44px] min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-medium transition-colors ${
+                active
+                  ? "bg-primary/12 text-primary font-semibold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <NavIcon className="size-4" aria-hidden="true" />
+              <span>{navItem.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Shared Dialogs */}
       <VideoAnalysisDialog

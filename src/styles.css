@@ -56,8 +56,50 @@
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
-/* Default Dark Operations Command Center Theme */
+/* Enterprise Clean Light Mode Default */
 :root,
+:root.light,
+.light {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: oklch(0.976 0.005 247);
+  --foreground: oklch(0.16 0.022 252);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.16 0.022 252);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.16 0.022 252);
+  --primary: oklch(0.46 0.145 198);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.945 0.008 247);
+  --secondary-foreground: oklch(0.22 0.02 252);
+  --muted: oklch(0.955 0.006 247);
+  --muted-foreground: oklch(0.43 0.022 252);
+  --accent: oklch(0.94 0.026 198);
+  --accent-foreground: oklch(0.24 0.09 198);
+  --destructive: oklch(0.54 0.21 27);
+  --destructive-foreground: oklch(0.99 0 0);
+  --border: oklch(0.885 0.01 247);
+  --input: oklch(0.875 0.01 247);
+  --ring: oklch(0.46 0.145 198);
+  --chart-1: oklch(0.48 0.145 198);
+  --chart-2: oklch(0.5 0.155 162);
+  --chart-3: oklch(0.64 0.16 74);
+  --chart-4: oklch(0.53 0.17 288);
+  --chart-5: oklch(0.55 0.2 27);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.16 0.022 252);
+  --sidebar-primary: oklch(0.46 0.145 198);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.95 0.022 198);
+  --sidebar-accent-foreground: oklch(0.24 0.09 198);
+  --sidebar-border: oklch(0.89 0.009 247);
+  --sidebar-ring: oklch(0.46 0.145 198);
+  --ops-panel: oklch(0.962 0.007 247);
+  --ops-positive: oklch(0.45 0.145 162);
+  --ops-warning: oklch(0.6 0.16 68);
+}
+
+/* Optional Dark Operations Command Center Theme (when .dark class is toggled) */
 :root.dark,
 .dark {
   color-scheme: dark;
@@ -99,48 +141,6 @@
   --ops-warning: oklch(0.8 0.15 78);
 }
 
-/* Enterprise Clean Light Mode (when .light class is toggled) */
-:root.light,
-.light {
-  color-scheme: light;
-  --radius: 0.625rem;
-  --background: oklch(0.975 0.006 247);
-  --foreground: oklch(0.18 0.02 252);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.02 252);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.02 252);
-  --primary: oklch(0.49 0.145 195);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.945 0.008 247);
-  --secondary-foreground: oklch(0.24 0.02 252);
-  --muted: oklch(0.955 0.006 247);
-  --muted-foreground: oklch(0.46 0.02 252);
-  --accent: oklch(0.94 0.028 195);
-  --accent-foreground: oklch(0.26 0.09 195);
-  --destructive: oklch(0.56 0.21 27);
-  --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.9 0.009 247);
-  --input: oklch(0.88 0.01 247);
-  --ring: oklch(0.49 0.145 195);
-  --chart-1: oklch(0.5 0.14 195);
-  --chart-2: oklch(0.52 0.15 162);
-  --chart-3: oklch(0.66 0.16 74);
-  --chart-4: oklch(0.55 0.17 288);
-  --chart-5: oklch(0.57 0.2 27);
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.18 0.02 252);
-  --sidebar-primary: oklch(0.49 0.145 195);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.95 0.022 195);
-  --sidebar-accent-foreground: oklch(0.26 0.09 195);
-  --sidebar-border: oklch(0.9 0.009 247);
-  --sidebar-ring: oklch(0.49 0.145 195);
-  --ops-panel: oklch(0.968 0.006 247);
-  --ops-positive: oklch(0.47 0.145 162);
-  --ops-warning: oklch(0.62 0.16 68);
-}
-
 @layer base {
   * {
     border-color: var(--color-border);
@@ -155,29 +155,30 @@
   }
 }
 
-/* Enterprise Control Room Glassmorphism & Backdrop Utilities */
+/* Enterprise Control Room Card Elevation (Clean Light Default + Dark Glass) */
 .ops-glass-card {
+  background: linear-gradient(
+    145deg,
+    color-mix(in oklab, var(--card) 98%, transparent),
+    color-mix(in oklab, var(--ops-panel) 92%, transparent)
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 6px 20px -6px rgb(15 23 42 / 0.08),
+    0 1px 3px 0 rgb(15 23 42 / 0.05),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.85);
+}
+
+.dark .ops-glass-card {
   background: linear-gradient(
     145deg,
     color-mix(in oklab, var(--card) 92%, transparent),
     color-mix(in oklab, var(--ops-panel) 84%, transparent)
   );
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   box-shadow:
     0 10px 30px -12px rgb(2 6 23 / 0.35),
     inset 0 1px 0 0 rgb(255 255 255 / 0.06);
-}
-
-.light .ops-glass-card {
-  background: linear-gradient(
-    145deg,
-    color-mix(in oklab, var(--card) 96%, transparent),
-    color-mix(in oklab, var(--ops-panel) 90%, transparent)
-  );
-  box-shadow:
-    0 8px 24px -10px rgb(15 23 42 / 0.08),
-    inset 0 1px 0 0 rgb(255 255 255 / 0.75);
 }
 
 .ops-command-surface {

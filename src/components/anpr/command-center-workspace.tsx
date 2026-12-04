@@ -534,8 +534,8 @@ export function CommandCenterWorkspace({
               <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
                 Operations overview
               </h1>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase text-emerald-500">
-                <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase text-emerald-700 dark:text-emerald-400">
+                <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 Live CCTV Network
               </span>
               <span
@@ -612,7 +612,7 @@ export function CommandCenterWorkspace({
               className="h-8 gap-1 text-[11px]"
               onClick={() => handleExportCommandReport("xlsx")}
             >
-              <FileSpreadsheet className="size-3.5 text-emerald-400" />
+              <FileSpreadsheet className="size-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Excel</span>
             </Button>
 
@@ -623,7 +623,7 @@ export function CommandCenterWorkspace({
               className="h-8 gap-1 text-[11px]"
               onClick={() => handleExportCommandReport("pdf")}
             >
-              <FileText className="size-3.5 text-cyan-400" />
+              <FileText className="size-3.5 text-cyan-700 dark:text-cyan-400" />
               <span>PDF</span>
             </Button>
 
@@ -712,10 +712,10 @@ export function CommandCenterWorkspace({
           </div>
         )}
 
-        {/* Global Filters Strip: Smart Search, Date Range, All Timings, Gate & Vehicle Filter */}
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-          {/* Date Presets */}
-          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border/70 bg-ops-panel/70 p-0.5">
+        {/* Global Filters Strip: Date Range, All Timings, Gate & Vehicle Filter */}
+        <div className="mt-3 flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:flex-wrap sm:items-center">
+          {/* Date Presets (horizontally scrollable on phones) */}
+          <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-border/70 bg-ops-panel/70 p-0.5 sm:flex-wrap">
             {(
               [
                 { id: "today", label: "Today" },
@@ -761,7 +761,7 @@ export function CommandCenterWorkspace({
           )}
 
           {/* All Timings / Shift Window Presets */}
-          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border/70 bg-ops-panel/70 p-0.5">
+          <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-border/70 bg-ops-panel/70 p-0.5 sm:flex-wrap">
             {(
               [
                 { id: "all_day", label: "All Timings (24h)" },
@@ -1076,7 +1076,7 @@ export function CommandCenterWorkspace({
                           </AreaChart>
                         </ResponsiveContainer>
                       </div>
-                      <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                      <div className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                         {analytics.timingBreakdown.map((st) => (
                           <button
                             key={st.id}
@@ -1134,12 +1134,14 @@ export function CommandCenterWorkspace({
                               >
                                 <div className="flex items-center justify-between font-mono text-[10px]">
                                   <span className="font-bold text-foreground">{g.gateCode}</span>
-                                  <span className="text-amber-400">{g.congestionScore} idx</span>
+                                  <span className="text-amber-700 dark:text-amber-400">
+                                    {g.congestionScore} idx
+                                  </span>
                                 </div>
                                 <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
                                   {g.name}
                                 </p>
-                                <p className="mt-1 font-mono text-[10px] text-cyan-400">
+                                <p className="mt-1 font-mono text-[10px] text-cyan-700 dark:text-cyan-400">
                                   {g.totalCount} mov · {g.avgWaitSeconds}s wait
                                 </p>
                               </button>

@@ -39,9 +39,9 @@ describe("Enterprise Operations Command Center UI Integration", () => {
     expect(logoImages.length).toBeGreaterThanOrEqual(2);
     expect(logoImages[0]).toHaveAttribute("src", "/trustgrid-logo.png");
 
-    // Default theme is Dark Operations Command Center
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(document.documentElement.classList.contains("light")).toBe(false);
+    // Default theme is Clean Enterprise Light Mode (as explicitly requested)
+    expect(document.documentElement.classList.contains("light")).toBe(true);
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     // Command Center 4x2 KPI Grid (8 KPI Cards) + Right Operations Sidebar
     await waitFor(() => {
@@ -81,16 +81,16 @@ describe("Enterprise Operations Command Center UI Integration", () => {
       expect(within(occSection).getByText(/Admin configured bays/i)).toBeInTheDocument();
     });
 
-    // Toggle to Light Mode and back to Dark Mode
-    const toLightBtn = screen.getByRole("button", { name: /Switch to Light Mode/i });
-    fireEvent.click(toLightBtn);
-    expect(document.documentElement.classList.contains("light")).toBe(true);
-    expect(window.localStorage.getItem("gatewatch_theme")).toBe("light");
-
+    // Toggle to Dark Mode and back to Light Mode
     const toDarkBtn = screen.getByRole("button", { name: /Switch to Dark Mode/i });
     fireEvent.click(toDarkBtn);
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(window.localStorage.getItem("gatewatch_theme")).toBe("dark");
+
+    const toLightBtn = screen.getByRole("button", { name: /Switch to Light Mode/i });
+    fireEvent.click(toLightBtn);
+    expect(document.documentElement.classList.contains("light")).toBe(true);
+    expect(window.localStorage.getItem("gatewatch_theme")).toBe("light");
   });
 
   it("navigates all 7 Command Center Tabs, heatmaps, Sankey flow, SLA gate table, and Save View", async () => {

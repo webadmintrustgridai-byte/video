@@ -103,7 +103,7 @@ function MiniSparkline({
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className="h-7 w-24 shrink-0 overflow-visible"
+      className="h-6 w-14 shrink-0 overflow-visible sm:h-7 sm:w-20"
       aria-hidden="true"
     >
       <defs>
@@ -127,7 +127,7 @@ export function CommandCenterKpiGrid({
 }) {
   return (
     <section aria-label="Operations Command Center KPIs">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {kpis.map((kpi, idx) => {
           const style = STATUS_STYLE_MAP[kpi.status];
           const Icon = KPI_ICON_MAP[kpi.id];
@@ -146,50 +146,33 @@ export function CommandCenterKpiGrid({
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.22, delay: idx * 0.03 }}
-              className="ops-glass-card group relative flex flex-col justify-between rounded-xl border border-border/80 px-4 py-3.5 text-left transition-all hover:border-primary/50"
+              className="ops-glass-card group relative flex h-full flex-col justify-between rounded-xl border border-border/90 p-3 text-left transition-all hover:border-primary/60 hover:shadow-md sm:p-4"
             >
-              {/* Top Row: Title + Status Pill */}
+              {/* Top Utility Row: Icon + Status Pill (Never squeezes title) */}
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`flex size-7 shrink-0 items-center justify-center rounded-md border ${style.iconBox}`}
-                  >
-                    <Icon className="size-3.5" aria-hidden="true" />
-                  </span>
-                  <span className="truncate text-[11px] font-medium text-muted-foreground">
-                    {kpi.label}
-                  </span>
-                </div>
                 <span
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono text-[8px] font-semibold uppercase tracking-wider ${style.badge}`}
+                  className={`flex size-7 shrink-0 items-center justify-center rounded-lg border ${style.iconBox}`}
+                >
+                  <Icon className="size-3.5" aria-hidden="true" />
+                </span>
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono text-[8px] font-semibold uppercase tracking-wider sm:px-2 sm:text-[9px] ${style.badge}`}
                 >
                   <span className={`size-1.5 rounded-full ${style.dot}`} />
                   {kpi.statusLabel}
                 </span>
               </div>
 
-              {/* Middle Row: Large Metric + Trend Badge + Sparkline */}
-              <div className="mt-3 flex items-end justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-mono text-2xl font-bold tracking-tight tabular-nums text-foreground sm:text-[26px]">
-                    {kpi.value}
-                  </p>
-                  <div className="mt-1 flex items-center gap-1.5 text-[10px]">
-                    <span
-                      className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-mono font-semibold ${
-                        kpi.trendDirection === "up"
-                          ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                          : kpi.trendDirection === "down"
-                            ? "bg-cyan-500/12 text-cyan-600 dark:text-cyan-400"
-                            : "bg-secondary text-muted-foreground"
-                      }`}
-                    >
-                      <TrendIcon className="size-3" aria-hidden="true" />
-                      {kpi.trendPercent > 0 ? `+${kpi.trendPercent}%` : `${kpi.trendPercent}%`}
-                    </span>
-                    <span className="truncate text-muted-foreground">{kpi.vsYesterdayText}</span>
-                  </div>
-                </div>
+              {/* Full Untruncated KPI Title */}
+              <p className="mt-2.5 text-[11px] font-semibold leading-snug text-foreground sm:text-xs">
+                {kpi.label}
+              </p>
+
+              {/* Value + Sparkline Row */}
+              <div className="mt-2 flex items-end justify-between gap-2">
+                <p className="font-mono text-xl font-bold tracking-tight tabular-nums text-foreground sm:text-2xl">
+                  {kpi.value}
+                </p>
 
                 <MiniSparkline
                   points={kpi.sparkline}
@@ -199,11 +182,28 @@ export function CommandCenterKpiGrid({
                 />
               </div>
 
+              {/* Clear Trend & Comparison Row (No clipping) */}
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px]">
+                <span
+                  className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 font-mono font-semibold ${
+                    kpi.trendDirection === "up"
+                      ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
+                      : kpi.trendDirection === "down"
+                        ? "bg-cyan-500/12 text-cyan-700 dark:text-cyan-400"
+                        : "bg-secondary text-muted-foreground"
+                  }`}
+                >
+                  <TrendIcon className="size-3" aria-hidden="true" />
+                  {kpi.trendPercent > 0 ? `+${kpi.trendPercent}%` : `${kpi.trendPercent}%`}
+                </span>
+                <span className="leading-tight text-muted-foreground">{kpi.vsYesterdayText}</span>
+              </div>
+
               {/* Bottom Strip: Micro Detail */}
-              <div className="mt-2.5 flex items-center justify-between border-t border-border/50 pt-2 text-[10px] text-muted-foreground">
-                <span className="truncate font-mono">{kpi.detail}</span>
+              <div className="mt-2.5 flex items-center justify-between gap-1 border-t border-border/60 pt-2 text-[10px] text-muted-foreground">
+                <span className="font-mono leading-tight">{kpi.detail}</span>
                 <ArrowRight
-                  className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 text-primary"
+                  className="size-3 shrink-0 opacity-40 transition-opacity group-hover:opacity-100 text-primary"
                   aria-hidden="true"
                 />
               </div>

@@ -898,7 +898,7 @@ export function MultiCameraWall({
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 gap-1.5 border-emerald-500/40 text-xs text-emerald-500 hover:bg-emerald-500/10"
+              className="h-8 gap-1.5 border-emerald-600/35 text-xs text-emerald-700 hover:bg-emerald-500/10 dark:border-emerald-500/40 dark:text-emerald-400"
               onClick={onOpenMobileCapture}
             >
               <Smartphone className="size-3.5" aria-hidden="true" />
@@ -908,9 +908,9 @@ export function MultiCameraWall({
         </div>
       </div>
 
-      {/* Stream Source Category Filter Bar */}
+      {/* Stream Source Category Filter Bar (horizontally scrollable on mobile) */}
       <div
-        className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/70 bg-ops-panel/70 p-2"
+        className="flex items-center gap-1.5 overflow-x-auto rounded-lg border border-border/70 bg-ops-panel/70 p-2 sm:flex-wrap sm:overflow-visible"
         role="group"
         aria-label="Filter monitoring wall by stream source"
       >
@@ -920,7 +920,7 @@ export function MultiCameraWall({
             setSourceFilter("ALL");
             setPage(0);
           }}
-          className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+          className={`shrink-0 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
             sourceFilter === "ALL"
               ? "bg-primary text-primary-foreground"
               : "border border-border/70 bg-card text-muted-foreground hover:text-foreground"
@@ -938,7 +938,7 @@ export function MultiCameraWall({
                 setSourceFilter(src);
                 setPage(0);
               }}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              className={`shrink-0 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                 sourceFilter === src
                   ? "bg-primary text-primary-foreground"
                   : "border border-border/70 bg-card text-muted-foreground hover:text-foreground"

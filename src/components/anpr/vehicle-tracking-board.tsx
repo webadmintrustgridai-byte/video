@@ -111,7 +111,7 @@ export function QuickActionCommandStrip({
       sublabel: `${insideCount} on-site`,
       icon: DoorOpen,
       active: activeFilter === "INSIDE",
-      tone: "border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/15",
+      tone: "border-emerald-600/35 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100/80 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/15",
       onClick: () => onFilterVehicles("INSIDE"),
     },
     {
@@ -120,7 +120,7 @@ export function QuickActionCommandStrip({
       sublabel: `${outsideCount} exited`,
       icon: DoorClosed,
       active: activeFilter === "OUTSIDE",
-      tone: "border-sky-500/40 bg-sky-500/10 text-sky-400 hover:bg-sky-500/15",
+      tone: "border-sky-600/35 bg-sky-50/80 text-sky-700 hover:bg-sky-100/80 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-400 dark:hover:bg-sky-500/15",
       onClick: () => onFilterVehicles("OUTSIDE"),
     },
     {
@@ -138,7 +138,7 @@ export function QuickActionCommandStrip({
       icon: ShieldAlert,
       tone:
         alertsCount > 0
-          ? "border-rose-500/50 bg-rose-500/15 text-rose-500 hover:bg-rose-500/20"
+          ? "border-rose-600/40 bg-rose-50/90 text-rose-700 hover:bg-rose-100/80 dark:border-rose-500/50 dark:bg-rose-500/15 dark:text-rose-400 dark:hover:bg-rose-500/20"
           : "border-border/80 bg-card text-foreground hover:bg-secondary",
       onClick: onOpenAlerts,
     },
@@ -147,7 +147,7 @@ export function QuickActionCommandStrip({
       label: "Gate Queues",
       sublabel: `${queueCount} waiting`,
       icon: Users,
-      tone: "border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/15",
+      tone: "border-amber-600/35 bg-amber-50/85 text-amber-800 hover:bg-amber-100/80 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/15",
       onClick: onOpenGateQueues,
     },
     {
@@ -156,7 +156,7 @@ export function QuickActionCommandStrip({
       sublabel: "Fleet & delivery",
       icon: Truck,
       active: activeFilter === "COMMERCIAL",
-      tone: "border-pink-500/40 bg-pink-500/10 text-pink-400 hover:bg-pink-500/15",
+      tone: "border-pink-600/35 bg-pink-50/80 text-pink-700 hover:bg-pink-100/80 dark:border-pink-500/40 dark:bg-pink-500/10 dark:text-pink-400 dark:hover:bg-pink-500/15",
       onClick: () => onFilterVehicles("COMMERCIAL"),
     },
     {
@@ -165,7 +165,7 @@ export function QuickActionCommandStrip({
       sublabel: "Trucks & buses",
       icon: Truck,
       active: activeFilter === "HEAVY",
-      tone: "border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500/15",
+      tone: "border-red-600/35 bg-red-50/80 text-red-700 hover:bg-red-100/80 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/15",
       onClick: () => onFilterVehicles("HEAVY"),
     },
     {
@@ -174,7 +174,7 @@ export function QuickActionCommandStrip({
       sublabel: "Cars & SUVs",
       icon: Car,
       active: activeFilter === "PASSENGER",
-      tone: "border-indigo-500/40 bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/15",
+      tone: "border-indigo-600/35 bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100/80 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/15",
       onClick: () => onFilterVehicles("PASSENGER"),
     },
     {
@@ -190,7 +190,7 @@ export function QuickActionCommandStrip({
       label: "Heat Maps",
       sublabel: "24h intensity",
       icon: Flame,
-      tone: "border-orange-500/40 bg-orange-500/10 text-orange-400 hover:bg-orange-500/15",
+      tone: "border-orange-600/35 bg-orange-50/80 text-orange-700 hover:bg-orange-100/80 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-400 dark:hover:bg-orange-500/15",
       onClick: onOpenHeatMaps,
     },
     {
@@ -198,7 +198,7 @@ export function QuickActionCommandStrip({
       label: "Mobile Capture PWA",
       sublabel: "Field phone stream",
       icon: Smartphone,
-      tone: "border-cyan-500/40 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/15",
+      tone: "border-cyan-600/35 bg-cyan-50/80 text-cyan-800 hover:bg-cyan-100/80 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-400 dark:hover:bg-cyan-500/15",
       onClick: onOpenMobileCapture,
     },
   ];
@@ -206,9 +206,15 @@ export function QuickActionCommandStrip({
   return (
     <section
       aria-label="Quick command actions"
-      className="rounded-xl border border-border/80 bg-ops-panel/70 p-2.5 shadow-xs"
+      className="rounded-xl border border-border/90 bg-card/90 p-2.5 shadow-xs"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="mb-1.5 flex items-center justify-between px-0.5 md:hidden">
+        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          Quick Actions
+        </span>
+        <span className="font-mono text-[9px] text-primary">Swipe horizontally →</span>
+      </div>
+      <div className="flex snap-x items-center gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
         {buttons.map((btn) => {
           const Icon = btn.icon;
           return (
@@ -217,14 +223,14 @@ export function QuickActionCommandStrip({
               type="button"
               onClick={btn.onClick}
               aria-pressed={btn.active}
-              className={`group flex min-w-[126px] flex-1 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all ${
+              className={`group flex min-h-[44px] min-w-[144px] shrink-0 snap-start items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all md:min-w-[126px] md:flex-1 md:shrink ${
                 btn.active ? "ring-2 ring-primary/60 " : ""
               }${btn.tone}`}
             >
               <Icon className="size-4 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
-                <p className="truncate text-[11px] font-semibold leading-tight">{btn.label}</p>
-                <p className="truncate font-mono text-[9px] opacity-80">{btn.sublabel}</p>
+                <p className="text-[11px] font-semibold leading-tight">{btn.label}</p>
+                <p className="font-mono text-[9px] opacity-80">{btn.sublabel}</p>
               </div>
             </button>
           );
@@ -601,10 +607,16 @@ export function InsideOutsideTrackingBoard({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold text-foreground">Recent vehicle events</h2>
-            <Badge variant="outline" className="font-mono text-[10px] text-emerald-500">
+            <Badge
+              variant="outline"
+              className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400"
+            >
               {summaryCounts.inside} Inside
             </Badge>
-            <Badge variant="outline" className="font-mono text-[10px] text-sky-400">
+            <Badge
+              variant="outline"
+              className="font-mono text-[10px] text-sky-700 dark:text-sky-400"
+            >
               {summaryCounts.outside} Exited
             </Badge>
             {summaryCounts.overstayed > 0 && (
@@ -658,7 +670,7 @@ export function InsideOutsideTrackingBoard({
       {/* Executive Quick Answer Strip + 9 1-Click Toggle Filters */}
       <div className="space-y-2.5 border-b border-border/70 bg-ops-panel/50 px-4 py-3 sm:px-5">
         <div
-          className="flex flex-wrap items-center gap-1.5"
+          className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
           role="group"
           aria-label="One-click vehicle state and category filter"
         >
@@ -668,7 +680,7 @@ export function InsideOutsideTrackingBoard({
               type="button"
               aria-pressed={filterMode === f.id}
               onClick={() => onFilterModeChange(f.id)}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              className={`shrink-0 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                 filterMode === f.id
                   ? "bg-primary text-primary-foreground shadow-2xs"
                   : "border border-border/80 bg-card text-muted-foreground hover:text-foreground"
@@ -680,34 +692,40 @@ export function InsideOutsideTrackingBoard({
         </div>
 
         <div className="grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-3 lg:grid-cols-6">
-          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-card/60 px-2.5 py-1.5">
-            <DoorOpen className="size-3.5 text-emerald-500" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
+            <DoorOpen
+              className="size-3.5 text-emerald-600 dark:text-emerald-400"
+              aria-hidden="true"
+            />
             <span className="text-muted-foreground">Inside:</span>
             <span className="font-mono font-bold text-foreground">{summaryCounts.inside}</span>
           </div>
-          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-card/60 px-2.5 py-1.5">
-            <DoorClosed className="size-3.5 text-sky-400" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
+            <DoorClosed className="size-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
             <span className="text-muted-foreground">Outside:</span>
             <span className="font-mono font-bold text-foreground">{summaryCounts.outside}</span>
           </div>
-          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-card/60 px-2.5 py-1.5">
-            <Timer className="size-3.5 text-amber-400" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
+            <Timer className="size-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             <span className="text-muted-foreground">Overstayed:</span>
             <span className="font-mono font-bold text-foreground">{summaryCounts.overstayed}</span>
           </div>
-          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-card/60 px-2.5 py-1.5">
-            <AlertTriangle className="size-3.5 text-rose-500" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
+            <AlertTriangle
+              className="size-3.5 text-rose-600 dark:text-rose-400"
+              aria-hidden="true"
+            />
             <span className="text-muted-foreground">Blocked:</span>
             <span className="font-mono font-bold text-foreground">{summaryCounts.blocked}</span>
           </div>
-          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-card/60 px-2.5 py-1.5">
-            <Users className="size-3.5 text-cyan-400" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
+            <Users className="size-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
             <span className="text-muted-foreground">Waiting Queue:</span>
             <span className="font-mono font-bold text-foreground">
               {summaryCounts.waitingQueue}
             </span>
           </div>
-          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-card/60 px-2.5 py-1.5">
+          <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
             <Building2 className="size-3.5 text-primary" aria-hidden="true" />
             <span className="text-muted-foreground">Active Gates:</span>
             <span className="font-mono font-bold text-foreground">
@@ -768,9 +786,12 @@ export function InsideOutsideTrackingBoard({
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 truncate text-[10px] text-muted-foreground">
+                  <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
                     {row.vehicleColor} {VEHICLE_TYPE_LABELS[row.vehicleType]}
                     {row.driverName ? ` · ${row.driverName}` : ""} · {row.gateName}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] text-muted-foreground sm:hidden">
+                    {formattedTime} · Dwell: {row.dwellLabel}
                   </p>
                 </div>
 
@@ -780,7 +801,7 @@ export function InsideOutsideTrackingBoard({
                     <button
                       type="button"
                       onClick={() => onSelectGateCamera(row.cameraId)}
-                      className="mt-1 font-mono text-[9px] text-cyan-400 hover:underline"
+                      className="mt-1 font-mono text-[9px] text-cyan-700 hover:underline dark:text-cyan-400"
                       title={`Open gate detail for ${row.cameraId}`}
                     >
                       {row.cameraId} · {row.gateName}
