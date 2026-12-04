@@ -14,6 +14,7 @@ import logisticsYardImage from "@/assets/camera-logistics-yard.jpg";
 import parkingDeckImage from "@/assets/camera-parking-deck.jpg";
 import westGateImage from "@/assets/camera-west-gate.jpg";
 import { normalizePlateKey } from "./analytics-engine";
+import { googleSheetsSync } from "./google-sheets-sync-service";
 import { saveOfflineMediaBlob } from "./offline-media-store";
 import type {
   FieldCaptureCategory,
@@ -213,6 +214,24 @@ function createSeedEvidence(): VideoEvidenceRecord[] {
   ];
 }
 
+function readBlobAsDataUrl(blob: Blob): Promise<string | undefined> {
+  if (typeof FileReader === "undefined" || blob.size > 2_500_000) {
+    return Promise.resolve(undefined);
+  }
+  return new Promise((resolve) => {
+    try {
+      const reader = new FileReader();
+      reader.onload = () => {
+        resolve(typeof reader.result === "string" ? reader.result : undefined);
+      };
+      reader.onerror = () => resolve(undefined);
+      reader.readAsDataURL(blob);
+    } catch {
+      resolve(undefined);
+    }
+  });
+}
+
 export function VideoEvidenceProvider({ children }: { children: ReactNode }) {
   const [evidenceList, setEvidenceList] = useState<VideoEvidenceRecord[]>(() => {
     if (typeof window !== "undefined") {
@@ -278,27 +297,30 @@ export function VideoEvidenceProvider({ children }: { children: ReactNode }) {
 
   const syncPendingEvidence = useCallback(async (): Promise<number> => {
     if (!isOnline) return 0;
-    let syncedCount = 0;
+    const newlySynced: VideoEvidenceRecord[] = [];
     const nowIso = new Date().toISOString();
     setEvidenceList((prev) =>
       prev.map((item) => {
         if (item.syncStatus === "QUEUED_OFFLINE" || item.syncStatus === "SYNCING") {
-          syncedCount += 1;
-          return {
+          const syncedItem: VideoEvidenceRecord = {
             ...item,
             syncStatus: "SYNCED",
             syncedAt: nowIso,
           };
+          newlySynced.push(syncedItem);
+          return syncedItem;
         }
         return item;
       }),
     );
-    if (syncedCount > 0) {
-      toast.success(`Auto-Synced ${syncedCount} Offline Evidence Record(s)`, {
-        description: "Captured videos, photos & incident telemetry synced to Command Center.",
+    newlySynced.forEach((item) => googleSheetsSync.syncVideoEvidence(item));
+    if (newlySynced.length > 0) {
+      toast.success(`Auto-Synced ${newlySynced.length} Offline Evidence Record(s)`, {
+        description:
+          "Captured videos, photos & incident telemetry synced to Command Center & Google Sheets.",
       });
     }
-    return syncedCount;
+    return newlySynced.length;
   }, [isOnline]);
 
   useEffect(() => {
@@ -378,6 +400,15 @@ export function VideoEvidenceProvider({ children }: { children: ReactNode }) {
       setEvidenceList((prev) => [record, ...prev].slice(0, 150));
 
       if (isOnline) {
+        void (async () => {
+          const mediaDataBase64 = input.mediaBlob
+            ? await readBlobAsDataUrl(input.mediaBlob)
+            : undefined;
+          googleSheetsSync.syncVideoEvidence({
+            ...record,
+            ...(mediaDataBase64 ? { mediaDataBase64 } : {}),
+          });
+        })();
         toast.success(`Captured & Linked ${input.mediaType.toUpperCase()}`, {
           description: `${record.vehicleNumber || record.gateName} · Synced immediately.`,
         });

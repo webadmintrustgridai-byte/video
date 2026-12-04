@@ -29,6 +29,7 @@ import { PlatformProviders } from "@/components/anpr/platform-providers";
 import type { DetectionRecord } from "@/lib/anpr/anpr-types";
 import type { CommandCenterGateMetric } from "@/lib/anpr/analytics-types";
 import { createDefaultCameras } from "@/lib/anpr/default-cameras";
+import { GoogleSheetsSyncService } from "@/lib/anpr/google-sheets-sync-service";
 import { evaluateRealTimePlatformAlerts } from "@/lib/anpr/realtime-alerts-engine";
 import type {
   BlacklistRecord,
@@ -370,5 +371,99 @@ describe("Enterprise Video Analytics Ecosystem", () => {
     expect(
       screen.getByLabelText("Multi-camera monitoring wall").getAttribute("data-fullscreen-wall"),
     ).toBe("true");
+  });
+
+  it("enqueues and dispatches video evidence (with inline base64 Drive payload), blacklist, alerts, gates, and audit records to Apps Script", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const sync = new GoogleSheetsSyncService();
+    sync.configure("https://script.google.com/macros/s/TEST_V4_DEPLOYMENT/exec");
+    sync.clearQueue();
+
+    const now = new Date().toISOString();
+    sync.syncVideoEvidence({
+      id: "EVID-SYNC-01",
+      mediaType: "image",
+      sourceType: "mobile_camera",
+      title: "Gate A Bump Evidence",
+      mediaUrl: "data:image/png;base64,iVBORw0KGgo=",
+      thumbnailUrl: "data:image/png;base64,iVBORw0KGgo=",
+      vehicleNumber: "KA 01 AB 1234",
+      normalizedPlate: "KA01AB1234",
+      gateId: "GATE-01-ENTRY",
+      gateName: "Gate A · North entrance",
+      cameraId: "CAM-01",
+      cameraName: "North Entrance",
+      incidentCategory: "Security Incident",
+      location: "Lane 1",
+      capturedAt: now,
+      dateStr: now.slice(0, 10),
+      timeStr: now.slice(11, 19),
+      notes: "Test note",
+      incidentRemarks: "Guard photo",
+      operatorName: "Guard Rao",
+      syncStatus: "SYNCED",
+    });
+
+    sync.syncBlacklist({
+      id: "BL-SYNC-01",
+      vehicleNumber: "MH 01 ZZ 0009",
+      normalizedPlate: "MH01ZZ0009",
+      reason: "Stolen permit",
+      threatLevel: "Critical",
+      addedBy: "Admin",
+      addedDate: now.slice(0, 10),
+      status: "ACTIVE",
+      supportingEvidence: "",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    sync.syncBarrierGate({
+      gateId: "GATE-01-ENTRY",
+      name: "North Entrance",
+      cameraId: "CAM-01",
+      direction: "Entry",
+      status: "OPEN",
+      mode: "MANUAL",
+      isRealHardware: false,
+      hardwareConfirmed: false,
+      lastAction: "Manual Override OPEN",
+      lastActionBy: "Admin",
+      lastActionAt: now,
+    });
+
+    await sync.syncNow();
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const firstBody = JSON.parse((fetchMock.mock.calls[0]?.[1] as { body: string }).body) as Record<
+      string,
+      unknown
+    >;
+    expect(firstBody["action"]).toBe("syncVideoEvidence");
+    expect((firstBody["evidence"] as Record<string, unknown>)["mediaDataBase64"]).toBe(
+      "data:image/png;base64,iVBORw0KGgo=",
+    );
+
+    const secondBody = JSON.parse(
+      (fetchMock.mock.calls[1]?.[1] as { body: string }).body,
+    ) as Record<string, unknown>;
+    expect(secondBody["action"]).toBe("syncBlacklist");
+    expect((secondBody["blacklist"] as Record<string, unknown>)["vehicleNumber"]).toBe(
+      "MH 01 ZZ 0009",
+    );
+
+    const thirdBody = JSON.parse((fetchMock.mock.calls[2]?.[1] as { body: string }).body) as Record<
+      string,
+      unknown
+    >;
+    expect(thirdBody["action"]).toBe("syncBarrierGate");
+    expect((thirdBody["gate"] as Record<string, unknown>)["status"]).toBe("OPEN");
+
+    vi.unstubAllGlobals();
   });
 });

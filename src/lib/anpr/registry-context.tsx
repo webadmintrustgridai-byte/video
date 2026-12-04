@@ -21,10 +21,7 @@ import {
   executeGateCommand,
   toggleGateOperationalMode,
 } from "./barrier-controller";
-import {
-  computeCurrentlyParkedSummary,
-  processMovementEvent,
-} from "./movement-engine";
+import { computeCurrentlyParkedSummary, processMovementEvent } from "./movement-engine";
 import { googleSheetsSync } from "./google-sheets-sync-service";
 import type {
   AlertStatus,
@@ -58,7 +55,9 @@ export interface RegistryContextValue {
   currentlyParkedSummary: CurrentlyParkedSummary;
 
   // Vehicle Registry CRUD
-  addVehicle: (input: Omit<VehicleRecord, "id" | "createdAt" | "updatedAt">) => Promise<VehicleRecord>;
+  addVehicle: (
+    input: Omit<VehicleRecord, "id" | "createdAt" | "updatedAt">,
+  ) => Promise<VehicleRecord>;
   updateVehicle: (id: string, patch: Partial<VehicleRecord>) => Promise<VehicleRecord>;
   deleteVehicle: (id: string) => Promise<void>;
   toggleVehicleStatus: (id: string, status: VehicleStatus) => Promise<void>;
@@ -69,7 +68,9 @@ export interface RegistryContextValue {
   manualEditVisit: (visitId: string, patch: Partial<VehicleMovementRecord>) => void;
 
   // Blacklist Management
-  addToBlacklist: (input: Omit<BlacklistRecord, "id" | "createdAt" | "updatedAt">) => Promise<BlacklistRecord>;
+  addToBlacklist: (
+    input: Omit<BlacklistRecord, "id" | "createdAt" | "updatedAt">,
+  ) => Promise<BlacklistRecord>;
   updateBlacklist: (id: string, patch: Partial<BlacklistRecord>) => Promise<BlacklistRecord>;
   resolveBlacklist: (id: string, notes: string) => Promise<void>;
   deleteFromBlacklist: (id: string) => Promise<void>;
@@ -266,12 +267,14 @@ function createSeedBlacklist(): BlacklistRecord[] {
       id: "BL-001",
       vehicleNumber: "MH 12 QX 6077",
       normalizedPlate: "MH 12 QX 6077",
-      reason: "Active Police BOLO: Vehicle reported stolen in vehicle theft syndicate case (FIR #402/2026). Hold gate immediately.",
+      reason:
+        "Active Police BOLO: Vehicle reported stolen in vehicle theft syndicate case (FIR #402/2026). Hold gate immediately.",
       threatLevel: "Critical",
       addedBy: "Chief Security Officer (CSO)",
       addedDate: now,
       status: "ACTIVE",
-      supportingEvidence: "National Crime Records Bureau Bulletin ref: NCRB-2026-9912. Local Police Station FIR copy on file.",
+      supportingEvidence:
+        "National Crime Records Bureau Bulletin ref: NCRB-2026-9912. Local Police Station FIR copy on file.",
       createdAt: now,
       updatedAt: now,
     },
@@ -599,7 +602,10 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   // Derived Parking State
   const activeVisits = useMemo(() => visits.filter((v) => v.status === "ACTIVE"), [visits]);
   const completedVisits = useMemo(() => visits.filter((v) => v.status === "COMPLETED"), [visits]);
-  const currentlyParkedSummary = useMemo(() => computeCurrentlyParkedSummary(activeVisits), [activeVisits]);
+  const currentlyParkedSummary = useMemo(
+    () => computeCurrentlyParkedSummary(activeVisits),
+    [activeVisits],
+  );
 
   const toggleAudioMute = useCallback(() => {
     setIsAudioMuted((prev) => {
@@ -620,13 +626,16 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       timestamp: new Date().toISOString(),
     };
     setAuditLogs((prev) => [fullLog, ...prev].slice(0, 200));
+    googleSheetsSync.syncSecurityAudit(fullLog);
   }, []);
 
   // --------------------------------------------------------------------------
   // Vehicle Registry CRUD
   // --------------------------------------------------------------------------
   const addVehicle = useCallback(
-    async (input: Omit<VehicleRecord, "id" | "createdAt" | "updatedAt">): Promise<VehicleRecord> => {
+    async (
+      input: Omit<VehicleRecord, "id" | "createdAt" | "updatedAt">,
+    ): Promise<VehicleRecord> => {
       const now = new Date().toISOString();
       const newVehicle: VehicleRecord = {
         ...input,
@@ -720,7 +729,9 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   // Blacklist Management
   // --------------------------------------------------------------------------
   const addToBlacklist = useCallback(
-    async (input: Omit<BlacklistRecord, "id" | "createdAt" | "updatedAt">): Promise<BlacklistRecord> => {
+    async (
+      input: Omit<BlacklistRecord, "id" | "createdAt" | "updatedAt">,
+    ): Promise<BlacklistRecord> => {
       const now = new Date().toISOString();
       const newEntry: BlacklistRecord = {
         ...input,
@@ -730,6 +741,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       };
 
       setBlacklist((prev) => [newEntry, ...prev]);
+      googleSheetsSync.syncBlacklist(newEntry);
       logAudit({
         operatorId: "OP-01",
         operatorName: input.addedBy,
@@ -740,7 +752,9 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
         details: { blacklistEntry: newEntry },
       });
 
-      toast.error(`Added ${newEntry.vehicleNumber} to Security Blacklist (${newEntry.threatLevel})`);
+      toast.error(
+        `Added ${newEntry.vehicleNumber} to Security Blacklist (${newEntry.threatLevel})`,
+      );
       return newEntry;
     },
     [logAudit],
@@ -762,6 +776,8 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       if (!updated) {
         throw new Error(`Blacklist entry ${id} not found.`);
       }
+
+      googleSheetsSync.syncBlacklist(updated);
 
       logAudit({
         operatorId: "OP-01",
@@ -786,7 +802,8 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
 
       const updated = await updateBlacklist(id, {
         status: "RESOLVED",
-        supportingEvidence: `${target.supportingEvidence || ""}\n[Resolution notes]: ${notes}`.trim(),
+        supportingEvidence:
+          `${target.supportingEvidence || ""}\n[Resolution notes]: ${notes}`.trim(),
       });
 
       logAudit({
@@ -831,6 +848,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   const triggerSecurityAlert = useCallback(
     (alert: SecurityAlert) => {
       setSecurityAlerts((prev) => [alert, ...prev]);
+      googleSheetsSync.syncSecurityAlert(alert);
 
       // Play audio chime / siren
       alertAudio.playAlertSound(alert.threatLevel);
@@ -861,13 +879,27 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   const acknowledgeAlert = useCallback(
     (alertId: string, operatorName = "Security Operator") => {
       const now = new Date().toISOString();
+      const target = securityAlerts.find((a) => a.id === alertId);
       setSecurityAlerts((prev) =>
         prev.map((a) =>
           a.id === alertId
-            ? { ...a, status: "ACKNOWLEDGED" as AlertStatus, acknowledgedBy: operatorName, acknowledgedAt: now }
+            ? {
+                ...a,
+                status: "ACKNOWLEDGED" as AlertStatus,
+                acknowledgedBy: operatorName,
+                acknowledgedAt: now,
+              }
             : a,
         ),
       );
+      if (target) {
+        googleSheetsSync.syncSecurityAlert({
+          ...target,
+          status: "ACKNOWLEDGED",
+          acknowledgedBy: operatorName,
+          acknowledgedAt: now,
+        });
+      }
 
       logAudit({
         operatorId: "OP-01",
@@ -881,12 +913,13 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
 
       toast.info(`Alert ${alertId} acknowledged by ${operatorName}`);
     },
-    [logAudit],
+    [securityAlerts, logAudit],
   );
 
   const resolveAlert = useCallback(
     (alertId: string, resolutionNotes: string, operatorName = "Security Supervisor") => {
       const now = new Date().toISOString();
+      const target = securityAlerts.find((a) => a.id === alertId);
       setSecurityAlerts((prev) =>
         prev.map((a) =>
           a.id === alertId
@@ -900,6 +933,15 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
             : a,
         ),
       );
+      if (target) {
+        googleSheetsSync.syncSecurityAlert({
+          ...target,
+          status: "RESOLVED",
+          resolvedBy: operatorName,
+          resolvedAt: now,
+          resolutionNotes,
+        });
+      }
 
       if (activeFullScreenAlert?.id === alertId) {
         setActiveFullScreenAlert(null);
@@ -917,7 +959,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
 
       toast.success(`Security alert ${alertId} resolved`);
     },
-    [activeFullScreenAlert, logAudit],
+    [securityAlerts, activeFullScreenAlert, logAudit],
   );
 
   const dismissFullScreenAlert = useCallback(() => {
@@ -952,6 +994,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
         });
 
         setBarrierGates((prev) => prev.map((g) => (g.gateId === gateId ? updatedGate : g)));
+        googleSheetsSync.syncBarrierGate(updatedGate);
         logAudit(auditLog);
         toast.success(`Gate ${targetGate.name}: ${action} executed`);
         return true;
@@ -969,8 +1012,13 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       const targetGate = barrierGates.find((g) => g.gateId === gateId);
       if (!targetGate) return;
 
-      const { gate: updatedGate, auditLog } = toggleGateOperationalMode(targetGate, mode, operatorName);
+      const { gate: updatedGate, auditLog } = toggleGateOperationalMode(
+        targetGate,
+        mode,
+        operatorName,
+      );
       setBarrierGates((prev) => prev.map((g) => (g.gateId === gateId ? updatedGate : g)));
+      googleSheetsSync.syncBarrierGate(updatedGate);
       logAudit(auditLog);
       toast.info(`${targetGate.name} switched to ${mode} mode`);
     },
@@ -982,27 +1030,28 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   // --------------------------------------------------------------------------
   const recordMovementFromDetection = useCallback(
     (detection: DetectionRecord) => {
-      const camera =
-        cameras.find((c) => c.cameraId === detection.cameraId || c.id === detection.cameraId) ?? {
-          id: detection.cameraId,
-          cameraId: detection.cameraId,
-          name: detection.cameraName,
-          location: detection.cameraLocation,
-          zone: detection.zone,
-          ipAddress: "127.0.0.1",
-          direction: "Bidirectional" as const,
-          streamType: "simulated" as const,
-          streamUrl: "",
-          resolution: "1920x1080",
-          fps: 30,
-          status: "ONLINE" as const,
-          enabled: true,
-          installationDate: "2026-01-01",
-          lastHeartbeat: new Date().toISOString(),
-          description: "",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
+      const camera = cameras.find(
+        (c) => c.cameraId === detection.cameraId || c.id === detection.cameraId,
+      ) ?? {
+        id: detection.cameraId,
+        cameraId: detection.cameraId,
+        name: detection.cameraName,
+        location: detection.cameraLocation,
+        zone: detection.zone,
+        ipAddress: "127.0.0.1",
+        direction: "Bidirectional" as const,
+        streamType: "simulated" as const,
+        streamUrl: "",
+        resolution: "1920x1080",
+        fps: 30,
+        status: "ONLINE" as const,
+        enabled: true,
+        installationDate: "2026-01-01",
+        lastHeartbeat: new Date().toISOString(),
+        description: "",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
 
       const result = processMovementEvent(
         detection,
@@ -1042,7 +1091,13 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       );
       if (gate && gate.mode === "AUTOMATIC") {
         if (result.barrierAction === "OPEN") {
-          operateGate(gate.gateId, "OPEN", "SYSTEM_AUTO_ANPR", undefined, "Automated ANPR Clearance");
+          operateGate(
+            gate.gateId,
+            "OPEN",
+            "SYSTEM_AUTO_ANPR",
+            undefined,
+            "Automated ANPR Clearance",
+          );
         } else if (result.barrierAction === "HOLD_CLOSED") {
           operateGate(
             gate.gateId,
@@ -1054,7 +1109,17 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [cameras, vehicles, blacklist, activeVisits, visits, feeConfig, triggerSecurityAlert, barrierGates, operateGate],
+    [
+      cameras,
+      vehicles,
+      blacklist,
+      activeVisits,
+      visits,
+      feeConfig,
+      triggerSecurityAlert,
+      barrierGates,
+      operateGate,
+    ],
   );
 
   const manualCheckoutVisit = useCallback(

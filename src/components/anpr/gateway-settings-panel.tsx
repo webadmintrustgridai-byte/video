@@ -267,16 +267,20 @@ export function GatewaySettingsPanel() {
           )}
 
           <div className="rounded-md border border-border/80 bg-ops-panel p-3 text-[11px] leading-5 text-muted-foreground">
-            <p className="font-semibold text-foreground">Quick Setup (`apps-script/Code.gs`)</p>
+            <p className="font-semibold text-foreground">
+              Quick Setup (<code className="font-mono">apps-script/Code.gs</code> v4.0)
+            </p>
             <ol className="mt-1.5 list-decimal space-y-1 pl-4">
-              <li>Create a Google Sheet and open Extensions → Apps Script.</li>
+              <li>Open your Google Sheet and open Extensions → Apps Script.</li>
               <li>
                 Paste <code className="font-mono text-primary">apps-script/Code.gs</code> and run{" "}
-                <code className="font-mono text-primary">initializeDatabase()</code>.
+                <code className="font-mono text-primary">initializeDatabase()</code> to create all
+                16 sheets (including Video Evidence Drive backup, Blacklist, Security Alerts,
+                Barrier Gates, and Audit).
               </li>
               <li>
-                Deploy as Web App (Execute as: Me, Access: Anyone) and paste the{" "}
-                <code className="font-mono">/exec</code> URL above.
+                For an existing deployment, choose Deploy → Manage deployments → Edit → New version
+                to keep your exact <code className="font-mono">/exec</code> URL.
               </li>
             </ol>
           </div>

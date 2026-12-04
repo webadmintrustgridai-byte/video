@@ -4,7 +4,7 @@
  *
  * SPREADSHEET NAME: ANPR_VEHICLE_MONITORING_DATABASE
  *
- * Manages 8 Core Operational Sheets + 3 Camera Infrastructure Sheets:
+ * Manages 16 Operational, Video Evidence, Security & Infrastructure Sheets:
  *   1. VEHICLE_MASTER         - Master vehicle registry, category, department, authorization
  *   2. VEHICLE_DETECTIONS     - Real-time ANPR OCR detections, camera ID, confidence & snapshots
  *   3. DAILY_INGRESS_EGRESS   - Vehicle movements (Entry/Exit), stay durations, parking charges
@@ -16,6 +16,11 @@
  *   9. Cameras                - Camera inventory & stream gateway URLs
  *  10. CameraHealthLogs       - Telemetry logs (FPS, latency, uptime, drops)
  *  11. CameraAlerts           - Camera offline & recovery alert audit trail
+ *  12. VIDEO_EVIDENCE         - Mobile PWA captured videos, photos, GPS & Drive backup URLs
+ *  13. BLACKLIST              - Restricted / stolen vehicle BOLO registry
+ *  14. SECURITY_ALERTS        - Real-time perimeter alerts, acknowledgements & resolutions
+ *  15. BARRIER_GATES          - Barrier hardware/manual states & emergency overrides
+ *  16. SECURITY_AUDIT         - Immutable security action & operator audit trail
  */
 
 const SHEET_NAMES = {
@@ -30,7 +35,14 @@ const SHEET_NAMES = {
   CAMERAS: "Cameras",
   HEALTH_LOGS: "CameraHealthLogs",
   ALERTS: "CameraAlerts",
+  VIDEO_EVIDENCE: "VIDEO_EVIDENCE",
+  BLACKLIST: "BLACKLIST",
+  SECURITY_ALERTS: "SECURITY_ALERTS",
+  BARRIER_GATES: "BARRIER_GATES",
+  SECURITY_AUDIT: "SECURITY_AUDIT",
 };
+
+const DRIVE_EVIDENCE_FOLDER_NAME = "Gatewatch_Video_Evidence";
 
 /**
  * Authorized Collaborators & Security Notification Recipients
@@ -205,15 +217,108 @@ const ALERT_HEADERS = [
   "createdAt",
 ];
 
+// 12. VIDEO_EVIDENCE Headers (Mobile Capture PWA + CCTV Clips + Drive Backup)
+const VIDEO_EVIDENCE_HEADERS = [
+  "Evidence_ID",
+  "Captured_Date",
+  "Captured_Time",
+  "Captured_At",
+  "Media_Type",
+  "Source_Type",
+  "Title",
+  "Vehicle_Number",
+  "Gate_ID",
+  "Gate_Name",
+  "Camera_ID",
+  "Camera_Name",
+  "Incident_Category",
+  "Location",
+  "GPS_Coordinates",
+  "Operator_Name",
+  "Notes",
+  "Incident_Remarks",
+  "Sync_Status",
+  "Drive_File_ID",
+  "Media_URL",
+];
+
+// 13. BLACKLIST Headers
+const BLACKLIST_HEADERS = [
+  "Blacklist_ID",
+  "Vehicle_Number",
+  "Normalized_Plate",
+  "Threat_Level",
+  "Reason",
+  "Added_By",
+  "Added_Date",
+  "Status",
+  "Supporting_Evidence",
+  "Created_At",
+  "Updated_At",
+];
+
+// 14. SECURITY_ALERTS Headers
+const SECURITY_ALERT_HEADERS = [
+  "Alert_ID",
+  "Vehicle_Number",
+  "Threat_Level",
+  "Reason",
+  "Camera_ID",
+  "Camera_Name",
+  "Location",
+  "Zone",
+  "Detection_Timestamp",
+  "Status",
+  "Acknowledged_By",
+  "Acknowledged_At",
+  "Resolved_By",
+  "Resolved_At",
+  "Resolution_Notes",
+  "Barrier_Action",
+  "Snapshot_URL",
+  "Created_At",
+];
+
+// 15. BARRIER_GATES Headers
+const BARRIER_GATE_HEADERS = [
+  "Gate_ID",
+  "Gate_Name",
+  "Camera_ID",
+  "Direction",
+  "Status",
+  "Mode",
+  "Real_Hardware",
+  "Hardware_Confirmed",
+  "Last_Action",
+  "Last_Action_By",
+  "Last_Action_At",
+];
+
+// 16. SECURITY_AUDIT Headers
+const SECURITY_AUDIT_HEADERS = [
+  "Audit_ID",
+  "Timestamp",
+  "Operator_ID",
+  "Operator_Name",
+  "Action",
+  "Target_Type",
+  "Target_ID",
+  "Summary",
+  "Details_JSON",
+];
+
 const MAX_DETECTION_ROWS = 5000;
 const MAX_MOVEMENT_ROWS = 5000;
 const MAX_HEALTH_LOG_ROWS = 3000;
 const MAX_ALERT_ROWS = 2000;
 const MAX_SYSTEM_LOG_ROWS = 2000;
+const MAX_VIDEO_EVIDENCE_ROWS = 3000;
+const MAX_SECURITY_ALERT_ROWS = 3000;
+const MAX_AUDIT_ROWS = 5000;
 
 /**
  * Idempotent Database Initializer for ANPR_VEHICLE_MONITORING_DATABASE
- * Run this once from the Apps Script Editor to create all 11 tabs and share access.
+ * Run this once from the Apps Script Editor to create all 16 tabs and share access.
  */
 function initializeDatabase() {
   const ss = getSpreadsheet_();
@@ -229,6 +334,11 @@ function initializeDatabase() {
   ensureSheet_(ss, SHEET_NAMES.CAMERAS, CAMERA_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.HEALTH_LOGS, HEALTH_LOG_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.ALERTS, ALERT_HEADERS);
+  ensureSheet_(ss, SHEET_NAMES.VIDEO_EVIDENCE, VIDEO_EVIDENCE_HEADERS);
+  ensureSheet_(ss, SHEET_NAMES.BLACKLIST, BLACKLIST_HEADERS);
+  ensureSheet_(ss, SHEET_NAMES.SECURITY_ALERTS, SECURITY_ALERT_HEADERS);
+  ensureSheet_(ss, SHEET_NAMES.BARRIER_GATES, BARRIER_GATE_HEADERS);
+  ensureSheet_(ss, SHEET_NAMES.SECURITY_AUDIT, SECURITY_AUDIT_HEADERS);
 
   // Auto-share with designated administrators and collaborators
   shareWithCollaborators_(ss);
@@ -286,14 +396,24 @@ function doGet(e) {
         const ss = getSpreadsheet_();
         const camSheet = ensureSheet_(ss, SHEET_NAMES.CAMERAS, CAMERA_HEADERS);
         const alertSheet = ensureSheet_(ss, SHEET_NAMES.ALERTS, ALERT_HEADERS);
+        const evSheet = ensureSheet_(ss, SHEET_NAMES.VIDEO_EVIDENCE, VIDEO_EVIDENCE_HEADERS);
+        const blSheet = ensureSheet_(ss, SHEET_NAMES.BLACKLIST, BLACKLIST_HEADERS);
+        const secAlertSheet = ensureSheet_(
+          ss,
+          SHEET_NAMES.SECURITY_ALERTS,
+          SECURITY_ALERT_HEADERS,
+        );
         return jsonResponse_({
           ok: true,
           service: "Gatewatch ANPR Google Sheets Synchronization Engine",
-          version: "3.0.0",
+          version: "4.0.0",
           timestamp: new Date().toISOString(),
           databaseName: "ANPR_VEHICLE_MONITORING_DATABASE",
           cameraCount: Math.max(0, camSheet.getLastRow() - 1),
           alertCount: Math.max(0, alertSheet.getLastRow() - 1),
+          videoEvidenceCount: Math.max(0, evSheet.getLastRow() - 1),
+          blacklistCount: Math.max(0, blSheet.getLastRow() - 1),
+          securityAlertCount: Math.max(0, secAlertSheet.getLastRow() - 1),
         });
       }
 
@@ -336,6 +456,37 @@ function doGet(e) {
           data: rows.slice(-Math.max(1, limit)).reverse(),
         });
       }
+
+      case "getVideoEvidence":
+      case "listVideoEvidence":
+        return jsonResponse_({
+          ok: true,
+          data: readSheetRows_(SHEET_NAMES.VIDEO_EVIDENCE, VIDEO_EVIDENCE_HEADERS),
+        });
+
+      case "getBlacklist":
+        return jsonResponse_({
+          ok: true,
+          data: readSheetRows_(SHEET_NAMES.BLACKLIST, BLACKLIST_HEADERS),
+        });
+
+      case "getSecurityAlerts":
+        return jsonResponse_({
+          ok: true,
+          data: readSheetRows_(SHEET_NAMES.SECURITY_ALERTS, SECURITY_ALERT_HEADERS),
+        });
+
+      case "getBarrierGates":
+        return jsonResponse_({
+          ok: true,
+          data: readSheetRows_(SHEET_NAMES.BARRIER_GATES, BARRIER_GATE_HEADERS),
+        });
+
+      case "getSecurityAudit":
+        return jsonResponse_({
+          ok: true,
+          data: readSheetRows_(SHEET_NAMES.SECURITY_AUDIT, SECURITY_AUDIT_HEADERS),
+        });
 
       default:
         return jsonResponse_({ ok: false, error: "Unknown GET action: " + action });
@@ -408,6 +559,22 @@ function doPost(e) {
 
       case "acknowledgeAlert":
         return handleAcknowledgeAlert_(postData.id);
+
+      // --- Video Capture PWA, Blacklist, Security Alerts, Gates & Audit ---
+      case "syncVideoEvidence":
+        return handleSyncVideoEvidence_(postData.evidence || postData.data);
+
+      case "syncBlacklist":
+        return handleSyncBlacklist_(postData.blacklist || postData.data);
+
+      case "syncSecurityAlert":
+        return handleSyncSecurityAlert_(postData.securityAlert || postData.alert || postData.data);
+
+      case "syncBarrierGate":
+        return handleSyncBarrierGate_(postData.gate || postData.data);
+
+      case "syncSecurityAudit":
+        return handleSyncSecurityAudit_(postData.audit || postData.data);
 
       default:
         return jsonResponse_({ ok: false, error: "Unknown POST action: " + action });
@@ -633,6 +800,11 @@ function handleBulkSync_(payload) {
     movements: 0,
     currentlyParked: 0,
     tags: 0,
+    videoEvidence: 0,
+    blacklist: 0,
+    securityAlerts: 0,
+    barrierGates: 0,
+    securityAudit: 0,
   };
 
   if (Array.isArray(payload.detections)) {
@@ -669,7 +841,264 @@ function handleBulkSync_(payload) {
     handleSyncWeeklyReport_(payload.weeklyReport);
   }
 
+  if (Array.isArray(payload.videoEvidence)) {
+    payload.videoEvidence.forEach(function (ev) {
+      handleSyncVideoEvidence_(ev);
+      results.videoEvidence++;
+    });
+  }
+
+  if (Array.isArray(payload.blacklist)) {
+    payload.blacklist.forEach(function (bl) {
+      handleSyncBlacklist_(bl);
+      results.blacklist++;
+    });
+  }
+
+  if (Array.isArray(payload.securityAlerts)) {
+    payload.securityAlerts.forEach(function (sa) {
+      handleSyncSecurityAlert_(sa);
+      results.securityAlerts++;
+    });
+  }
+
+  if (Array.isArray(payload.barrierGates)) {
+    payload.barrierGates.forEach(function (gt) {
+      handleSyncBarrierGate_(gt);
+      results.barrierGates++;
+    });
+  }
+
+  if (Array.isArray(payload.securityAudit)) {
+    payload.securityAudit.forEach(function (aud) {
+      handleSyncSecurityAudit_(aud);
+      results.securityAudit++;
+    });
+  }
+
   return jsonResponse_({ ok: true, bulkResults: results });
+}
+
+// ----------------------------------------------------------------------------
+// VIDEO EVIDENCE (GOOGLE DRIVE + SHEET), BLACKLIST, ALERTS, GATES & AUDIT
+// ----------------------------------------------------------------------------
+
+function getOrCreateEvidenceFolder_() {
+  const folders = DriveApp.getFoldersByName(DRIVE_EVIDENCE_FOLDER_NAME);
+  if (folders.hasNext()) {
+    return folders.next();
+  }
+  return DriveApp.createFolder(DRIVE_EVIDENCE_FOLDER_NAME);
+}
+
+function saveMediaToDrive_(evidence) {
+  const rawBase64 = evidence.mediaDataBase64;
+  if (!rawBase64 || typeof rawBase64 !== "string") {
+    return { fileId: "", fileUrl: evidence.mediaUrl || "" };
+  }
+
+  try {
+    let base64Body = rawBase64;
+    let mimeType = evidence.mimeType || "image/png";
+    if (rawBase64.indexOf("data:") === 0 && rawBase64.indexOf(";base64,") !== -1) {
+      const parts = rawBase64.split(";base64,");
+      mimeType = parts[0].replace("data:", "") || mimeType;
+      base64Body = parts[1] || "";
+    }
+    if (!base64Body) {
+      return { fileId: "", fileUrl: evidence.mediaUrl || "" };
+    }
+
+    const bytes = Utilities.base64Decode(base64Body);
+    const ext = mimeType.indexOf("video/") === 0 ? (mimeType.indexOf("mp4") !== -1 ? "mp4" : "webm") : mimeType.indexOf("jpeg") !== -1 ? "jpg" : "png";
+    const safePlate = String(evidence.vehicleNumber || "UNSPECIFIED").replace(/[^A-Za-z0-9_-]/g, "_");
+    const filename = (evidence.id || "EVID") + "_" + safePlate + "." + ext;
+    const blob = Utilities.newBlob(bytes, mimeType, filename);
+
+    const folder = getOrCreateEvidenceFolder_();
+    const file = folder.createFile(blob);
+    try {
+      file.setDescription(
+        "Gatewatch Evidence | Vehicle: " +
+          (evidence.vehicleNumber || "UNSPECIFIED") +
+          " | Gate: " +
+          (evidence.gateName || "") +
+          " | Category: " +
+          (evidence.incidentCategory || "")
+      );
+    } catch (_descErr) {
+      // Non-critical metadata failure
+    }
+    return { fileId: file.getId(), fileUrl: file.getUrl() };
+  } catch (err) {
+    logSystemError_("saveMediaToDrive_", err.message || "Drive upload failed");
+    return { fileId: "", fileUrl: evidence.mediaUrl || "" };
+  }
+}
+
+function handleSyncVideoEvidence_(evidence) {
+  if (!evidence) throw new Error("Missing video evidence payload.");
+
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.VIDEO_EVIDENCE, VIDEO_EVIDENCE_HEADERS);
+  const now = new Date().toISOString();
+  const evId = evidence.id || "EVID-" + Date.now().toString(36).toUpperCase();
+  const capturedAt = evidence.capturedAt || now;
+  const gpsLabel =
+    evidence.gpsCoordinates && evidence.gpsCoordinates.label
+      ? evidence.gpsCoordinates.label
+      : typeof evidence.gpsCoordinates === "string"
+        ? evidence.gpsCoordinates
+        : "";
+
+  const driveResult = saveMediaToDrive_(evidence);
+  const finalMediaUrl = driveResult.fileUrl || evidence.mediaUrl || "";
+
+  const rowData = [
+    evId,
+    evidence.dateStr || capturedAt.slice(0, 10),
+    evidence.timeStr || capturedAt.slice(11, 19),
+    capturedAt,
+    evidence.mediaType || "image",
+    evidence.sourceType || "mobile_camera",
+    evidence.title || "Field Evidence",
+    evidence.vehicleNumber || "UNSPECIFIED",
+    evidence.gateId || "",
+    evidence.gateName || "",
+    evidence.cameraId || "",
+    evidence.cameraName || "",
+    evidence.incidentCategory || "Other",
+    evidence.location || "",
+    gpsLabel,
+    evidence.operatorName || "Field Guard",
+    evidence.notes || "",
+    evidence.incidentRemarks || "",
+    evidence.syncStatus || "SYNCED",
+    driveResult.fileId,
+    finalMediaUrl,
+  ];
+
+  upsertRowByColumn_(sheet, 1, evId, rowData);
+  pruneSheetRows_(sheet, MAX_VIDEO_EVIDENCE_ROWS);
+
+  return jsonResponse_({
+    ok: true,
+    id: evId,
+    driveFileId: driveResult.fileId,
+    driveUrl: finalMediaUrl,
+  });
+}
+
+function handleSyncBlacklist_(entry) {
+  if (!entry) throw new Error("Missing blacklist payload.");
+
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.BLACKLIST, BLACKLIST_HEADERS);
+  const now = new Date().toISOString();
+  const blId = entry.id || "BL-" + Date.now().toString(36).toUpperCase();
+
+  const rowData = [
+    blId,
+    entry.vehicleNumber || "",
+    entry.normalizedPlate || "",
+    entry.threatLevel || "Warning",
+    entry.reason || "",
+    entry.addedBy || "Security Admin",
+    entry.addedDate || now.slice(0, 10),
+    entry.status || "ACTIVE",
+    entry.supportingEvidence || "",
+    entry.createdAt || now,
+    entry.updatedAt || now,
+  ];
+
+  upsertRowByColumn_(sheet, 1, blId, rowData);
+  return jsonResponse_({ ok: true, id: blId });
+}
+
+function handleSyncSecurityAlert_(alert) {
+  if (!alert) throw new Error("Missing security alert payload.");
+
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.SECURITY_ALERTS, SECURITY_ALERT_HEADERS);
+  const now = new Date().toISOString();
+  const alertId = alert.id || "SEC-ALT-" + Date.now().toString(36).toUpperCase();
+
+  const rowData = [
+    alertId,
+    alert.vehicleNumber || "",
+    alert.threatLevel || "Warning",
+    alert.reason || "",
+    alert.cameraId || "",
+    alert.cameraName || "",
+    alert.location || "",
+    alert.zone || "",
+    alert.detectionTimestamp || now,
+    alert.status || "UNACKNOWLEDGED",
+    alert.acknowledgedBy || "",
+    alert.acknowledgedAt || "",
+    alert.resolvedBy || "",
+    alert.resolvedAt || "",
+    alert.resolutionNotes || "",
+    alert.barrierActionTaken || "NONE",
+    alert.snapshotUrl || "",
+    alert.createdAt || now,
+  ];
+
+  upsertRowByColumn_(sheet, 1, alertId, rowData);
+  pruneSheetRows_(sheet, MAX_SECURITY_ALERT_ROWS);
+  return jsonResponse_({ ok: true, id: alertId });
+}
+
+function handleSyncBarrierGate_(gate) {
+  if (!gate) throw new Error("Missing barrier gate payload.");
+
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.BARRIER_GATES, BARRIER_GATE_HEADERS);
+  const now = new Date().toISOString();
+  const gateId = gate.gateId || gate.id || "";
+  if (!gateId) throw new Error("Gate_ID is required.");
+
+  const rowData = [
+    gateId,
+    gate.name || gateId,
+    gate.cameraId || "",
+    gate.direction || "Entry",
+    gate.status || "CLOSED",
+    gate.mode || "AUTOMATIC",
+    Boolean(gate.isRealHardware),
+    Boolean(gate.hardwareConfirmed),
+    gate.lastAction || "",
+    gate.lastActionBy || "Security Operator",
+    gate.lastActionAt || now,
+  ];
+
+  upsertRowByColumn_(sheet, 1, gateId, rowData);
+  return jsonResponse_({ ok: true, gateId: gateId });
+}
+
+function handleSyncSecurityAudit_(audit) {
+  if (!audit) throw new Error("Missing security audit payload.");
+
+  const ss = getSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEET_NAMES.SECURITY_AUDIT, SECURITY_AUDIT_HEADERS);
+  const now = new Date().toISOString();
+  const auditId = audit.id || "AUD-" + Date.now().toString(36).toUpperCase();
+
+  const rowData = [
+    auditId,
+    audit.timestamp || now,
+    audit.operatorId || "OP-01",
+    audit.operatorName || "Security Operator",
+    audit.action || "",
+    audit.targetType || "",
+    audit.targetId || "",
+    audit.summary || "",
+    typeof audit.details === "string" ? audit.details : JSON.stringify(audit.details || {}),
+  ];
+
+  upsertRowByColumn_(sheet, 1, auditId, rowData);
+  pruneSheetRows_(sheet, MAX_AUDIT_ROWS);
+  return jsonResponse_({ ok: true, id: auditId });
 }
 
 // ----------------------------------------------------------------------------

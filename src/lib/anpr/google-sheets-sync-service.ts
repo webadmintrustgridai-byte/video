@@ -6,7 +6,46 @@
 import { useEffect, useState } from "react";
 import { getEnvAppsScriptConfig, isValidAppsScriptUrl } from "./apps-script-client";
 import type { DetectionRecord } from "./anpr-types";
-import type { VehicleMovementRecord, VehicleRecord } from "./registry-types";
+import type {
+  BarrierGateState,
+  BlacklistRecord,
+  SecurityAlert,
+  SecurityAuditLog,
+  VehicleMovementRecord,
+  VehicleRecord,
+} from "./registry-types";
+import type { VideoEvidenceRecord } from "./video-evidence-types";
+
+export interface SyncMovementInput extends Partial<VehicleMovementRecord> {
+  recordId?: string;
+  date?: string;
+  vehicleNumber?: string;
+  entryTime?: string;
+  entryCamera?: string;
+  exitTime?: string;
+  exitCamera?: string;
+  totalStayDuration?: string;
+  visitStatus?: string;
+  verificationStatus?: string;
+}
+
+export interface SyncVehicleMasterInput extends Partial<VehicleRecord> {
+  vehicleId?: string;
+  department?: string;
+  authorizationStatus?: string;
+}
+
+export interface CurrentlyParkedSheetRow {
+  vehicleNumber: string;
+  vehicleType: string;
+  vehicleColor: string;
+  vehicleCategory: string;
+  entryDate: string;
+  entryTime: string;
+  entryCamera: string;
+  totalStayDuration: string;
+  parkingStatus: string;
+}
 
 export type SheetsSyncStatus = "IDLE" | "SYNCING" | "SUCCESS" | "SYNCED" | "ONLINE" | "ERROR";
 
@@ -19,10 +58,48 @@ export interface SyncQueueItem {
     | "syncVehicleMaster"
     | "syncDailyReport"
     | "syncWeeklyReport"
-    | "syncVehicleTags";
-  payload: any;
+    | "syncVehicleTags"
+    | "syncVideoEvidence"
+    | "syncBlacklist"
+    | "syncSecurityAlert"
+    | "syncBarrierGate"
+    | "syncSecurityAudit";
+  payload: unknown;
   retryCount: number;
   addedAt: string;
+}
+
+const ACTION_PAYLOAD_KEYS: Record<SyncQueueItem["action"], string> = {
+  syncDetection: "detection",
+  syncMovement: "movement",
+  syncCurrentlyParked: "parkedVehicles",
+  syncVehicleMaster: "vehicle",
+  syncDailyReport: "report",
+  syncWeeklyReport: "report",
+  syncVehicleTags: "tagRecord",
+  syncVideoEvidence: "evidence",
+  syncBlacklist: "blacklist",
+  syncSecurityAlert: "securityAlert",
+  syncBarrierGate: "gate",
+  syncSecurityAudit: "audit",
+};
+
+function readSavedAppsScriptConfig(): { webAppUrl: string; apiKey: string } {
+  const envCfg = getEnvAppsScriptConfig();
+  if (typeof window === "undefined") return envCfg;
+  try {
+    const raw = window.localStorage.getItem("gatewatch_p2_apps_script_v1");
+    if (raw) {
+      const parsed = JSON.parse(raw) as { webAppUrl?: string; apiKey?: string };
+      return {
+        webAppUrl: (parsed.webAppUrl || envCfg.webAppUrl).trim(),
+        apiKey: (parsed.apiKey ?? envCfg.apiKey).trim(),
+      };
+    }
+  } catch {
+    // Ignore storage read failure
+  }
+  return envCfg;
 }
 
 export interface GoogleSheetsSyncState {
@@ -112,7 +189,7 @@ export class GoogleSheetsSyncService {
   }
 
   public getState(): GoogleSheetsSyncState {
-    const config = getEnvAppsScriptConfig();
+    const config = readSavedAppsScriptConfig();
     const effectiveUrl = this.customUrl || config.webAppUrl;
     return {
       isConfigured: isValidAppsScriptUrl(effectiveUrl),
@@ -140,7 +217,7 @@ export class GoogleSheetsSyncService {
   /**
    * Enqueues an item for Google Sheets synchronization
    */
-  public enqueue(action: SyncQueueItem["action"], payload: any): void {
+  public enqueue(action: SyncQueueItem["action"], payload: unknown): void {
     const item: SyncQueueItem = {
       id: `SYNC-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       action,
@@ -164,8 +241,8 @@ export class GoogleSheetsSyncService {
   /**
    * Sends HTTP request to Google Apps Script Web App
    */
-  private async dispatchPost(action: string, payload: any): Promise<boolean> {
-    const config = getEnvAppsScriptConfig();
+  private async dispatchPost(action: string, payload: Record<string, unknown>): Promise<boolean> {
+    const config = readSavedAppsScriptConfig();
     const targetUrl = this.customUrl || config.webAppUrl;
     if (!isValidAppsScriptUrl(targetUrl)) {
       return false; // Skip network call if not configured
@@ -193,15 +270,15 @@ export class GoogleSheetsSyncService {
         throw new Error(`HTTP ${res.status}: ${res.statusText}`);
       }
 
-      const envelope = await res.json();
+      const envelope = (await res.json()) as { ok?: boolean; success?: boolean; error?: string };
       if (envelope.ok === false || envelope.success === false) {
         throw new Error(envelope.error || "Google Apps Script rejected operation.");
       }
 
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       clearTimeout(timeout);
-      this.lastErrorMessage = err?.message || "Sync failed";
+      this.lastErrorMessage = err instanceof Error ? err.message : "Sync failed";
       return false;
     }
   }
@@ -225,7 +302,7 @@ export class GoogleSheetsSyncService {
     this.notify();
 
     try {
-      const config = getEnvAppsScriptConfig();
+      const config = readSavedAppsScriptConfig();
       const targetUrl = this.customUrl || config.webAppUrl;
       if (!isValidAppsScriptUrl(targetUrl)) {
         // In offline / local test environments, simulate successful drain
@@ -240,17 +317,9 @@ export class GoogleSheetsSyncService {
 
       while (this.queue.length > 0) {
         const current = this.queue[0];
-        let payloadWrapper: Record<string, any> = {};
-
-        if (current.action === "syncDetection") payloadWrapper = { detection: current.payload };
-        else if (current.action === "syncMovement") payloadWrapper = { movement: current.payload };
-        else if (current.action === "syncCurrentlyParked")
-          payloadWrapper = { parkedVehicles: current.payload };
-        else if (current.action === "syncVehicleMaster") payloadWrapper = { vehicle: current.payload };
-        else if (current.action === "syncDailyReport") payloadWrapper = { report: current.payload };
-        else if (current.action === "syncWeeklyReport") payloadWrapper = { report: current.payload };
-        else if (current.action === "syncVehicleTags")
-          payloadWrapper = { tagRecord: current.payload };
+        if (!current) break;
+        const wrapperKey = ACTION_PAYLOAD_KEYS[current.action];
+        const payloadWrapper: Record<string, unknown> = { [wrapperKey]: current.payload };
 
         const ok = await this.dispatchPost(current.action, payloadWrapper);
 
@@ -288,7 +357,7 @@ export class GoogleSheetsSyncService {
         hour12: false,
       }),
       cameraId: detection.cameraId,
-      cameraLocation: detection.location || "",
+      cameraLocation: detection.cameraLocation || "",
       plateNumber: detection.plateNumber,
       vehicleType: detection.vehicleType,
       vehicleColor: detection.vehicleColor,
@@ -299,7 +368,7 @@ export class GoogleSheetsSyncService {
     });
   }
 
-  public syncMovement(movement: any) {
+  public syncMovement(movement: SyncMovementInput) {
     this.enqueue("syncMovement", {
       recordId: movement.recordId || movement.id,
       id: movement.recordId || movement.id,
@@ -309,13 +378,17 @@ export class GoogleSheetsSyncService {
       vehicleType: movement.vehicleType,
       vehicleColor: movement.vehicleColor,
       vehicleCategory: movement.vehicleCategory,
-      entryTime: movement.entryTime || (movement.entryTimestamp
-        ? new Date(movement.entryTimestamp).toLocaleTimeString("en-IN", { hour12: false })
-        : ""),
+      entryTime:
+        movement.entryTime ||
+        (movement.entryTimestamp
+          ? new Date(movement.entryTimestamp).toLocaleTimeString("en-IN", { hour12: false })
+          : ""),
       entryCamera: movement.entryCamera || movement.entryCameraName,
-      exitTime: movement.exitTime || (movement.exitTimestamp
-        ? new Date(movement.exitTimestamp).toLocaleTimeString("en-IN", { hour12: false })
-        : ""),
+      exitTime:
+        movement.exitTime ||
+        (movement.exitTimestamp
+          ? new Date(movement.exitTimestamp).toLocaleTimeString("en-IN", { hour12: false })
+          : ""),
       exitCamera: movement.exitCamera || movement.exitCameraName || "",
       totalStayDuration: movement.totalStayDuration || movement.durationFormatted || "",
       visitStatus: movement.visitStatus || movement.status,
@@ -323,10 +396,17 @@ export class GoogleSheetsSyncService {
     });
   }
 
-  public syncCurrentlyParked(input: any, nowMs: number = Date.now()) {
-    if (Array.isArray(input)) {
-      const formatted = input.map((v) => {
-        const elapsedMins = Math.max(0, Math.round((nowMs - new Date(v.entryTimestamp).getTime()) / 60000));
+  public syncCurrentlyParked(
+    input: VehicleMovementRecord[] | CurrentlyParkedSheetRow | CurrentlyParkedSheetRow[],
+    nowMs: number = Date.now(),
+  ) {
+    if (Array.isArray(input) && input.length > 0 && "plateNumber" in input[0]!) {
+      const visits = input as VehicleMovementRecord[];
+      const formatted = visits.map((v) => {
+        const elapsedMins = Math.max(
+          0,
+          Math.round((nowMs - new Date(v.entryTimestamp).getTime()) / 60000),
+        );
         const hours = Math.floor(elapsedMins / 60);
         const mins = elapsedMins % 60;
         const durationFormatted = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
@@ -349,7 +429,7 @@ export class GoogleSheetsSyncService {
     }
   }
 
-  public syncVehicleMaster(vehicle: any) {
+  public syncVehicleMaster(vehicle: SyncVehicleMasterInput) {
     this.enqueue("syncVehicleMaster", {
       vehicleId: vehicle.vehicleId || vehicle.id,
       registrationNumber: vehicle.registrationNumber,
@@ -407,6 +487,41 @@ export class GoogleSheetsSyncService {
     assignedTags: string[];
   }) {
     this.enqueue("syncVehicleTags", tagRecord);
+  }
+
+  public syncVideoEvidence(
+    evidence: VideoEvidenceRecord & { mediaDataBase64?: string | undefined },
+  ) {
+    const { mediaUrl, thumbnailUrl, ...rest } = evidence;
+    const inlineCandidate =
+      evidence.mediaDataBase64 ??
+      (mediaUrl.startsWith("data:") && mediaUrl.length <= 3_500_000 ? mediaUrl : undefined) ??
+      (thumbnailUrl.startsWith("data:") && thumbnailUrl.length <= 1_500_000
+        ? thumbnailUrl
+        : undefined);
+
+    this.enqueue("syncVideoEvidence", {
+      ...rest,
+      mediaUrl: mediaUrl.startsWith("data:") ? "" : mediaUrl,
+      thumbnailUrl: thumbnailUrl.startsWith("data:") ? "" : thumbnailUrl,
+      ...(inlineCandidate ? { mediaDataBase64: inlineCandidate } : {}),
+    });
+  }
+
+  public syncBlacklist(record: BlacklistRecord) {
+    this.enqueue("syncBlacklist", record);
+  }
+
+  public syncSecurityAlert(alert: SecurityAlert) {
+    this.enqueue("syncSecurityAlert", alert);
+  }
+
+  public syncBarrierGate(gate: BarrierGateState) {
+    this.enqueue("syncBarrierGate", gate);
+  }
+
+  public syncSecurityAudit(audit: SecurityAuditLog) {
+    this.enqueue("syncSecurityAudit", audit);
   }
 
   /**
