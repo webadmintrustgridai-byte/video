@@ -268,15 +268,21 @@ export function GatewaySettingsPanel() {
 
           <div className="rounded-md border border-border/80 bg-ops-panel p-3 text-[11px] leading-5 text-muted-foreground">
             <p className="font-semibold text-foreground">
-              Quick Setup (<code className="font-mono">apps-script/Code.gs</code> v4.0)
+              Quick Setup (<code className="font-mono">apps-script/Code.gs</code> v5.0 — 5 Clean
+              Tabs)
             </p>
             <ol className="mt-1.5 list-decimal space-y-1 pl-4">
               <li>Open your Google Sheet and open Extensions → Apps Script.</li>
               <li>
                 Paste <code className="font-mono text-primary">apps-script/Code.gs</code> and run{" "}
-                <code className="font-mono text-primary">initializeDatabase()</code> to create all
-                16 sheets (including Video Evidence Drive backup, Blacklist, Security Alerts,
-                Barrier Gates, and Audit).
+                <code className="font-mono text-primary">initializeDatabase()</code> to consolidate
+                all data into 5 clean tabs (<code className="font-mono">VEHICLES</code>,{" "}
+                <code className="font-mono">VEHICLE_MOVEMENTS</code>,{" "}
+                <code className="font-mono">VIDEO_EVIDENCE</code>,{" "}
+                <code className="font-mono">CAMERAS_AND_GATES</code>,{" "}
+                <code className="font-mono">SECURITY_AND_ALERTS</code>) plus internal{" "}
+                <code className="font-mono">.gs</code> storage, automatically removing unwanted
+                extra tabs.
               </li>
               <li>
                 For an existing deployment, choose Deploy → Manage deployments → Edit → New version

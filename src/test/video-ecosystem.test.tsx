@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -465,5 +468,287 @@ describe("Enterprise Video Analytics Ecosystem", () => {
     expect((thirdBody["gate"] as Record<string, unknown>)["status"]).toBe("OPEN");
 
     vi.unstubAllGlobals();
+  });
+
+  it("executes Code.gs v5.0 in VM: migrates & deletes unwanted tabs while preserving all 16 datasets across 5 tabs + .gs storage", () => {
+    class MockSheet {
+      name: string;
+      rows: unknown[][];
+      constructor(name: string, initialRows: unknown[][] = []) {
+        this.name = name;
+        this.rows = initialRows;
+      }
+      getName() {
+        return this.name;
+      }
+      getLastRow() {
+        return this.rows.length;
+      }
+      getLastColumn() {
+        return this.rows[0]?.length ?? 0;
+      }
+      appendRow(row: unknown[]) {
+        this.rows.push([...row]);
+      }
+      setFrozenRows() {}
+      deleteRow(rowOneBased: number) {
+        this.rows.splice(rowOneBased - 1, 1);
+      }
+      deleteRows(startOneBased: number, count: number) {
+        this.rows.splice(startOneBased - 1, count);
+      }
+      getRange(row: number, col: number, numRows = 1, numCols = 1) {
+        const rows = this.rows;
+        const styleChain = {
+          setBackground: () => styleChain,
+          setFontColor: () => styleChain,
+          setFontWeight: () => styleChain,
+          setFontFamily: () => styleChain,
+        };
+        return {
+          ...styleChain,
+          getValues() {
+            const out: unknown[][] = [];
+            for (let r = 0; r < numRows; r++) {
+              const srcRow = rows[row - 1 + r] ?? [];
+              const slice: unknown[] = [];
+              for (let c = 0; c < numCols; c++) {
+                slice.push(srcRow[col - 1 + c] ?? "");
+              }
+              out.push(slice);
+            }
+            return out;
+          },
+          setValues(vals: unknown[][]) {
+            for (let r = 0; r < vals.length; r++) {
+              const targetIdx = row - 1 + r;
+              while (rows.length <= targetIdx) rows.push([]);
+              const destRow = rows[targetIdx]!;
+              const srcVals = vals[r] ?? [];
+              for (let c = 0; c < srcVals.length; c++) {
+                destRow[col - 1 + c] = srcVals[c];
+              }
+            }
+          },
+          setValue(val: unknown) {
+            const targetIdx = row - 1;
+            while (rows.length <= targetIdx) rows.push([]);
+            rows[targetIdx]![col - 1] = val;
+          },
+          clearContent() {
+            for (let r = 0; r < numRows; r++) {
+              const destRow = rows[row - 1 + r];
+              if (destRow) {
+                for (let c = 0; c < numCols; c++) destRow[col - 1 + c] = "";
+              }
+            }
+          },
+        };
+      }
+    }
+
+    const sheets: MockSheet[] = [
+      new MockSheet("Sheet1", []),
+      new MockSheet("VEHICLE_MASTER", [
+        ["Vehicle_ID", "Registration_Number", "Owner_Name", "Vehicle_Category"],
+        ["V-10", "TN 07 AB 5555", "R. Kumar", "Resident"],
+      ]),
+      new MockSheet("VEHICLE_TAGS", [
+        ["Vehicle_Number", "Frequency_Of_Visits", "Assigned_Tags"],
+        ["TN 07 AB 5555", 6, "Resident, Frequent"],
+      ]),
+      new MockSheet("BLACKLIST", [
+        ["Blacklist_ID", "Vehicle_Number", "Threat_Level", "Reason", "Status"],
+        ["BL-99", "DL 09 XX 9999", "Critical", "Unauthorized Entry", "ACTIVE"],
+      ]),
+      new MockSheet("DAILY_REPORT", [
+        ["Report_Date", "Total_Entries", "Total_Exits"],
+        ["2026-12-04", 25, 20],
+      ]),
+      new MockSheet("Cameras", [
+        ["id", "cameraId", "name", "streamType", "status", "enabled"],
+        ["cam-1", "CAM-01", "Main Gate Cam", "hls", "ONLINE", true],
+      ]),
+      new MockSheet("CameraAlerts", [
+        [
+          "id",
+          "cameraId",
+          "cameraName",
+          "severity",
+          "eventType",
+          "message",
+          "acknowledged",
+          "createdAt",
+        ],
+        [
+          "ALT-1",
+          "CAM-01",
+          "Main Gate Cam",
+          "critical",
+          "offline",
+          "Stream lost",
+          false,
+          "2026-12-04T10:00:00Z",
+        ],
+      ]),
+      new MockSheet("SYSTEM_LOGS", [
+        ["Log_ID", "Timestamp", "Event_Type", "Source", "Status", "Error_Message"],
+        ["L-1", "2026-12-04T09:00:00Z", "INFO", "Init", "OK", "Legacy init"],
+      ]),
+    ];
+
+    const propMap = new Map<string, string>();
+    const mockSs = {
+      getId: () => "SS-123",
+      getName: () => "ANPR_VEHICLE_MONITORING_DATABASE",
+      getSheets: () => [...sheets],
+      getSheetByName: (n: string) => sheets.find((s) => s.name === n) ?? null,
+      insertSheet: (n: string) => {
+        const created = new MockSheet(n);
+        sheets.push(created);
+        return created;
+      },
+      deleteSheet: (target: MockSheet) => {
+        const idx = sheets.indexOf(target);
+        if (idx !== -1) sheets.splice(idx, 1);
+      },
+      setActiveSheet: () => {},
+      moveActiveSheet: () => {},
+      addEditor: () => {},
+    };
+
+    const codeGsPath = path.resolve(process.cwd(), "apps-script/Code.gs");
+    const codeGsSource = fs.readFileSync(codeGsPath, "utf8");
+
+    const sandbox: Record<string, unknown> = {
+      Date,
+      Math,
+      JSON,
+      Number,
+      String,
+      Boolean,
+      Array,
+      Object,
+      Error,
+      SpreadsheetApp: { getActiveSpreadsheet: () => mockSs },
+      PropertiesService: {
+        getScriptProperties: () => ({
+          getProperty: (k: string) => propMap.get(k) ?? null,
+          setProperty: (k: string, v: string) => {
+            propMap.set(k, v);
+          },
+          deleteProperty: (k: string) => {
+            propMap.delete(k);
+          },
+        }),
+      },
+      DriveApp: {
+        getFoldersByName: () => ({ hasNext: () => false, next: () => null }),
+        createFolder: () => ({
+          createFile: () => ({
+            setDescription: () => {},
+            getId: () => "DRIVE-FILE-001",
+            getUrl: () => "https://drive.google.com/file/d/DRIVE-FILE-001/view",
+          }),
+        }),
+      },
+      Utilities: {
+        base64Decode: (b64: string) => Buffer.from(b64, "base64"),
+        newBlob: (bytes: unknown, mime: string, name: string) => ({ bytes, mime, name }),
+      },
+      ContentService: {
+        MimeType: { JSON: "application/json" },
+        createTextOutput: (txt: string) => ({
+          setMimeType: () => ({ getContent: () => txt }),
+        }),
+      },
+    };
+
+    vm.createContext(sandbox);
+    vm.runInContext(codeGsSource, sandbox);
+
+    const initFn = sandbox["initializeDatabase"] as () => Record<string, unknown>;
+    const doGetFn = sandbox["doGet"] as (e: { parameter: Record<string, string> }) => {
+      getContent: () => string;
+    };
+    const doPostFn = sandbox["doPost"] as (e: { postData: { contents: string } }) => {
+      getContent: () => string;
+    };
+
+    const initResult = initFn();
+    expect(initResult["ok"]).toBe(true);
+
+    // Only the 5 clean consolidated tabs remain; Sheet1 and all legacy tabs are deleted
+    expect(sheets.map((s) => s.name)).toEqual([
+      "VEHICLES",
+      "VEHICLE_MOVEMENTS",
+      "VIDEO_EVIDENCE",
+      "CAMERAS_AND_GATES",
+      "SECURITY_AND_ALERTS",
+    ]);
+
+    // Migrated Master + Tags merged on same vehicle row, Blacklist preserved, Daily Report in .gs store
+    const masterRes = JSON.parse(
+      doGetFn({ parameter: { action: "getVehicleMaster" } }).getContent(),
+    );
+    const migratedVeh = (masterRes.data as Record<string, unknown>[]).find(
+      (v) => v["Registration_Number"] === "TN 07 AB 5555",
+    );
+    expect(migratedVeh?.["Owner_Name"]).toBe("R. Kumar");
+    expect(migratedVeh?.["Assigned_Tags"]).toBe("Resident, Frequent");
+
+    const blRes = JSON.parse(doGetFn({ parameter: { action: "getBlacklist" } }).getContent());
+    expect(blRes.data).toHaveLength(1);
+    expect(blRes.data[0].Vehicle_Number).toBe("DL 09 XX 9999");
+
+    const dailyRes = JSON.parse(doGetFn({ parameter: { action: "getDailyReport" } }).getContent());
+    expect(dailyRes.data).toHaveLength(1);
+    expect(dailyRes.data[0].Total_Entries).toBe(25);
+
+    // Camera heartbeat updates in-place on CAMERAS_AND_GATES + saves history in .gs store
+    const hbRes = JSON.parse(
+      doPostFn({
+        postData: {
+          contents: JSON.stringify({
+            action: "recordHeartbeat",
+            data: [
+              { cameraId: "CAM-01", status: "ONLINE", fps: 29, latencyMs: 42, uptimePercent: 99.8 },
+            ],
+          }),
+        },
+      }).getContent(),
+    );
+    expect(hbRes.ok).toBe(true);
+    expect(hbRes.recorded).toBe(1);
+
+    // Acknowledge migrated camera alert inside SECURITY_AND_ALERTS
+    const ackRes = JSON.parse(
+      doPostFn({
+        postData: { contents: JSON.stringify({ action: "acknowledgeAlert", id: "ALT-1" }) },
+      }).getContent(),
+    );
+    expect(ackRes.updated).toBe(true);
+    const alertsAfterAck = JSON.parse(
+      doGetFn({ parameter: { action: "listAlerts" } }).getContent(),
+    );
+    expect(alertsAfterAck.data[0].acknowledged).toBe(true);
+
+    // Video evidence saves to Drive + VIDEO_EVIDENCE tab
+    const evPost = JSON.parse(
+      doPostFn({
+        postData: {
+          contents: JSON.stringify({
+            action: "syncVideoEvidence",
+            evidence: {
+              id: "EV-500",
+              vehicleNumber: "TN 07 AB 5555",
+              mediaType: "image",
+              mediaDataBase64: "data:image/png;base64,iVBORw0KGgo=",
+            },
+          }),
+        },
+      }).getContent(),
+    );
+    expect(evPost.driveFileId).toBe("DRIVE-FILE-001");
   });
 });
