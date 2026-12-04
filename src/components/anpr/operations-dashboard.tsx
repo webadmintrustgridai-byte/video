@@ -1,6 +1,7 @@
 import {
   Activity,
   AlertTriangle,
+  ArrowLeft,
   BarChart3,
   Bell,
   BellRing,
@@ -1346,6 +1347,38 @@ export function OperationsDashboardContent() {
         </header>
 
         <main className="mx-auto max-w-[1800px] px-3 pb-24 pt-4 sm:px-6 sm:pt-5 lg:px-8 lg:pb-10 lg:pt-6">
+          {/* Quick Return Header when viewing a dedicated module (mobile + desktop convenience) */}
+          {activeSection !== "overview" && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3.5 py-2.5 shadow-2xs">
+              <div className="flex items-center gap-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Return to Dashboard Overview"
+                  onClick={() => selectNavigation("overview")}
+                  className="h-8 gap-1.5 text-xs font-medium"
+                >
+                  <ArrowLeft className="size-3.5" aria-hidden="true" />
+                  <span>Back to Dashboard</span>
+                </Button>
+                <span className="text-xs font-semibold text-foreground">
+                  {SECTION_LABELS[activeSection]}
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 text-[11px] text-primary"
+                onClick={() => selectNavigation("mobile-capture")}
+              >
+                <Smartphone className="mr-1 size-3.5" aria-hidden="true" />
+                Capture App
+              </Button>
+            </div>
+          )}
+
           {/* ============== ENTERPRISE COMMAND CENTER (OVERVIEW & ANALYTICS) ============== */}
           {(activeSection === "overview" || activeSection === "analytics") && (
             <CommandCenterWorkspace
@@ -1367,6 +1400,7 @@ export function OperationsDashboardContent() {
               onSelectGateMetric={(gate) => setSelectedGateCameraId(gate.cameraId)}
               onSelectGateCameraId={(cameraId) => setSelectedGateCameraId(cameraId)}
               onOpenAlertsCenter={() => selectNavigation("alerts")}
+              onOpenGateQueues={() => selectNavigation("gate-operations")}
               onOpenMobileCapture={() => selectNavigation("mobile-capture")}
               onRunHealthSweep={runHealthSweepNow}
             />

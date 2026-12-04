@@ -98,7 +98,11 @@ import {
   QueueMonitoringWidget,
 } from "./command-center-visualizations";
 import { MultiCameraWall } from "./multi-camera-wall";
-import { InsideOutsideTrackingBoard, QuickActionCommandStrip } from "./vehicle-tracking-board";
+import {
+  InsideOutsideTrackingBoard,
+  QuickActionCommandStrip,
+  QuickFilterSpotlightPanel,
+} from "./vehicle-tracking-board";
 
 const SAVED_VIEWS_KEY = "gatewatch_saved_command_views_v1";
 
@@ -163,6 +167,7 @@ export function CommandCenterWorkspace({
   onSelectGateMetric,
   onSelectGateCameraId,
   onOpenAlertsCenter,
+  onOpenGateQueues,
   onOpenMobileCapture,
   onRunHealthSweep,
 }: {
@@ -182,6 +187,7 @@ export function CommandCenterWorkspace({
   onSelectGateMetric?: ((gate: CommandCenterGateMetric) => void) | undefined;
   onSelectGateCameraId?: ((cameraId: string) => void) | undefined;
   onOpenAlertsCenter?: (() => void) | undefined;
+  onOpenGateQueues?: (() => void) | undefined;
   onOpenMobileCapture?: (() => void) | undefined;
   onRunHealthSweep: () => void;
 }) {
@@ -194,6 +200,7 @@ export function CommandCenterWorkspace({
 
   const [activeTab, setActiveTab] = useState<CommandCenterTabId>(initialTab);
   const [insideOutsideFilter, setInsideOutsideFilter] = useState<InsideOutsideFilterMode>("ALL");
+  const [spotlightFilter, setSpotlightFilter] = useState<InsideOutsideFilterMode | null>(null);
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
@@ -844,24 +851,57 @@ export function CommandCenterWorkspace({
 
       {/* Executive Quick Action Strip */}
       <QuickActionCommandStrip
-        activeFilter={insideOutsideFilter}
+        activeFilter={spotlightFilter ?? insideOutsideFilter}
         insideCount={insideOutsideSummary.insideCount}
         outsideCount={insideOutsideSummary.outsideCount}
         alertsCount={realTimeAlertsCount}
         queueCount={insideOutsideSummary.queueCount}
         onFilterVehicles={(mode) => {
-          setInsideOutsideFilter((prev) => (prev === mode ? "ALL" : mode));
+          const next = spotlightFilter === mode ? null : mode;
+          setSpotlightFilter(next);
+          setInsideOutsideFilter(next ?? "ALL");
           setActiveTab("overview");
         }}
         onOpenLiveCameras={() => onNavigateSection("camera-wall")}
         onOpenAlerts={() => (onOpenAlertsCenter ? onOpenAlertsCenter() : setActiveTab("security"))}
-        onOpenGateQueues={() => setActiveTab("gates")}
+        onOpenGateQueues={() => (onOpenGateQueues ? onOpenGateQueues() : setActiveTab("gates"))}
         onOpenReports={() => onNavigateSection("reports")}
-        onOpenHeatMaps={() => setActiveTab("traffic")}
+        onOpenHeatMaps={() => {
+          setSpotlightFilter(null);
+          setActiveTab("traffic");
+          window.setTimeout(() => {
+            document
+              .getElementById("traffic-heatmaps-section")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 80);
+        }}
         onOpenMobileCapture={() =>
           onOpenMobileCapture ? onOpenMobileCapture() : onNavigateSection("mobile-capture")
         }
       />
+
+      {/* Instant Quick Action Results Spotlight directly under clicked Quick Action Button */}
+      {spotlightFilter && spotlightFilter !== "ALL" && (
+        <QuickFilterSpotlightPanel
+          filterMode={spotlightFilter}
+          selectedCameraId={selectedCameraId}
+          selectedVehicleType={selectedVehicleType}
+          onClose={() => {
+            setSpotlightFilter(null);
+            setInsideOutsideFilter("ALL");
+          }}
+          onOpenFullTracking={() => onNavigateSection("vehicle-tracking")}
+          onSelectVehicle={(plate, tab) => {
+            if (onSelectVehicle) {
+              onSelectVehicle(plate, tab);
+            } else {
+              const match = detections.find((d) => d.plateNumber === plate);
+              if (match) onSelectDetection(match);
+            }
+          }}
+          onSelectGateCamera={(camId) => onSelectGateCameraId?.(camId)}
+        />
+      )}
 
       {/* Main Split: 75% Command Analytics Area + 25% Sticky Right Live Operations Panel */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(290px,1fr)] items-start">
@@ -1272,6 +1312,7 @@ export function CommandCenterWorkspace({
                   commandData={commandData}
                   selectedCameraId={selectedCameraId}
                   onSelectCameraId={setSelectedCameraId}
+                  onOpenGateDetail={(gate) => onSelectGateMetric?.(gate)}
                 />
               )}
 

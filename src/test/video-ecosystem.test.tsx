@@ -312,6 +312,21 @@ describe("Enterprise Video Analytics Ecosystem", () => {
       within(quickStrip).getByRole("button", { name: /Mobile Capture PWA/i }),
     ).toBeInTheDocument();
 
+    // Clicking Quick Action "Vehicles Inside" immediately opens the friendly Spotlight Panel below it
+    const vehiclesInsideBtn = within(quickStrip).getByRole("button", { name: /Vehicles Inside/i });
+    fireEvent.click(vehiclesInsideBtn);
+    const spotlight = await screen.findByRole("region", { name: "Quick action results" });
+    expect(within(spotlight).getByText("Vehicles Currently Inside Premises")).toBeInTheDocument();
+    expect(
+      within(spotlight).getAllByRole("button", { name: "View Profile" }).length,
+    ).toBeGreaterThan(0);
+    fireEvent.click(within(spotlight).getByRole("button", { name: /Close quick filter view/i }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "Quick action results" }),
+      ).not.toBeInTheDocument(),
+    );
+
     // 1-click Inside / Outside tracking toggle works
     const insideToggle = screen.getByRole("button", { name: "Currently Inside" });
     fireEvent.click(insideToggle);
@@ -340,11 +355,14 @@ describe("Enterprise Video Analytics Ecosystem", () => {
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    // Live Monitoring Wall supports Source Filter & Full Screen Wall toggle
+    // Live Monitoring Wall supports Source Filter, Full Screen Wall, and Return to Overview bar
     fireEvent.click(within(quickStrip).getByRole("button", { name: /Live Cameras/i }));
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Live Monitoring Center/i })).toBeInTheDocument();
     });
+    expect(
+      screen.getByRole("button", { name: "Return to Dashboard Overview" }),
+    ).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: /Mobile Phone Streams/i })).toBeInTheDocument();
     const fullscreenBtn = screen.getByRole("button", { name: /Full Screen Wall/i });

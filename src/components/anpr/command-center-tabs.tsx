@@ -367,14 +367,16 @@ export function TrafficAnalyticsTab({
       </article>
 
       {/* Daily, Weekly & Calendar Activity Heatmaps */}
-      <AnalyticsHeatmapsPanel
-        heatmaps={analytics.heatmaps}
-        timezone={analytics.timezone}
-        onSelectVehicleType={(type) => onSelectVehicleType(type as VehicleType)}
-        onSelectCameraId={onSelectCameraId}
-      />
+      <div id="traffic-heatmaps-section" className="space-y-4 scroll-mt-24">
+        <AnalyticsHeatmapsPanel
+          heatmaps={analytics.heatmaps}
+          timezone={analytics.timezone}
+          onSelectVehicleType={(type) => onSelectVehicleType(type as VehicleType)}
+          onSelectCameraId={onSelectCameraId}
+        />
 
-      <CalendarActivityHeatmap cells={trafficAnalytics.calendarHeatmap} />
+        <CalendarActivityHeatmap cells={trafficAnalytics.calendarHeatmap} />
+      </div>
     </motion.div>
   );
 }
@@ -773,10 +775,13 @@ export function GatePerformanceTab({
   commandData,
   selectedCameraId,
   onSelectCameraId,
+  onOpenGateDetail,
 }: {
   commandData: CommandCenterData;
   selectedCameraId: string;
   onSelectCameraId: (cameraId: string) => void;
+  onOpenGateDetail?:
+    ((gate: CommandCenterData["gatePerformance"]["gates"][number]) => void) | undefined;
 }) {
   const { gates, slaTargetSeconds, overallSlaPercent, waitingTrend } = commandData.gatePerformance;
 
@@ -868,9 +873,10 @@ export function GatePerformanceTab({
                 return (
                   <tr
                     key={gate.cameraId}
-                    onClick={() =>
-                      onSelectCameraId(selectedCameraId === gate.cameraId ? "ALL" : gate.cameraId)
-                    }
+                    onClick={() => {
+                      onSelectCameraId(selectedCameraId === gate.cameraId ? "ALL" : gate.cameraId);
+                      onOpenGateDetail?.(gate);
+                    }}
                     className="cursor-pointer transition-colors hover:bg-ops-panel/60"
                   >
                     <td className="py-2.5 pr-3">

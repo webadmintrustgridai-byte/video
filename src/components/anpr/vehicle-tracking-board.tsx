@@ -5,6 +5,7 @@ import {
   Camera,
   Car,
   CheckCircle2,
+  ChevronRight,
   Clock,
   DoorClosed,
   DoorOpen,
@@ -18,8 +19,9 @@ import {
   Timer,
   Truck,
   Users,
+  X,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -102,6 +104,7 @@ export function QuickActionCommandStrip({
     sublabel: string;
     icon: typeof Car;
     active?: boolean;
+    isNav?: boolean;
     tone: string;
     onClick: () => void;
   }> = [
@@ -126,16 +129,18 @@ export function QuickActionCommandStrip({
     {
       id: "qa-cameras",
       label: "Live Cameras",
-      sublabel: "Monitoring wall",
+      sublabel: "Open monitoring wall",
       icon: Camera,
+      isNav: true,
       tone: "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15",
       onClick: onOpenLiveCameras,
     },
     {
       id: "qa-alerts",
       label: "Security Alerts",
-      sublabel: `${alertsCount} active`,
+      sublabel: `${alertsCount} active alerts`,
       icon: ShieldAlert,
+      isNav: true,
       tone:
         alertsCount > 0
           ? "border-rose-600/40 bg-rose-50/90 text-rose-700 hover:bg-rose-100/80 dark:border-rose-500/50 dark:bg-rose-500/15 dark:text-rose-400 dark:hover:bg-rose-500/20"
@@ -145,8 +150,9 @@ export function QuickActionCommandStrip({
     {
       id: "qa-queues",
       label: "Gate Queues",
-      sublabel: `${queueCount} waiting`,
+      sublabel: `${queueCount} waiting now`,
       icon: Users,
+      isNav: true,
       tone: "border-amber-600/35 bg-amber-50/85 text-amber-800 hover:bg-amber-100/80 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/15",
       onClick: onOpenGateQueues,
     },
@@ -182,6 +188,7 @@ export function QuickActionCommandStrip({
       label: "Reports",
       sublabel: "Exports & audit",
       icon: FileSpreadsheet,
+      isNav: true,
       tone: "border-border/80 bg-card text-foreground hover:bg-secondary",
       onClick: onOpenReports,
     },
@@ -190,6 +197,7 @@ export function QuickActionCommandStrip({
       label: "Heat Maps",
       sublabel: "24h intensity",
       icon: Flame,
+      isNav: true,
       tone: "border-orange-600/35 bg-orange-50/80 text-orange-700 hover:bg-orange-100/80 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-400 dark:hover:bg-orange-500/15",
       onClick: onOpenHeatMaps,
     },
@@ -198,6 +206,7 @@ export function QuickActionCommandStrip({
       label: "Mobile Capture PWA",
       sublabel: "Field phone stream",
       icon: Smartphone,
+      isNav: true,
       tone: "border-cyan-600/35 bg-cyan-50/80 text-cyan-800 hover:bg-cyan-100/80 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-400 dark:hover:bg-cyan-500/15",
       onClick: onOpenMobileCapture,
     },
@@ -206,15 +215,20 @@ export function QuickActionCommandStrip({
   return (
     <section
       aria-label="Quick command actions"
-      className="rounded-xl border border-border/90 bg-card/90 p-2.5 shadow-xs"
+      className="rounded-xl border border-border/90 bg-card p-3 shadow-xs"
     >
-      <div className="mb-1.5 flex items-center justify-between px-0.5 md:hidden">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Quick Actions
-        </span>
-        <span className="font-mono text-[9px] text-primary">Swipe horizontally →</span>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-0.5">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            Quick Actions
+          </span>
+          <span className="hidden text-[11px] text-muted-foreground sm:inline">
+            · Tap any button below to view matching vehicles or open its live screen
+          </span>
+        </div>
+        <span className="font-mono text-[9px] text-primary md:hidden">Swipe horizontally →</span>
       </div>
-      <div className="flex snap-x items-center gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
+      <div className="flex snap-x items-stretch gap-2 overflow-x-auto pb-1.5 md:grid md:grid-cols-3 md:overflow-visible md:pb-0 lg:grid-cols-4 xl:grid-cols-6">
         {buttons.map((btn) => {
           const Icon = btn.icon;
           return (
@@ -223,15 +237,27 @@ export function QuickActionCommandStrip({
               type="button"
               onClick={btn.onClick}
               aria-pressed={btn.active}
-              className={`group flex min-h-[44px] min-w-[144px] shrink-0 snap-start items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all md:min-w-[126px] md:flex-1 md:shrink ${
-                btn.active ? "ring-2 ring-primary/60 " : ""
+              className={`group flex min-h-[52px] min-w-[168px] shrink-0 snap-start items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-all md:min-w-0 md:shrink ${
+                btn.active ? "ring-2 ring-primary/70 shadow-sm " : ""
               }${btn.tone}`}
             >
-              <Icon className="size-4 shrink-0" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold leading-tight">{btn.label}</p>
-                <p className="font-mono text-[9px] opacity-80">{btn.sublabel}</p>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold leading-snug">{btn.label}</p>
+                  <p className="font-mono text-[9px] opacity-85">{btn.sublabel}</p>
+                </div>
               </div>
+              {btn.active ? (
+                <span className="shrink-0 rounded bg-primary px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase text-primary-foreground">
+                  Open
+                </span>
+              ) : btn.isNav ? (
+                <ChevronRight
+                  className="size-3.5 shrink-0 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100"
+                  aria-hidden="true"
+                />
+              ) : null}
             </button>
           );
         })}
@@ -247,32 +273,10 @@ function formatDwellMinutes(mins: number): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-export function InsideOutsideTrackingBoard({
-  compactOverviewMode = false,
-  filterMode,
-  onFilterModeChange,
-  searchTerm,
-  onSearchTermChange,
-  selectedCameraId = "ALL",
-  selectedVehicleType = "ALL",
+function useUnifiedVehicleTrackingData({
   gateMetrics = [],
-  onSelectVehicle,
-  onSelectDetection,
-  onSelectGateCamera,
-  onViewAll,
 }: {
-  compactOverviewMode?: boolean;
-  filterMode: InsideOutsideFilterMode;
-  onFilterModeChange: (mode: InsideOutsideFilterMode) => void;
-  searchTerm: string;
-  onSearchTermChange: (value: string) => void;
-  selectedCameraId?: string | undefined;
-  selectedVehicleType?: VehicleType | "ALL" | undefined;
   gateMetrics?: CommandCenterGateMetric[] | undefined;
-  onSelectVehicle: (plateNumber: string, tab?: "overview" | "videos" | "images") => void;
-  onSelectDetection?: ((detection: DetectionRecord) => void) | undefined;
-  onSelectGateCamera?: ((cameraId: string) => void) | undefined;
-  onViewAll?: (() => void) | undefined;
 }) {
   const { detections } = useANPR();
   const { cameras } = useCameraPlatform();
@@ -333,11 +337,9 @@ export function InsideOutsideTrackingBoard({
     };
   }, [visits, gateMetrics, blockedSet]);
 
-  // Unified dataset for full tracking view or filtered toggle modes
   const allUnifiedRows = useMemo<UnifiedVehicleTrackingRow[]>(() => {
     const rowMap = new Map<string, UnifiedVehicleTrackingRow>();
 
-    // Seed with non-duplicate live detections first to preserve latest OCR confidence & camera metadata
     detections
       .filter((d) => !d.isDuplicateSuppressed)
       .forEach((d) => {
@@ -388,7 +390,6 @@ export function InsideOutsideTrackingBoard({
         });
       });
 
-    // Merge remaining active/exited visits that didn't appear in detections list
     visits.forEach((v) => {
       const norm = normalizePlateKey(v.normalizedPlate || v.plateNumber);
       if (!norm || rowMap.has(norm)) return;
@@ -428,7 +429,6 @@ export function InsideOutsideTrackingBoard({
       });
     });
 
-    // Also include blocked vehicles from blacklist if not present yet
     blacklist
       .filter((b) => b.status === "ACTIVE")
       .forEach((b) => {
@@ -469,6 +469,344 @@ export function InsideOutsideTrackingBoard({
     getMediaForVehicle,
     cameraDirectionById,
   ]);
+
+  return {
+    detections,
+    blockedSet,
+    registeredMap,
+    latestVisitByPlate,
+    cameraDirectionById,
+    getMediaForVehicle,
+    summaryCounts,
+    allUnifiedRows,
+  };
+}
+
+function filterUnifiedRows({
+  allUnifiedRows,
+  filterMode,
+  searchTerm,
+  selectedCameraId = "ALL",
+  selectedVehicleType = "ALL",
+}: {
+  allUnifiedRows: UnifiedVehicleTrackingRow[];
+  filterMode: InsideOutsideFilterMode;
+  searchTerm: string;
+  selectedCameraId?: string | undefined;
+  selectedVehicleType?: VehicleType | "ALL" | undefined;
+}) {
+  const query = searchTerm.trim().toLowerCase();
+  return allUnifiedRows.filter((row) => {
+    if (selectedCameraId !== "ALL" && row.cameraId !== selectedCameraId) return false;
+    if (selectedVehicleType !== "ALL" && row.vehicleType !== selectedVehicleType) return false;
+
+    if (filterMode === "INSIDE" && row.status !== "INSIDE" && row.status !== "OVERSTAYED") {
+      return false;
+    }
+    if (filterMode === "OUTSIDE" && row.status !== "OUTSIDE") return false;
+    if (filterMode === "OVERSTAYED" && row.status !== "OVERSTAYED") return false;
+    if (filterMode === "BLOCKED" && !row.isBlacklisted) return false;
+    if (filterMode === "COMMERCIAL" && !COMMERCIAL_SET.has(row.vehicleType)) return false;
+    if (filterMode === "HEAVY" && !HEAVY_SET.has(row.vehicleType)) return false;
+    if (filterMode === "PASSENGER" && !PASSENGER_SET.has(row.vehicleType)) return false;
+    if (filterMode === "TWO_WHEELER" && row.vehicleType !== "Motorcycle") return false;
+
+    if (!query) return true;
+    return [
+      row.plateNumber,
+      row.vehicleType,
+      VEHICLE_TYPE_LABELS[row.vehicleType],
+      row.gateName,
+      row.cameraId,
+      row.cameraLocation,
+      row.driverName ?? "",
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(query);
+  });
+}
+
+const SPOTLIGHT_META: Record<
+  InsideOutsideFilterMode,
+  { title: string; subtitle: string; badgeClass: string }
+> = {
+  ALL: {
+    title: "All Tracked Vehicles",
+    subtitle: "Complete fleet & visitor vehicle stream",
+    badgeClass: "border-primary/40 bg-primary/10 text-primary",
+  },
+  INSIDE: {
+    title: "Vehicles Currently Inside Premises",
+    subtitle: "Active vehicles currently parked or moving inside site gates",
+    badgeClass:
+      "border-emerald-600/35 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-400",
+  },
+  OUTSIDE: {
+    title: "Vehicles Outside / Exited",
+    subtitle: "Vehicles that have exited or are currently off-premises",
+    badgeClass:
+      "border-sky-600/35 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400",
+  },
+  OVERSTAYED: {
+    title: "Overstayed Vehicles",
+    subtitle: "Vehicles exceeding allowed parking dwell duration threshold",
+    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-600 dark:text-rose-400",
+  },
+  BLOCKED: {
+    title: "Blocked / Blacklisted Vehicles",
+    subtitle: "Restricted plates flagged under BOLO or access hold",
+    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-600 dark:text-rose-400",
+  },
+  COMMERCIAL: {
+    title: "Commercial Fleet & Delivery Vehicles",
+    subtitle: "Vans, commercial goods carriers, and auto rickshaws",
+    badgeClass:
+      "border-pink-600/35 bg-pink-50 text-pink-700 dark:border-pink-500/40 dark:bg-pink-500/15 dark:text-pink-400",
+  },
+  HEAVY: {
+    title: "Heavy Vehicles (Trucks & Buses)",
+    subtitle: "Heavy transport trucks, tankers, and shuttle buses",
+    badgeClass:
+      "border-red-600/35 bg-red-50 text-red-700 dark:border-red-500/40 dark:bg-red-500/15 dark:text-red-400",
+  },
+  PASSENGER: {
+    title: "Passenger Vehicles (Cars & SUVs)",
+    subtitle: "Resident, employee, VIP, and visitor cars & SUVs",
+    badgeClass:
+      "border-indigo-600/35 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-400",
+  },
+  TWO_WHEELER: {
+    title: "Two Wheelers",
+    subtitle: "Motorcycles and scooters detected across entry/exit lanes",
+    badgeClass:
+      "border-cyan-600/35 bg-cyan-50 text-cyan-700 dark:border-cyan-500/40 dark:bg-cyan-500/15 dark:text-cyan-400",
+  },
+};
+
+export function QuickFilterSpotlightPanel({
+  filterMode,
+  selectedCameraId = "ALL",
+  selectedVehicleType = "ALL",
+  onClose,
+  onOpenFullTracking,
+  onSelectVehicle,
+  onSelectGateCamera,
+}: {
+  filterMode: InsideOutsideFilterMode;
+  selectedCameraId?: string | undefined;
+  selectedVehicleType?: VehicleType | "ALL" | undefined;
+  onClose: () => void;
+  onOpenFullTracking: () => void;
+  onSelectVehicle: (plateNumber: string, tab?: "overview" | "videos" | "images") => void;
+  onSelectGateCamera?: ((cameraId: string) => void) | undefined;
+}) {
+  const { allUnifiedRows } = useUnifiedVehicleTrackingData({});
+  const [localQuery, setLocalQuery] = useState("");
+
+  const matchingRows = useMemo(
+    () =>
+      filterUnifiedRows({
+        allUnifiedRows,
+        filterMode,
+        searchTerm: localQuery,
+        selectedCameraId,
+        selectedVehicleType,
+      }),
+    [allUnifiedRows, filterMode, localQuery, selectedCameraId, selectedVehicleType],
+  );
+
+  const meta = SPOTLIGHT_META[filterMode];
+
+  return (
+    <section
+      aria-label="Quick action results"
+      className="ops-glass-card rounded-xl border-2 border-primary/40 p-4 shadow-md"
+    >
+      <div className="flex flex-col justify-between gap-3 border-b border-border/70 pb-3 sm:flex-row sm:items-center">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold ${meta.badgeClass}`}
+            >
+              {matchingRows.length} VEHICLE{matchingRows.length === 1 ? "" : "S"}
+            </span>
+            <h2 className="text-sm font-bold text-foreground sm:text-base">{meta.title}</h2>
+          </div>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {meta.subtitle} · Tap any plate for 6-tab lifecycle details &amp; linked videos
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:flex-none">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              value={localQuery}
+              onChange={(e) => setLocalQuery(e.target.value)}
+              placeholder="Filter shown plates..."
+              aria-label="Filter spotlight vehicles"
+              className="h-8 w-full pl-8 text-xs sm:w-44"
+            />
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs"
+            onClick={onOpenFullTracking}
+          >
+            Full Tracking Page
+            <ChevronRight className="ml-1 size-3.5" aria-hidden="true" />
+          </Button>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1 text-xs text-muted-foreground hover:text-foreground"
+            onClick={onClose}
+            aria-label="Close quick filter view"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+            <span>Close</span>
+          </Button>
+        </div>
+      </div>
+
+      {matchingRows.length === 0 ? (
+        <div className="py-8 text-center text-xs text-muted-foreground">
+          No vehicles match this category right now. Clear search or check another vehicle filter.
+        </div>
+      ) : (
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {matchingRows.slice(0, 9).map((row) => {
+            const ts = new Date(row.entryTime ?? row.lastTimestamp).toLocaleTimeString("en-IN", {
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            });
+            return (
+              <article
+                key={row.key}
+                className="flex flex-col justify-between gap-2.5 rounded-lg border border-border/80 bg-ops-panel/60 p-3 transition-colors hover:border-primary/50"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectVehicle(row.plateNumber, "overview")}
+                      className="font-mono text-sm font-bold text-primary hover:underline"
+                    >
+                      {row.plateNumber}
+                    </button>
+                    <p className="mt-0.5 text-[11px] text-foreground">
+                      {row.vehicleColor} {VEHICLE_TYPE_LABELS[row.vehicleType]}
+                      {row.driverName ? ` · ${row.driverName}` : ""}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={
+                      row.status === "BLOCKED" || row.status === "OVERSTAYED"
+                        ? "destructive"
+                        : row.status === "INSIDE"
+                          ? "default"
+                          : "secondary"
+                    }
+                    className="font-mono text-[9px]"
+                  >
+                    {row.status}
+                  </Badge>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 text-[10px] text-muted-foreground">
+                  {onSelectGateCamera ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectGateCamera(row.cameraId)}
+                      className="truncate font-mono text-cyan-700 hover:underline dark:text-cyan-400"
+                    >
+                      {row.gateName}
+                    </button>
+                  ) : (
+                    <span className="truncate font-mono">{row.gateName}</span>
+                  )}
+                  <span className="shrink-0 font-mono">
+                    {ts} · Stay {row.dwellLabel}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 flex-1 text-[11px]"
+                    onClick={() => onSelectVehicle(row.plateNumber, "overview")}
+                  >
+                    View Profile
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 gap-1 px-2.5 font-mono text-[10px]"
+                    onClick={() => onSelectVehicle(row.plateNumber, "videos")}
+                  >
+                    <FileVideo2 className="size-3 text-primary" aria-hidden="true" />
+                    <span>Videos ({row.videoCount})</span>
+                  </Button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function InsideOutsideTrackingBoard({
+  compactOverviewMode = false,
+  filterMode,
+  onFilterModeChange,
+  searchTerm,
+  onSearchTermChange,
+  selectedCameraId = "ALL",
+  selectedVehicleType = "ALL",
+  gateMetrics = [],
+  onSelectVehicle,
+  onSelectDetection,
+  onSelectGateCamera,
+  onViewAll,
+}: {
+  compactOverviewMode?: boolean;
+  filterMode: InsideOutsideFilterMode;
+  onFilterModeChange: (mode: InsideOutsideFilterMode) => void;
+  searchTerm: string;
+  onSearchTermChange: (value: string) => void;
+  selectedCameraId?: string | undefined;
+  selectedVehicleType?: VehicleType | "ALL" | undefined;
+  gateMetrics?: CommandCenterGateMetric[] | undefined;
+  onSelectVehicle: (plateNumber: string, tab?: "overview" | "videos" | "images") => void;
+  onSelectDetection?: ((detection: DetectionRecord) => void) | undefined;
+  onSelectGateCamera?: ((cameraId: string) => void) | undefined;
+  onViewAll?: (() => void) | undefined;
+}) {
+  const {
+    detections,
+    blockedSet,
+    registeredMap,
+    latestVisitByPlate,
+    cameraDirectionById,
+    getMediaForVehicle,
+    summaryCounts,
+    allUnifiedRows,
+  } = useUnifiedVehicleTrackingData({ gateMetrics });
 
   const rowsToDisplay = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -551,34 +889,12 @@ export function InsideOutsideTrackingBoard({
       });
     }
 
-    const filtered = allUnifiedRows.filter((row) => {
-      if (selectedCameraId !== "ALL" && row.cameraId !== selectedCameraId) return false;
-      if (selectedVehicleType !== "ALL" && row.vehicleType !== selectedVehicleType) return false;
-
-      if (filterMode === "INSIDE" && row.status !== "INSIDE" && row.status !== "OVERSTAYED") {
-        return false;
-      }
-      if (filterMode === "OUTSIDE" && row.status !== "OUTSIDE") return false;
-      if (filterMode === "OVERSTAYED" && row.status !== "OVERSTAYED") return false;
-      if (filterMode === "BLOCKED" && !row.isBlacklisted) return false;
-      if (filterMode === "COMMERCIAL" && !COMMERCIAL_SET.has(row.vehicleType)) return false;
-      if (filterMode === "HEAVY" && !HEAVY_SET.has(row.vehicleType)) return false;
-      if (filterMode === "PASSENGER" && !PASSENGER_SET.has(row.vehicleType)) return false;
-      if (filterMode === "TWO_WHEELER" && row.vehicleType !== "Motorcycle") return false;
-
-      if (!query) return true;
-      return [
-        row.plateNumber,
-        row.vehicleType,
-        VEHICLE_TYPE_LABELS[row.vehicleType],
-        row.gateName,
-        row.cameraId,
-        row.cameraLocation,
-        row.driverName ?? "",
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query);
+    const filtered = filterUnifiedRows({
+      allUnifiedRows,
+      filterMode,
+      searchTerm,
+      selectedCameraId,
+      selectedVehicleType,
     });
 
     return compactOverviewMode ? filtered.slice(0, 12) : filtered;
