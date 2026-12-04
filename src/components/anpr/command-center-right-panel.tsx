@@ -58,12 +58,14 @@ function formatAlertClock(iso: string): string {
 export function CommandCenterRightPanel({
   data,
   onSelectGate,
+  onSelectVehicle,
   onOpenSecurityTab,
   onOpenBarrierControls,
   onOpenCameraHealth,
 }: {
   data: CommandCenterRightPanelData;
   onSelectGate?: ((gate: CommandCenterGateMetric) => void) | undefined;
+  onSelectVehicle?: ((plateNumber: string) => void) | undefined;
   onOpenSecurityTab?: (() => void) | undefined;
   onOpenBarrierControls?: (() => void) | undefined;
   onOpenCameraHealth?: (() => void) | undefined;
@@ -264,7 +266,18 @@ export function CommandCenterRightPanel({
                     </span>
                   </div>
                   <p className="mt-1 truncate text-[10px] font-medium text-foreground">
-                    {alert.plateNumber} · {alert.location}
+                    {onSelectVehicle ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectVehicle(alert.plateNumber)}
+                        className="font-mono font-semibold text-primary hover:underline"
+                      >
+                        {alert.plateNumber}
+                      </button>
+                    ) : (
+                      alert.plateNumber
+                    )}{" "}
+                    · {alert.location}
                   </p>
                   <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{alert.title}</p>
                 </div>

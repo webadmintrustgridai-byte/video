@@ -83,7 +83,11 @@ const VEHICLE_COLORS: VehicleColor[] = [
   "Unknown",
 ];
 
-export function VehicleRegistryPanel() {
+export function VehicleRegistryPanel({
+  onSelectVehicle,
+}: {
+  onSelectVehicle?: ((plateNumber: string) => void) | undefined;
+} = {}) {
   const {
     vehicles,
     visits,
@@ -422,9 +426,19 @@ export function VehicleRegistryPanel() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <p className="font-mono text-base font-bold text-foreground">
-                        {v.registrationNumber}
-                      </p>
+                      {onSelectVehicle ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectVehicle(v.registrationNumber)}
+                          className="font-mono text-base font-bold text-primary hover:underline"
+                        >
+                          {v.registrationNumber}
+                        </button>
+                      ) : (
+                        <p className="font-mono text-base font-bold text-foreground">
+                          {v.registrationNumber}
+                        </p>
+                      )}
                       <p className="text-[11px] text-muted-foreground">
                         {v.vehicleColor} · {v.vehicleType}
                       </p>
@@ -550,7 +564,19 @@ export function VehicleRegistryPanel() {
                     >
                       <td className="px-4 py-3 font-mono">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-foreground">{v.registrationNumber}</span>
+                          {onSelectVehicle ? (
+                            <button
+                              type="button"
+                              onClick={() => onSelectVehicle(v.registrationNumber)}
+                              className="font-bold text-primary hover:underline"
+                            >
+                              {v.registrationNumber}
+                            </button>
+                          ) : (
+                            <span className="font-bold text-foreground">
+                              {v.registrationNumber}
+                            </span>
+                          )}
                           <span className="text-[10px] text-muted-foreground">({v.id})</span>
                         </div>
                       </td>

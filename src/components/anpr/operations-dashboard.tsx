@@ -9,6 +9,7 @@ import {
   CheckCheck,
   ChevronDown,
   Cpu,
+  DoorOpen,
   DownloadCloud,
   FileCheck,
   FileSpreadsheet,
@@ -32,10 +33,12 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
   Sparkles,
   Sun,
   UserCheck,
   Users,
+  Video,
   Wifi,
   WifiOff,
   X,
@@ -51,22 +54,28 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ANPRProvider, useANPR } from "@/lib/anpr/anpr-context";
+import { useANPR } from "@/lib/anpr/anpr-context";
 import type { DetectionRecord } from "@/lib/anpr/anpr-types";
-import { AuthProvider, useAuth } from "@/lib/anpr/auth-context";
+import { computeOperationalAnalyticsSync } from "@/lib/anpr/analytics-engine";
+import type { CommandCenterGateMetric } from "@/lib/anpr/analytics-types";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { type AppRole, ROLE_DEFINITIONS } from "@/lib/anpr/auth-types";
-import { CameraPlatformProvider, useCameraPlatform } from "@/lib/anpr/camera-context";
+import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { formatRelativeHeartbeat } from "@/lib/anpr/camera-health-engine";
-import { NotificationProvider, useNotifications } from "@/lib/anpr/notification-context";
+import { computeCommandCenterData } from "@/lib/anpr/command-center-engine";
+import { useNotifications } from "@/lib/anpr/notification-context";
 import {
   promptPwaInstall,
   registerServiceWorker,
   subscribeToPwaStatus,
   type PwaStatus,
 } from "@/lib/anpr/pwa-service";
-import { RegistryProvider, useRegistry } from "@/lib/anpr/registry-context";
-import { SettingsProvider } from "@/lib/anpr/settings-context";
+import { evaluateRealTimePlatformAlerts } from "@/lib/anpr/realtime-alerts-engine";
+import { useRegistry } from "@/lib/anpr/registry-context";
+import { useSettings } from "@/lib/anpr/settings-context";
 import type { CameraRecord } from "@/lib/anpr/types";
+import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
+import type { InsideOutsideFilterMode } from "@/lib/anpr/video-evidence-types";
 import { ANPRPipelineControls } from "./anpr-pipeline-controls";
 import { AssignZoneDialog } from "./assign-zone-dialog";
 import { BarrierGatePanel } from "./barrier-gate-panel";
@@ -79,22 +88,34 @@ import { CCTVPlaybackPanel } from "./cctv-playback-panel";
 import { CommandCenterWorkspace } from "./command-center-workspace";
 import { CurrentlyParkedDashboard } from "./currently-parked-dashboard";
 import { DetectionDetailsModal } from "./detection-details-modal";
+import { GateDetailDrawer } from "./gate-detail-drawer";
 import { GatewaySettingsPanel } from "./gateway-settings-panel";
+import { IncidentsAndAlertsCenter, RecordingsLibraryPanel } from "./incidents-center-panel";
 import { LiveDetectionFeed } from "./live-detection-feed";
+import { MobileCapturePWA } from "./mobile-capture-pwa";
 import { MultiCameraWall } from "./multi-camera-wall";
 import { NotificationCenterPanel } from "./notification-center-panel";
+import { PlatformProviders } from "./platform-providers";
 import { ReportsPanel } from "./reports-panel";
 import { SecurityAlertModal } from "./security-alert-modal";
 import { SecurityAuditPanel } from "./security-audit-panel";
 import { SystemSettingsPanel } from "./system-settings-panel";
 import { UserManagementPanel } from "./user-management-panel";
+import { VehicleDetailDrawer, type VehicleDetailTabId } from "./vehicle-detail-drawer";
 import { VehicleMovementHistory } from "./vehicle-movement-history";
 import { VehicleRegistryPanel } from "./vehicle-registry-panel";
+import { InsideOutsideTrackingBoard } from "./vehicle-tracking-board";
 import { VideoAnalysisDialog } from "./video-analysis-dialog";
 
 type DashboardSection =
   | "overview"
   | "camera-wall"
+  | "recordings"
+  | "incidents"
+  | "vehicle-tracking"
+  | "gate-operations"
+  | "alerts"
+  | "mobile-capture"
   | "camera-management"
   | "camera-health"
   | "live-detections"
@@ -115,7 +136,13 @@ type DashboardSection =
 
 const SECTION_LABELS: Record<DashboardSection, string> = {
   overview: "Overview",
-  "camera-wall": "Camera wall",
+  "camera-wall": "Live Monitoring",
+  recordings: "Video Recordings",
+  incidents: "Incident Evidence",
+  "vehicle-tracking": "Vehicle Tracking",
+  "gate-operations": "Gate Operations",
+  alerts: "Real-Time Alerts",
+  "mobile-capture": "Mobile Capture PWA",
   "camera-management": "Camera management",
   "camera-health": "Camera health",
   "live-detections": "Live ANPR Feed",
@@ -324,6 +351,8 @@ function SidebarContent({
   overstayCount = 0,
   blacklistCriticalCount = 0,
   unreadNotificationCount = 0,
+  realtimeAlertsCount = 0,
+  recordingsCount = 0,
   syncMode,
   onSelect,
   onOpenLoginModal,
@@ -337,6 +366,8 @@ function SidebarContent({
   overstayCount?: number;
   blacklistCriticalCount?: number;
   unreadNotificationCount?: number;
+  realtimeAlertsCount?: number;
+  recordingsCount?: number;
   syncMode: string;
   onSelect: (section: string) => void;
   onOpenLoginModal?: () => void;
@@ -370,10 +401,50 @@ function SidebarContent({
         },
         {
           id: "camera-wall",
-          label: "Camera wall",
-          hint: "Live CCTV monitoring",
+          label: "Live Monitoring",
+          hint: "CCTV, Mobile & RTSP walls",
           icon: Camera,
           badge: String(cameraCount).padStart(2, "0"),
+        },
+        {
+          id: "recordings",
+          label: "Recordings",
+          hint: "Linked video & photo clips",
+          icon: Video,
+          badge: recordingsCount > 0 ? String(recordingsCount).padStart(2, "0") : undefined,
+        },
+        {
+          id: "incidents",
+          label: "Incidents",
+          hint: "Linked security evidence",
+          icon: AlertTriangle,
+        },
+        {
+          id: "vehicle-tracking",
+          label: "Vehicle Tracking",
+          hint: "Inside / Outside 1-click board",
+          icon: Car,
+          badge:
+            currentlyParkedCount > 0 ? String(currentlyParkedCount).padStart(2, "0") : undefined,
+        },
+        {
+          id: "gate-operations",
+          label: "Gate Operations",
+          hint: "Queues, waits & gate cameras",
+          icon: DoorOpen,
+        },
+        {
+          id: "alerts",
+          label: "Real-Time Alerts",
+          hint: "All 8 live violation rules",
+          icon: BellRing,
+          warningBadge: realtimeAlertsCount > 0 ? `${realtimeAlertsCount} live` : undefined,
+        },
+        {
+          id: "mobile-capture",
+          label: "Mobile Capture PWA",
+          hint: "Field phone camera & offline sync",
+          icon: Smartphone,
         },
         {
           id: "live-detections",
@@ -668,11 +739,27 @@ export function OperationsDashboardContent() {
     addCamera,
   } = useCameraPlatform();
 
-  const { detections: liveDetections, unreviewedCount, captureAndProcessFromDataUrl } = useANPR();
+  const {
+    detections: liveDetections,
+    unreviewedCount,
+    captureAndProcessFromDataUrl,
+    failureLogs,
+  } = useANPR();
 
-  const { currentlyParkedSummary, blacklist, recordMovementFromDetection } = useRegistry();
+  const {
+    visits,
+    vehicles,
+    currentlyParkedSummary,
+    blacklist,
+    securityAlerts,
+    barrierGates,
+    auditLogs,
+    recordMovementFromDetection,
+  } = useRegistry();
 
+  const { config } = useSettings();
   const { unreadCount: unreadNotificationCount } = useNotifications();
+  const { evidenceList } = useVideoEvidence();
 
   const blacklistCriticalCount = useMemo(
     () => blacklist.filter((b) => b.status === "ACTIVE" && b.threatLevel === "Critical").length,
@@ -737,6 +824,12 @@ export function OperationsDashboardContent() {
 
   const [activeSection, setActiveSection] = useState<DashboardSection>("overview");
   const [selectedDetection, setSelectedDetection] = useState<DetectionRecord | null>(null);
+  const [vehicleDetailState, setVehicleDetailState] = useState<{
+    plateNumber: string;
+    tab: VehicleDetailTabId;
+  } | null>(null);
+  const [selectedGateCameraId, setSelectedGateCameraId] = useState<string | null>(null);
+  const [trackingFilterMode, setTrackingFilterMode] = useState<InsideOutsideFilterMode>("ALL");
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isVideoDialogOpen, setIsVideoDialogOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
@@ -746,6 +839,88 @@ export function OperationsDashboardContent() {
   const [assignZoneCameraId, setAssignZoneCameraId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [clock, setClock] = useState("");
+
+  function handleOpenVehicleDetail(plateNumber: string, tab: VehicleDetailTabId = "overview") {
+    setVehicleDetailState({ plateNumber, tab });
+  }
+
+  const gateMetricsAndAlerts = useMemo(() => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const analytics = computeOperationalAnalyticsSync({
+      timeRange: "today",
+      customStart: todayIso,
+      customEnd: todayIso,
+      filters: { cameraId: "ALL", vehicleType: "ALL", timeWindowPreset: "all_day" },
+      timezone: config.timezone || "Asia/Kolkata",
+      localVisits: visits,
+      localDetections: liveDetections,
+      localVehicles: vehicles,
+      localAlerts: securityAlerts,
+      cameras,
+      parkingCapacity: config.parkingCapacity,
+      zoneCapacities: config.zoneCapacities,
+    });
+    const cmd = computeCommandCenterData({
+      analytics,
+      timeRange: "today",
+      customStart: todayIso,
+      customEnd: todayIso,
+      filters: { cameraId: "ALL", vehicleType: "ALL", timeWindowPreset: "all_day" },
+      timezone: config.timezone || "Asia/Kolkata",
+      cameras,
+      healthById,
+      cameraAlerts: alerts,
+      detections: liveDetections,
+      visits,
+      vehicles,
+      blacklist,
+      securityAlerts,
+      barrierGates,
+      auditLogs,
+      failureLogs,
+    });
+    const gateMetrics = cmd.gatePerformance.gates;
+    const realTimeAlerts = evaluateRealTimePlatformAlerts({
+      gates: gateMetrics,
+      cameras,
+      healthById,
+      cameraAlerts: alerts,
+      detections: liveDetections,
+      visits,
+      vehicles,
+      blacklist,
+      securityAlerts,
+      videoEvidence: evidenceList,
+    });
+    return { gateMetrics, realTimeAlerts };
+  }, [
+    config.timezone,
+    config.parkingCapacity,
+    config.zoneCapacities,
+    visits,
+    liveDetections,
+    vehicles,
+    securityAlerts,
+    cameras,
+    healthById,
+    alerts,
+    blacklist,
+    barrierGates,
+    auditLogs,
+    failureLogs,
+    evidenceList,
+  ]);
+
+  const activeGateMetric = useMemo<CommandCenterGateMetric | null>(() => {
+    if (!selectedGateCameraId) return null;
+    return (
+      gateMetricsAndAlerts.gateMetrics.find(
+        (g) => g.cameraId === selectedGateCameraId || g.gateId === selectedGateCameraId,
+      ) ??
+      gateMetricsAndAlerts.gateMetrics[0] ??
+      null
+    );
+  }, [selectedGateCameraId, gateMetricsAndAlerts.gateMetrics]);
 
   useEffect(() => {
     const updateClock = () => setClock(formatClock(new Date()));
@@ -835,6 +1010,8 @@ export function OperationsDashboardContent() {
       overstayCount={currentlyParkedSummary.overstayCount}
       blacklistCriticalCount={blacklistCriticalCount}
       unreadNotificationCount={unreadNotificationCount}
+      realtimeAlertsCount={gateMetricsAndAlerts.realTimeAlerts.length}
+      recordingsCount={evidenceList.length}
       syncMode={syncMode}
       onSelect={selectNavigation}
       onOpenLoginModal={() => setIsLoginModalOpen(true)}
@@ -1186,6 +1363,11 @@ export function OperationsDashboardContent() {
               }}
               onInspectCamera={(cam) => setInspectCameraId(cam.id)}
               onSelectDetection={(det) => setSelectedDetection(det)}
+              onSelectVehicle={(plate, tab) => handleOpenVehicleDetail(plate, tab ?? "overview")}
+              onSelectGateMetric={(gate) => setSelectedGateCameraId(gate.cameraId)}
+              onSelectGateCameraId={(cameraId) => setSelectedGateCameraId(cameraId)}
+              onOpenAlertsCenter={() => selectNavigation("alerts")}
+              onOpenMobileCapture={() => selectNavigation("mobile-capture")}
               onRunHealthSweep={runHealthSweepNow}
             />
           )}
@@ -1199,6 +1381,118 @@ export function OperationsDashboardContent() {
                 setIsQuickAddCameraOpen(true);
               }}
               onInspectCamera={(cam) => setInspectCameraId(cam.id)}
+              onSelectGate={(cam) => setSelectedGateCameraId(cam.cameraId)}
+              onOpenMobileCapture={() => selectNavigation("mobile-capture")}
+            />
+          )}
+
+          {/* ==================== VIDEO RECORDINGS MODULE ==================== */}
+          {activeSection === "recordings" && (
+            <RecordingsLibraryPanel
+              onSelectVehicle={(plate, tab) => handleOpenVehicleDetail(plate, tab ?? "videos")}
+              onSelectGateCamera={(camId) => setSelectedGateCameraId(camId)}
+            />
+          )}
+
+          {/* ==================== INCIDENTS & EVIDENCE CENTER ==================== */}
+          {(activeSection === "incidents" || activeSection === "alerts") && (
+            <IncidentsAndAlertsCenter
+              mode={activeSection === "incidents" ? "incidents" : "alerts"}
+              realTimeAlerts={gateMetricsAndAlerts.realTimeAlerts}
+              onSelectVehicle={(plate, tab) => handleOpenVehicleDetail(plate, tab ?? "overview")}
+              onSelectGateCamera={(camId) => setSelectedGateCameraId(camId)}
+            />
+          )}
+
+          {/* ==================== FULL VEHICLE TRACKING BOARD ==================== */}
+          {activeSection === "vehicle-tracking" && (
+            <InsideOutsideTrackingBoard
+              filterMode={trackingFilterMode}
+              onFilterModeChange={setTrackingFilterMode}
+              searchTerm={searchTerm}
+              onSearchTermChange={setSearchTerm}
+              gateMetrics={gateMetricsAndAlerts.gateMetrics}
+              onSelectVehicle={(plate, tab) => handleOpenVehicleDetail(plate, tab ?? "overview")}
+              onSelectDetection={(det) => setSelectedDetection(det)}
+              onSelectGateCamera={(camId) => setSelectedGateCameraId(camId)}
+            />
+          )}
+
+          {/* ==================== GATE OPERATIONS MODULE ==================== */}
+          {activeSection === "gate-operations" && (
+            <section className="space-y-4" aria-label="Gate Operations Overview">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card p-4">
+                <div>
+                  <h1 className="text-xl font-bold text-foreground">Gate Operations Center</h1>
+                  <p className="text-xs text-muted-foreground">
+                    Click any perimeter gate to open its live camera feed, waiting queue, incident
+                    history, and linked video clips
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => selectNavigation("barrier-gates")}
+                >
+                  Open Barrier Hardware Panel
+                </Button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                {gateMetricsAndAlerts.gateMetrics.map((gate) => (
+                  <button
+                    key={gate.gateId}
+                    type="button"
+                    onClick={() => setSelectedGateCameraId(gate.cameraId)}
+                    className="rounded-xl border border-border/80 bg-card p-4 text-left transition-all hover:border-primary/50 hover:shadow-md"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-bold text-primary">
+                        {gate.gateCode}
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                          gate.status === "Busy"
+                            ? "bg-amber-500/15 text-amber-400"
+                            : gate.status === "Open"
+                              ? "bg-emerald-500/15 text-emerald-500"
+                              : "bg-rose-500/15 text-rose-500"
+                        }`}
+                      >
+                        {gate.status}
+                      </span>
+                    </div>
+                    <h2 className="mt-1.5 text-sm font-semibold text-foreground">{gate.name}</h2>
+                    <p className="text-[11px] text-muted-foreground">
+                      {gate.cameraId} · {gate.zone}
+                    </p>
+                    <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-lg border border-border/60 bg-ops-panel/70 p-2 text-center font-mono">
+                      <div>
+                        <p className="text-[9px] text-muted-foreground">QUEUE</p>
+                        <p className="text-xs font-bold text-amber-400">{gate.queueLength}</p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] text-muted-foreground">WAIT</p>
+                        <p className="text-xs font-bold text-foreground">{gate.avgWaitSeconds}s</p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] text-muted-foreground">IN/OUT</p>
+                        <p className="text-xs font-bold text-emerald-500">
+                          {gate.inCount}/{gate.outCount}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <BarrierGatePanel />
+            </section>
+          )}
+
+          {/* ==================== MOBILE CAPTURE PWA MODULE ==================== */}
+          {activeSection === "mobile-capture" && (
+            <MobileCapturePWA
+              onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "videos")}
             />
           )}
 
@@ -1216,17 +1510,30 @@ export function OperationsDashboardContent() {
           {activeSection === "live-detections" && (
             <LiveDetectionFeed
               onSelectDetection={(det: DetectionRecord) => setSelectedDetection(det)}
+              onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
             />
           )}
 
           {/* ================= CURRENTLY PARKED VIEW ================= */}
-          {activeSection === "currently-parked" && <CurrentlyParkedDashboard />}
+          {activeSection === "currently-parked" && (
+            <CurrentlyParkedDashboard
+              onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
+            />
+          )}
 
           {/* ================= MOVEMENT HISTORY VIEW ================= */}
-          {activeSection === "movement-history" && <VehicleMovementHistory />}
+          {activeSection === "movement-history" && (
+            <VehicleMovementHistory
+              onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "movement_history")}
+            />
+          )}
 
           {/* ================= VEHICLE REGISTRY VIEW ================= */}
-          {activeSection === "vehicle-registry" && <VehicleRegistryPanel />}
+          {activeSection === "vehicle-registry" && (
+            <VehicleRegistryPanel
+              onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
+            />
+          )}
 
           {/* ================= BLACKLIST VIEW ================= */}
           {activeSection === "blacklist" && <BlacklistPanel />}
@@ -1335,6 +1642,33 @@ export function OperationsDashboardContent() {
       {/* Account Login & Shift Sign-In Dialog */}
       <LoginDialog open={isLoginModalOpen} onOpenChange={setIsLoginModalOpen} />
 
+      {/* Vehicle 360-Degree Detail Modal (Overview, Images, Videos, Gate Activity, Security Checks, Movement History) */}
+      <VehicleDetailDrawer
+        plateNumber={vehicleDetailState?.plateNumber ?? null}
+        initialTab={vehicleDetailState?.tab ?? "overview"}
+        open={Boolean(vehicleDetailState)}
+        onOpenChange={(open) => {
+          if (!open) setVehicleDetailState(null);
+        }}
+        onSelectGateCamera={(camId) => {
+          setVehicleDetailState(null);
+          setSelectedGateCameraId(camId);
+        }}
+      />
+
+      {/* Interactive Gate Detail Modal */}
+      <GateDetailDrawer
+        gateMetric={activeGateMetric}
+        open={Boolean(selectedGateCameraId && activeGateMetric)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedGateCameraId(null);
+        }}
+        onSelectVehicle={(plate) => {
+          setSelectedGateCameraId(null);
+          handleOpenVehicleDetail(plate, "overview");
+        }}
+      />
+
       {/* Global Full-Screen Security Emergency Alert Modal */}
       <SecurityAlertModal />
     </div>
@@ -1343,18 +1677,8 @@ export function OperationsDashboardContent() {
 
 export function OperationsDashboard() {
   return (
-    <AuthProvider>
-      <SettingsProvider>
-        <CameraPlatformProvider>
-          <ANPRProvider>
-            <RegistryProvider>
-              <NotificationProvider>
-                <OperationsDashboardContent />
-              </NotificationProvider>
-            </RegistryProvider>
-          </ANPRProvider>
-        </CameraPlatformProvider>
-      </SettingsProvider>
-    </AuthProvider>
+    <PlatformProviders>
+      <OperationsDashboardContent />
+    </PlatformProviders>
   );
 }

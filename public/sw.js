@@ -3,11 +3,12 @@
 // Phase 6: PWA Service Worker with Explicit Security Isolation
 // ============================================================================
 
-const CACHE_NAME = "gatewatch-shell-v7";
+const CACHE_NAME = "gatewatch-shell-v8";
 
 // Static App Shell assets for offline UI navigation
 const STATIC_APP_SHELL = [
   "/",
+  "/capture",
   "/manifest.webmanifest",
   "/favicon.ico",
   "/trustgrid-logo.png",

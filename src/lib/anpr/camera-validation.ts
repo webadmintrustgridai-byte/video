@@ -22,7 +22,14 @@ export const cameraFormSchema = z
       .refine((value) => ipv4OrHostRegex.test(value), {
         message: "Enter a valid IPv4, IPv6, or local hostname (e.g. 192.168.10.25)",
       }),
-    streamType: z.enum(["hls", "webrtc", "rtsp_gateway", "simulated", "uploaded_video"]),
+    streamType: z.enum([
+      "hls",
+      "webrtc",
+      "rtsp_gateway",
+      "simulated",
+      "uploaded_video",
+      "mobile_stream",
+    ]),
     streamUrl: z.string().trim(),
     rtspSourceUrl: z.string().trim().optional(),
     gatewayProtocol: z.enum(["hls", "webrtc"]).optional(),

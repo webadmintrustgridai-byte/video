@@ -2,7 +2,16 @@ export type CameraStatus = "ONLINE" | "OFFLINE" | "CONNECTING" | "LAGGING" | "ER
 
 export type CameraDirection = "Entry" | "Exit" | "Bidirectional";
 
-export type StreamType = "hls" | "webrtc" | "rtsp_gateway" | "simulated" | "uploaded_video";
+export type StreamType =
+  "hls" | "webrtc" | "rtsp_gateway" | "simulated" | "uploaded_video" | "mobile_stream";
+
+export type CameraSourceCategory =
+  | "CCTV Cameras"
+  | "Mobile Phone Streams"
+  | "ANPR Cameras"
+  | "IP Cameras"
+  | "RTSP Streams"
+  | "WebRTC Streams";
 
 export type GatewayProtocol = "hls" | "webrtc";
 
@@ -32,6 +41,7 @@ export interface CameraRecord {
   previewImage?: string;
   uploadedVideoName?: string;
   scene?: string;
+  sourceCategory?: CameraSourceCategory;
   demoDetections?: number;
   createdAt: string;
   updatedAt: string;
@@ -131,6 +141,7 @@ export const STREAM_TYPE_LABELS: Record<StreamType, string> = {
   rtsp_gateway: "RTSP via MediaMTX Gateway",
   simulated: "Simulated CCTV Feed",
   uploaded_video: "Uploaded Test Video",
+  mobile_stream: "Mobile Phone Live Stream",
 };
 
 export const RESOLUTION_PRESETS = [

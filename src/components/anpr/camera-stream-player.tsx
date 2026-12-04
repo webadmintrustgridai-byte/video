@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { CAMERA_SCENE_ASSETS } from "@/lib/anpr/default-cameras";
 import { resolvePlaybackSource } from "@/lib/anpr/gateway";
+import { getMobileMediaStream, subscribeMobileStreams } from "@/lib/anpr/live-mobile-stream";
 import { ExponentialBackoffController } from "@/lib/anpr/reconnect-backoff";
 import type {
   CameraRecord,
@@ -342,6 +343,53 @@ export const CameraStreamPlayer = forwardRef<CameraStreamPlayerHandle, CameraStr
 
       const video = videoRef.current;
       if (!video) return cleanupStreams;
+
+      // ---------------------- Live Mobile Field Camera Stream ----------------------
+      if (resolved.protocol === "mobile_stream") {
+        const attachMobileStream = () => {
+          if (cancelled) return;
+          const liveStream = getMobileMediaStream(camera.cameraId);
+          if (liveStream) {
+            video.srcObject = liveStream;
+            video.muted = muted;
+            void video.play().catch(() => {});
+            backoffRef.current.reset();
+            setRetryInfo(null);
+            setErrorMessage(null);
+            emitTelemetry({
+              status: faultMode === "lagging" ? "LAGGING" : "ONLINE",
+              fps: camera.fps || 30,
+              latencyMs: faultMode === "lagging" ? 1850 : 42,
+              error: null,
+              retryAttempt: 0,
+              nextRetryInMs: null,
+            });
+          } else {
+            video.srcObject = null;
+            setErrorMessage(
+              "Mobile Field Capture stream awaiting broadcast from /capture PWA device.",
+            );
+            emitTelemetry({
+              status: "OFFLINE",
+              fps: 0,
+              latencyMs: 0,
+              error: "Awaiting live mobile PWA stream",
+            });
+          }
+        };
+
+        attachMobileStream();
+        const unsub = subscribeMobileStreams(attachMobileStream);
+        cleanupCallbacks.push(() => {
+          unsub();
+          try {
+            video.srcObject = null;
+          } catch {
+            /* Ignore srcObject reset */
+          }
+        });
+        return cleanupStreams;
+      }
 
       // ---------------------- Uploaded Test Video ----------------------
       if (resolved.protocol === "uploaded_video") {
@@ -752,7 +800,8 @@ export const CameraStreamPlayer = forwardRef<CameraStreamPlayerHandle, CameraStr
     const showVideoElement =
       resolved.protocol === "hls" ||
       resolved.protocol === "webrtc" ||
-      resolved.protocol === "uploaded_video";
+      resolved.protocol === "uploaded_video" ||
+      resolved.protocol === "mobile_stream";
 
     return (
       <div className="relative h-full w-full overflow-hidden bg-muted select-none">

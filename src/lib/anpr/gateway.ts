@@ -8,7 +8,7 @@ export const DEFAULT_GATEWAY_CONFIG: GatewayConfig = {
 };
 
 export interface ResolvedPlaybackSource {
-  protocol: "hls" | "webrtc" | "simulated" | "uploaded_video" | "blocked_rtsp";
+  protocol: "hls" | "webrtc" | "simulated" | "uploaded_video" | "mobile_stream" | "blocked_rtsp";
   playbackUrl: string;
   viaGateway: boolean;
   gatewayProtocol?: GatewayProtocol;
@@ -82,6 +82,14 @@ export function resolvePlaybackSource(
   uploadedBlobUrls: Record<string, string> = {},
 ): ResolvedPlaybackSource {
   const streamUrl = camera.streamUrl.trim();
+
+  if (camera.streamType === "mobile_stream") {
+    return {
+      protocol: "mobile_stream",
+      playbackUrl: streamUrl || `mobile://${camera.cameraId.toLowerCase()}`,
+      viaGateway: false,
+    };
+  }
 
   if (camera.streamType === "simulated") {
     return {

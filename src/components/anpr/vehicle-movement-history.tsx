@@ -17,12 +17,7 @@ import { useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -35,7 +30,11 @@ import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { VehicleMovementRecord } from "@/lib/anpr/registry-types";
 
-export function VehicleMovementHistory() {
+export function VehicleMovementHistory({
+  onSelectVehicle,
+}: {
+  onSelectVehicle?: ((plateNumber: string) => void) | undefined;
+} = {}) {
   const { visits } = useRegistry();
   const { cameras } = useCameraPlatform();
 
@@ -53,7 +52,11 @@ export function VehicleMovementHistory() {
   const filteredVisits = useMemo(() => {
     const q = searchPlate.trim().toLowerCase();
     return visits.filter((v) => {
-      if (cameraFilter !== "ALL" && v.entryCameraId !== cameraFilter && v.exitCameraId !== cameraFilter) {
+      if (
+        cameraFilter !== "ALL" &&
+        v.entryCameraId !== cameraFilter &&
+        v.exitCameraId !== cameraFilter
+      ) {
         return false;
       }
       if (categoryFilter !== "ALL" && v.vehicleCategory !== categoryFilter) {
@@ -109,11 +112,16 @@ export function VehicleMovementHistory() {
       v.status,
     ]);
 
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `vehicle_movement_history_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute(
+      "download",
+      `vehicle_movement_history_${new Date().toISOString().slice(0, 10)}.csv`,
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -128,7 +136,8 @@ export function VehicleMovementHistory() {
             Vehicle Movement History
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            Complete chronological access audit · Inbound/outbound snapshots, durations, fee settlements & overstay tracking
+            Complete chronological access audit · Inbound/outbound snapshots, durations, fee
+            settlements & overstay tracking
           </p>
         </div>
         <Button
@@ -145,7 +154,10 @@ export function VehicleMovementHistory() {
       {/* Multi-faceted Search & Filter Bar */}
       <div className="grid gap-3 rounded-lg border border-border/80 bg-card p-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="relative sm:col-span-2">
-          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+          <Search
+            className="absolute left-3 top-2.5 size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
           <Input
             value={searchPlate}
             onChange={(e) => setSearchPlate(e.target.value)}
@@ -231,7 +243,17 @@ export function VehicleMovementHistory() {
                   return (
                     <tr key={v.id} className="transition-colors hover:bg-ops-panel/50">
                       <td className="px-4 py-3">
-                        <div className="font-mono font-bold text-foreground">{v.plateNumber}</div>
+                        {onSelectVehicle ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectVehicle(v.plateNumber)}
+                            className="font-mono font-bold text-primary hover:underline"
+                          >
+                            {v.plateNumber}
+                          </button>
+                        ) : (
+                          <div className="font-mono font-bold text-foreground">{v.plateNumber}</div>
+                        )}
                         <div className="text-[10px] text-muted-foreground">
                           {v.vehicleColor} · {v.vehicleType}
                         </div>

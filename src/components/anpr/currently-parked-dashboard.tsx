@@ -38,7 +38,10 @@ import {
 import { getStayDurationTier, type OverstayTier } from "@/lib/anpr/movement-engine";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { VehicleMovementRecord } from "@/lib/anpr/registry-types";
-import { vehicleTaggingEngine, type VehicleIntelligenceProfile } from "@/lib/anpr/vehicle-tagging-engine";
+import {
+  vehicleTaggingEngine,
+  type VehicleIntelligenceProfile,
+} from "@/lib/anpr/vehicle-tagging-engine";
 
 function computeElapsedMinutes(entryIso: string, nowMs: number) {
   return Math.max(0, Math.round((nowMs - new Date(entryIso).getTime()) / 60000));
@@ -54,7 +57,11 @@ function formatElapsed(entryIso: string, nowMs: number) {
   return `${mins}m`;
 }
 
-export function CurrentlyParkedDashboard() {
+export function CurrentlyParkedDashboard({
+  onSelectVehicle,
+}: {
+  onSelectVehicle?: ((plateNumber: string) => void) | undefined;
+} = {}) {
   const {
     activeVisits,
     completedVisits,
@@ -69,7 +76,8 @@ export function CurrentlyParkedDashboard() {
   const [tierFilter, setTierFilter] = useState<string>("ALL");
   const [tagFilter, setTagFilter] = useState<string>("ALL");
   const [nowMs, setNowMs] = useState(Date.now());
-  const [selectedVisitForCheckout, setSelectedVisitForCheckout] = useState<VehicleMovementRecord | null>(null);
+  const [selectedVisitForCheckout, setSelectedVisitForCheckout] =
+    useState<VehicleMovementRecord | null>(null);
   const [checkoutNotes, setCheckoutNotes] = useState("");
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
 
@@ -163,7 +171,8 @@ export function CurrentlyParkedDashboard() {
             Currently Parked Vehicles
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            Real-time on-premises vehicle occupancy, duration tracking, overstay detection & entry/exit feeds
+            Real-time on-premises vehicle occupancy, duration tracking, overstay detection &
+            entry/exit feeds
           </p>
         </div>
       </div>
@@ -237,7 +246,10 @@ export function CurrentlyParkedDashboard() {
       {/* Search & Filter Toolbar */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+          <Search
+            className="absolute left-3 top-2.5 size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -248,25 +260,43 @@ export function CurrentlyParkedDashboard() {
         <div className="flex flex-wrap items-center gap-2">
           {/* Overstay Tier Filter */}
           <Select value={tierFilter} onValueChange={setTierFilter}>
-            <SelectTrigger aria-label="Filter by stay duration tier" className="h-9 w-[150px] bg-card text-xs">
+            <SelectTrigger
+              aria-label="Filter by stay duration tier"
+              className="h-9 w-[150px] bg-card text-xs"
+            >
               <SelectValue placeholder="All stay tiers" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL" className="text-xs">All Stay Tiers</SelectItem>
-              <SelectItem value="NORMAL" className="text-xs">Normal (0-2h)</SelectItem>
-              <SelectItem value="EXTENDED" className="text-xs">Extended (2-5h)</SelectItem>
-              <SelectItem value="LONG_STAY" className="text-xs">Long Stay (5-12h)</SelectItem>
-              <SelectItem value="OVERSTAY" className="text-xs">Overstay (&gt;12h)</SelectItem>
+              <SelectItem value="ALL" className="text-xs">
+                All Stay Tiers
+              </SelectItem>
+              <SelectItem value="NORMAL" className="text-xs">
+                Normal (0-2h)
+              </SelectItem>
+              <SelectItem value="EXTENDED" className="text-xs">
+                Extended (2-5h)
+              </SelectItem>
+              <SelectItem value="LONG_STAY" className="text-xs">
+                Long Stay (5-12h)
+              </SelectItem>
+              <SelectItem value="OVERSTAY" className="text-xs">
+                Overstay (&gt;12h)
+              </SelectItem>
             </SelectContent>
           </Select>
 
           {/* Intelligent Tag Filter */}
           <Select value={tagFilter} onValueChange={setTagFilter}>
-            <SelectTrigger aria-label="Filter by vehicle tag" className="h-9 w-[160px] bg-card text-xs">
+            <SelectTrigger
+              aria-label="Filter by vehicle tag"
+              className="h-9 w-[160px] bg-card text-xs"
+            >
               <SelectValue placeholder="All vehicle tags" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL" className="text-xs">All Vehicle Tags</SelectItem>
+              <SelectItem value="ALL" className="text-xs">
+                All Vehicle Tags
+              </SelectItem>
               {availableTags.map((tag) => (
                 <SelectItem key={tag} value={tag} className="text-xs">
                   {tag}
@@ -301,7 +331,19 @@ export function CurrentlyParkedDashboard() {
                 <article key={v.id} className="p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <p className="font-mono text-base font-bold text-foreground">{v.plateNumber}</p>
+                      {onSelectVehicle ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectVehicle(v.plateNumber)}
+                          className="font-mono text-base font-bold text-primary hover:underline"
+                        >
+                          {v.plateNumber}
+                        </button>
+                      ) : (
+                        <p className="font-mono text-base font-bold text-foreground">
+                          {v.plateNumber}
+                        </p>
+                      )}
                       <p className="text-[11px] text-muted-foreground">
                         {v.vehicleColor} · {v.vehicleType}
                       </p>
@@ -310,7 +352,10 @@ export function CurrentlyParkedDashboard() {
                       <Badge variant="outline" className={tierInfo.badgeClass}>
                         {tierInfo.label}
                       </Badge>
-                      <Badge variant="outline" className="text-[10px] bg-ops-panel text-muted-foreground">
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-ops-panel text-muted-foreground"
+                      >
                         {v.vehicleCategory}
                       </Badge>
                     </div>
@@ -446,13 +491,25 @@ export function CurrentlyParkedDashboard() {
                         </button>
                       </td>
                       <td className="px-3 py-2.5 font-mono">
-                        <p className="font-bold text-foreground">{v.plateNumber}</p>
+                        {onSelectVehicle ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectVehicle(v.plateNumber)}
+                            className="font-bold text-primary hover:underline"
+                          >
+                            {v.plateNumber}
+                          </button>
+                        ) : (
+                          <p className="font-bold text-foreground">{v.plateNumber}</p>
+                        )}
                         <p className="text-[10px] text-muted-foreground">
                           {v.vehicleColor} · {v.vehicleType}
                         </p>
                       </td>
                       <td className="px-3 py-2.5">
-                        <p className="font-medium text-foreground">{v.ownerName || "Unregistered"}</p>
+                        <p className="font-medium text-foreground">
+                          {v.ownerName || "Unregistered"}
+                        </p>
                         <p className="text-[10px] text-muted-foreground">
                           {v.departmentOrFlat || "Visitor"}
                         </p>
@@ -486,7 +543,10 @@ export function CurrentlyParkedDashboard() {
                           <span className="font-mono font-semibold tabular-nums text-foreground">
                             {formatElapsed(v.entryTimestamp, nowMs)}
                           </span>
-                          <Badge variant="outline" className={`w-fit text-[10px] ${tierInfo.badgeClass}`}>
+                          <Badge
+                            variant="outline"
+                            className={`w-fit text-[10px] ${tierInfo.badgeClass}`}
+                          >
                             {tierInfo.label}
                           </Badge>
                         </div>
@@ -543,7 +603,19 @@ export function CurrentlyParkedDashboard() {
               latestEntries.map((item) => (
                 <div key={item.id} className="flex items-center justify-between py-2 text-xs">
                   <div>
-                    <span className="font-mono font-bold text-foreground">{item.plateNumber}</span>
+                    {onSelectVehicle ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectVehicle(item.plateNumber)}
+                        className="font-mono font-bold text-primary hover:underline"
+                      >
+                        {item.plateNumber}
+                      </button>
+                    ) : (
+                      <span className="font-mono font-bold text-foreground">
+                        {item.plateNumber}
+                      </span>
+                    )}
                     <span className="ml-2 text-[10px] text-muted-foreground">
                       {item.entryCameraName}
                     </span>
@@ -570,7 +642,19 @@ export function CurrentlyParkedDashboard() {
               latestExits.map((item) => (
                 <div key={item.id} className="flex items-center justify-between py-2 text-xs">
                   <div>
-                    <span className="font-mono font-bold text-foreground">{item.plateNumber}</span>
+                    {onSelectVehicle ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectVehicle(item.plateNumber)}
+                        className="font-mono font-bold text-primary hover:underline"
+                      >
+                        {item.plateNumber}
+                      </button>
+                    ) : (
+                      <span className="font-mono font-bold text-foreground">
+                        {item.plateNumber}
+                      </span>
+                    )}
                     <span className="ml-2 text-[10px] text-muted-foreground">
                       Parked {item.durationFormatted}
                     </span>

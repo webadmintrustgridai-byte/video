@@ -17,7 +17,6 @@ import {
   Plus,
   Radio,
   RefreshCw,
-  Search,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -46,7 +45,6 @@ import { Input } from "@/components/ui/input";
 import { useANPR } from "@/lib/anpr/anpr-context";
 import {
   ALL_VEHICLE_TYPES,
-  normalizeVehicleType,
   VEHICLE_TYPE_LABELS,
   type DetectionRecord,
   type VehicleType,
@@ -59,6 +57,7 @@ import { computeCommandCenterData } from "@/lib/anpr/command-center-engine";
 import type {
   AnalyticsGlobalFilters,
   AnalyticsTimeRange,
+  CommandCenterGateMetric,
   CommandCenterTabId,
   OperationalAnalyticsReportData,
   ReportType,
@@ -74,10 +73,13 @@ import {
   exportReportToPdf,
   generateReportDataset,
 } from "@/lib/anpr/export-service";
+import { evaluateRealTimePlatformAlerts } from "@/lib/anpr/realtime-alerts-engine";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import { useSettings } from "@/lib/anpr/settings-context";
 import { getSupabaseClient } from "@/lib/anpr/supabase-client";
 import type { CameraRecord } from "@/lib/anpr/types";
+import { useOptionalVideoEvidence } from "@/lib/anpr/video-evidence-context";
+import type { InsideOutsideFilterMode } from "@/lib/anpr/video-evidence-types";
 import { CameraStatusBadge } from "./camera-status-badge";
 import { CommandCenterKpiGrid } from "./command-center-kpis";
 import { CommandCenterRightPanel } from "./command-center-right-panel";
@@ -96,6 +98,7 @@ import {
   QueueMonitoringWidget,
 } from "./command-center-visualizations";
 import { MultiCameraWall } from "./multi-camera-wall";
+import { InsideOutsideTrackingBoard, QuickActionCommandStrip } from "./vehicle-tracking-board";
 
 const SAVED_VIEWS_KEY = "gatewatch_saved_command_views_v1";
 
@@ -156,6 +159,11 @@ export function CommandCenterWorkspace({
   onAddCamera,
   onInspectCamera,
   onSelectDetection,
+  onSelectVehicle,
+  onSelectGateMetric,
+  onSelectGateCameraId,
+  onOpenAlertsCenter,
+  onOpenMobileCapture,
   onRunHealthSweep,
 }: {
   initialTab?: CommandCenterTabId | undefined;
@@ -169,6 +177,12 @@ export function CommandCenterWorkspace({
   onAddCamera: () => void;
   onInspectCamera: (cam: CameraRecord) => void;
   onSelectDetection: (detection: DetectionRecord) => void;
+  onSelectVehicle?:
+    ((plateNumber: string, tab?: "overview" | "videos" | "images") => void) | undefined;
+  onSelectGateMetric?: ((gate: CommandCenterGateMetric) => void) | undefined;
+  onSelectGateCameraId?: ((cameraId: string) => void) | undefined;
+  onOpenAlertsCenter?: (() => void) | undefined;
+  onOpenMobileCapture?: (() => void) | undefined;
   onRunHealthSweep: () => void;
 }) {
   const { cameras, healthById, alerts: cameraAlerts } = useCameraPlatform();
@@ -176,8 +190,10 @@ export function CommandCenterWorkspace({
   const { visits, vehicles, blacklist, securityAlerts, barrierGates, auditLogs } = useRegistry();
   const { config, updateConfig } = useSettings();
   const { currentUser, activeRole, hasPermission } = useAuth();
+  const videoEvidence = useOptionalVideoEvidence();
 
   const [activeTab, setActiveTab] = useState<CommandCenterTabId>(initialTab);
+  const [insideOutsideFilter, setInsideOutsideFilter] = useState<InsideOutsideFilterMode>("ALL");
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
@@ -366,47 +382,41 @@ export function CommandCenterWorkspace({
     failureLogs,
   ]);
 
-  const registeredPlatesSet = useMemo(() => {
-    const set = new Set<string>();
-    vehicles
-      .filter((v) => v.status === "Active")
-      .forEach((v) =>
-        set.add((v.normalizedPlate || v.registrationNumber).replace(/\s+/g, "").toUpperCase()),
-      );
-    return set;
-  }, [vehicles]);
+  const realTimeAlertsCount = useMemo(
+    () =>
+      evaluateRealTimePlatformAlerts({
+        gates: commandData?.gatePerformance.gates ?? [],
+        cameras,
+        healthById,
+        cameraAlerts,
+        detections,
+        visits,
+        vehicles,
+        blacklist,
+        securityAlerts,
+        videoEvidence: videoEvidence?.evidenceList ?? [],
+      }).length,
+    [
+      cameras,
+      healthById,
+      cameraAlerts,
+      detections,
+      visits,
+      vehicles,
+      blacklist,
+      securityAlerts,
+      commandData?.gatePerformance.gates,
+      videoEvidence?.evidenceList,
+    ],
+  );
 
-  const visibleDetections = useMemo(() => {
-    const nonDuplicate = detections.filter((d) => !d.isDuplicateSuppressed);
-    const filtered = nonDuplicate.filter((d) => {
-      if (selectedCameraId !== "ALL" && d.cameraId !== selectedCameraId) return false;
-      if (
-        selectedVehicleType !== "ALL" &&
-        normalizeVehicleType(d.vehicleType) !== selectedVehicleType
-      ) {
-        return false;
-      }
-      return true;
-    });
-    const query = searchTerm.trim().toLowerCase();
-    const list = !query
-      ? filtered
-      : filtered.filter((detection) =>
-          [
-            detection.plateNumber,
-            detection.vehicleType,
-            VEHICLE_TYPE_LABELS[normalizeVehicleType(detection.vehicleType)],
-            detection.cameraName,
-            detection.cameraLocation,
-            detection.zone,
-            detection.vehicleColor,
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(query),
-        );
-    return list.slice(0, 8);
-  }, [detections, selectedCameraId, selectedVehicleType, searchTerm]);
+  const insideOutsideSummary = useMemo(() => {
+    const insideCount = visits.filter((v) => v.status === "ACTIVE").length;
+    const outsideCount = visits.filter((v) => v.status === "COMPLETED").length;
+    const queueCount =
+      commandData?.gatePerformance.gates.reduce((acc, g) => acc + g.queueLength, 0) ?? 0;
+    return { insideCount, outsideCount, queueCount };
+  }, [visits, commandData?.gatePerformance.gates]);
 
   const handleSaveCapacity = async (nextCap: number | null) => {
     await updateConfig(
@@ -832,6 +842,27 @@ export function CommandCenterWorkspace({
         </div>
       </section>
 
+      {/* Executive Quick Action Strip */}
+      <QuickActionCommandStrip
+        activeFilter={insideOutsideFilter}
+        insideCount={insideOutsideSummary.insideCount}
+        outsideCount={insideOutsideSummary.outsideCount}
+        alertsCount={realTimeAlertsCount}
+        queueCount={insideOutsideSummary.queueCount}
+        onFilterVehicles={(mode) => {
+          setInsideOutsideFilter((prev) => (prev === mode ? "ALL" : mode));
+          setActiveTab("overview");
+        }}
+        onOpenLiveCameras={() => onNavigateSection("camera-wall")}
+        onOpenAlerts={() => (onOpenAlertsCenter ? onOpenAlertsCenter() : setActiveTab("security"))}
+        onOpenGateQueues={() => setActiveTab("gates")}
+        onOpenReports={() => onNavigateSection("reports")}
+        onOpenHeatMaps={() => setActiveTab("traffic")}
+        onOpenMobileCapture={() =>
+          onOpenMobileCapture ? onOpenMobileCapture() : onNavigateSection("mobile-capture")
+        }
+      />
+
       {/* Main Split: 75% Command Analytics Area + 25% Sticky Right Live Operations Panel */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(290px,1fr)] items-start">
         {/* 75% Main Analytics Command Area */}
@@ -1093,11 +1124,12 @@ export function CommandCenterWorkspace({
                               <button
                                 key={g.cameraId}
                                 type="button"
-                                onClick={() =>
+                                onClick={() => {
                                   setSelectedCameraId((prev) =>
                                     prev === g.cameraId ? "ALL" : g.cameraId,
-                                  )
-                                }
+                                  );
+                                  onSelectGateMetric?.(g);
+                                }}
                                 className="rounded-lg border border-border/70 bg-ops-panel/60 p-2.5 text-left transition-colors hover:border-primary/40"
                               >
                                 <div className="flex items-center justify-between font-mono text-[10px]">
@@ -1121,7 +1153,10 @@ export function CommandCenterWorkspace({
                   <InteractiveGateMap
                     nodes={commandData.gateMapNodes}
                     selectedCameraId={selectedCameraId}
-                    onSelectGateCamera={setSelectedCameraId}
+                    onSelectGateCamera={(camId) => {
+                      setSelectedCameraId(camId);
+                      if (camId !== "ALL") onSelectGateCameraId?.(camId);
+                    }}
                   />
 
                   {/* Live Multi-Camera Wall */}
@@ -1130,116 +1165,32 @@ export function CommandCenterWorkspace({
                     compactHeader
                     onAddCamera={onAddCamera}
                     onInspectCamera={onInspectCamera}
+                    onSelectGate={(cam) => onSelectGateCameraId?.(cam.cameraId)}
+                    {...(onOpenMobileCapture ? { onOpenMobileCapture } : {})}
                   />
 
-                  {/* Live Vehicle Tracker / Recent Vehicle Events + Camera Health Strip */}
-                  <section className="ops-glass-card rounded-xl border border-border/80">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-3.5 sm:px-5">
-                      <div>
-                        <h2 className="text-sm font-semibold text-foreground">
-                          Recent vehicle events
-                        </h2>
-                        <p className="mt-0.5 text-[10px] text-muted-foreground">
-                          Live Vehicle Tracker &amp; ANPR feed · click any plate to inspect OCR
-                          &amp; snapshot
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 md:hidden">
-                        <Search className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                        <Input
-                          id="mobile-event-search"
-                          autoComplete="off"
-                          value={searchTerm}
-                          onChange={(event) => onSearchTermChange(event.target.value)}
-                          placeholder="Search"
-                          aria-label="Search demo vehicle events mobile"
-                          className="h-8 w-32 border-border/70 bg-ops-panel text-xs"
-                        />
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onNavigateSection("live-detections")}
-                        className="hidden text-xs text-muted-foreground hover:text-primary sm:inline-flex"
-                      >
-                        View all
-                        <ArrowRight aria-hidden="true" />
-                      </Button>
-                    </div>
-                    <div className="divide-y divide-border/60">
-                      {visibleDetections.length > 0 ? (
-                        visibleDetections.map((detection) => {
-                          const isKnown = registeredPlatesSet.has(
-                            detection.plateNumber.replace(/\s+/g, "").toUpperCase(),
-                          );
-                          const formattedTime = new Intl.DateTimeFormat("en-IN", {
-                            month: "short",
-                            day: "2-digit",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            second: "2-digit",
-                            hour12: false,
-                          }).format(new Date(detection.detectionTimestamp));
-                          return (
-                            <article
-                              key={detection.id}
-                              onClick={() => onSelectDetection(detection)}
-                              className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 transition-colors hover:bg-ops-panel/60 sm:grid-cols-[minmax(140px,1.2fr)_minmax(95px,0.7fr)_minmax(130px,1fr)_auto] sm:px-5"
-                            >
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                                    {detection.plateNumber}
-                                  </span>
-                                  {isKnown ? (
-                                    <span className="hidden rounded-sm bg-primary/10 px-1.5 py-0.5 text-[8px] uppercase text-primary md:inline">
-                                      Known
-                                    </span>
-                                  ) : (
-                                    <span className="hidden rounded-sm bg-ops-warning/10 px-1.5 py-0.5 text-[8px] uppercase text-ops-warning md:inline">
-                                      Review
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="mt-1 truncate text-[10px] text-muted-foreground">
-                                  {detection.vehicleColor}{" "}
-                                  {VEHICLE_TYPE_LABELS[normalizeVehicleType(detection.vehicleType)]}{" "}
-                                  · {detection.cameraName}
-                                </p>
-                              </div>
-                              <div className="hidden sm:block">
-                                <p className="truncate text-[10px] text-foreground">
-                                  {detection.cameraLocation}
-                                </p>
-                                <p className="mt-1 font-mono text-[9px] text-muted-foreground">
-                                  {detection.cameraId} · {detection.zone}
-                                </p>
-                              </div>
-                              <div className="hidden sm:block">
-                                <p className="font-mono text-[10px] tabular-nums text-foreground">
-                                  {formattedTime}
-                                </p>
-                                <p className="mt-1 text-[9px] text-muted-foreground">
-                                  {detection.verificationStatus.replace(/_/g, " ")}
-                                </p>
-                              </div>
-                              <div className="text-right">
-                                <p className="font-mono text-xs tabular-nums text-foreground">
-                                  {detection.confidence}%
-                                </p>
-                                <p className="mt-1 text-[9px] text-muted-foreground">OCR conf</p>
-                              </div>
-                            </article>
-                          );
-                        })
-                      ) : (
-                        <p className="px-5 py-8 text-center text-xs text-muted-foreground">
-                          No vehicle detection events match that search.
-                        </p>
-                      )}
-                    </div>
-                  </section>
+                  {/* Inside / Outside 1-Click Tracking Board + Unified Vehicle Events */}
+                  <InsideOutsideTrackingBoard
+                    compactOverviewMode
+                    filterMode={insideOutsideFilter}
+                    onFilterModeChange={setInsideOutsideFilter}
+                    searchTerm={searchTerm}
+                    onSearchTermChange={onSearchTermChange}
+                    selectedCameraId={selectedCameraId}
+                    selectedVehicleType={selectedVehicleType}
+                    gateMetrics={commandData.gatePerformance.gates}
+                    onSelectVehicle={(plate, tab) => {
+                      if (onSelectVehicle) {
+                        onSelectVehicle(plate, tab);
+                      } else {
+                        const match = detections.find((d) => d.plateNumber === plate);
+                        if (match) onSelectDetection(match);
+                      }
+                    }}
+                    onSelectDetection={onSelectDetection}
+                    onSelectGateCamera={(camId) => onSelectGateCameraId?.(camId)}
+                    onViewAll={() => onNavigateSection("vehicle-tracking")}
+                  />
 
                   {/* Dynamic Live Camera Health Summary Strip */}
                   <section
@@ -1347,8 +1298,9 @@ export function CommandCenterWorkspace({
             data={commandData.rightPanel}
             onSelectGate={(gate) => {
               setSelectedCameraId((prev) => (prev === gate.cameraId ? "ALL" : gate.cameraId));
-              setActiveTab("gates");
+              onSelectGateMetric?.(gate);
             }}
+            onSelectVehicle={(plate) => onSelectVehicle?.(plate, "overview")}
             onOpenSecurityTab={() => setActiveTab("security")}
             onOpenBarrierControls={() => onNavigateSection("barrier-gates")}
             onOpenCameraHealth={() => onNavigateSection("camera-health")}

@@ -8,11 +8,7 @@
   "orientation": "any",
   "background_color": "#ffffff",
   "theme_color": "#f8fafc",
-  "categories": [
-    "security",
-    "utilities",
-    "productivity"
-  ],
+  "categories": ["security", "utilities", "productivity"],
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -69,6 +65,18 @@
       "short_name": "Alerts",
       "description": "Blacklist and perimeter security alerts",
       "url": "/?section=blacklist",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Mobile Video Capture",
+      "short_name": "Field Capture",
+      "description": "Capture gate videos, images, GPS coordinates, and mobile live streams",
+      "url": "/capture",
       "icons": [
         {
           "src": "/icons/icon-192.png",

@@ -565,7 +565,9 @@ export function CameraFormDialog({ open, onOpenChange, editingCamera }: CameraFo
                         ? "WebRTC WHEP Endpoint or Loopback URL *"
                         : watchStreamType === "hls"
                           ? "HLS Stream URL (.m3u8) *"
-                          : "Simulated Feed Identifier"}
+                          : watchStreamType === "mobile_stream"
+                            ? "Mobile Camera Stream ID *"
+                            : "Simulated Feed Identifier"}
                   </Label>
                   <Input
                     id="cam-stream-url"
@@ -576,7 +578,9 @@ export function CameraFormDialog({ open, onOpenChange, editingCamera }: CameraFo
                           ? "http://localhost:8889/cam-01/whep or webrtc://loopback"
                           : watchStreamType === "hls"
                             ? "https://.../index.m3u8"
-                            : "sim://north-entrance"
+                            : watchStreamType === "mobile_stream"
+                              ? "MOB-GUARD-01"
+                              : "sim://north-entrance"
                     }
                     className="font-mono text-xs"
                     {...form.register("streamUrl")}

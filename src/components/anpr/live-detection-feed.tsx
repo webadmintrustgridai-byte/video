@@ -55,9 +55,11 @@ const VEHICLE_FILTERS: Array<{ value: string; label: string }> = [
 export function LiveDetectionFeed({
   onSelectCamera,
   onSelectDetection,
+  onSelectVehicle,
 }: {
   onSelectCamera?: (cameraId: string) => void;
   onSelectDetection?: (detection: DetectionRecord) => void;
+  onSelectVehicle?: ((plateNumber: string) => void) | undefined;
 }) {
   const {
     detections,
@@ -131,7 +133,8 @@ export function LiveDetectionFeed({
             </Badge>
           </div>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            Continuous vehicle detection, Indian registration plate extraction, confidence scoring, and forensic cropping.
+            Continuous vehicle detection, Indian registration plate extraction, confidence scoring,
+            and forensic cropping.
           </p>
         </div>
 
@@ -163,15 +166,21 @@ export function LiveDetectionFeed({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-lg border border-border/80 bg-card p-3">
           <p className="text-[11px] text-muted-foreground">Total Detections</p>
-          <p className="mt-1 font-mono text-xl font-bold tabular-nums text-foreground">{kpis.total}</p>
+          <p className="mt-1 font-mono text-xl font-bold tabular-nums text-foreground">
+            {kpis.total}
+          </p>
         </div>
         <div className="rounded-lg border border-border/80 bg-card p-3">
           <p className="text-[11px] text-muted-foreground">High Conf (90–100%)</p>
-          <p className="mt-1 font-mono text-xl font-bold tabular-nums text-ops-positive">{kpis.high}</p>
+          <p className="mt-1 font-mono text-xl font-bold tabular-nums text-ops-positive">
+            {kpis.high}
+          </p>
         </div>
         <div className="rounded-lg border border-border/80 bg-card p-3">
           <p className="text-[11px] text-muted-foreground">Medium Conf (75–89%)</p>
-          <p className="mt-1 font-mono text-xl font-bold tabular-nums text-ops-warning">{kpis.med}</p>
+          <p className="mt-1 font-mono text-xl font-bold tabular-nums text-ops-warning">
+            {kpis.med}
+          </p>
         </div>
         <div className="rounded-lg border border-border/80 bg-card p-3">
           <p className="text-[11px] text-muted-foreground">Needs Manual Review (&lt;75%)</p>
@@ -283,9 +292,22 @@ export function LiveDetectionFeed({
                 <div className="p-3.5 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h3 className="font-mono text-base font-bold tracking-wide text-foreground">
-                        {item.plateNumber}
-                      </h3>
+                      {onSelectVehicle ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectVehicle(item.plateNumber);
+                          }}
+                          className="font-mono text-base font-bold tracking-wide text-primary hover:underline"
+                        >
+                          {item.plateNumber}
+                        </button>
+                      ) : (
+                        <h3 className="font-mono text-base font-bold tracking-wide text-foreground">
+                          {item.plateNumber}
+                        </h3>
+                      )}
                       <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
                         <Car className="size-3" aria-hidden="true" />
                         <span>
@@ -315,9 +337,7 @@ export function LiveDetectionFeed({
                       <MapPin className="size-3 shrink-0" aria-hidden="true" />
                       {item.zone} · {item.cameraLocation}
                     </span>
-                    <span className="font-mono">
-                      {item.detectionTimestamp.slice(11, 19)}
-                    </span>
+                    <span className="font-mono">{item.detectionTimestamp.slice(11, 19)}</span>
                   </div>
                 </div>
 

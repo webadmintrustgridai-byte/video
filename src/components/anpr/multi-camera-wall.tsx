@@ -1,7 +1,9 @@
 import {
   Camera,
+  Car,
   ChevronLeft,
   ChevronRight,
+  Circle,
   Download,
   Eye,
   Image as ImageIcon,
@@ -39,16 +41,66 @@ import {
 import { useOptionalANPR } from "@/lib/anpr/anpr-context";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { formatRelativeHeartbeat } from "@/lib/anpr/camera-health-engine";
+import { listActiveMobileStreamIds } from "@/lib/anpr/live-mobile-stream";
 import {
   GRID_SLOT_COUNTS,
   STREAM_TYPE_LABELS,
   type CameraRecord,
+  type CameraSourceCategory,
   type GridLayout,
 } from "@/lib/anpr/types";
+import { useOptionalVideoEvidence } from "@/lib/anpr/video-evidence-context";
 import { CameraStatusBadge, StreamProtocolBadge } from "./camera-status-badge";
 import { CameraStreamPlayer, type CameraStreamPlayerHandle } from "./camera-stream-player";
 
 const GRID_OPTIONS: GridLayout[] = ["1x1", "2x2", "3x3", "4x4"];
+
+const GRID_CAMERA_COUNT_LABEL: Record<GridLayout, string> = {
+  "1x1": "1 Camera",
+  "2x2": "4 Cameras",
+  "3x3": "9 Cameras",
+  "4x4": "16 Cameras",
+};
+
+const SOURCE_FILTER_OPTIONS: CameraSourceCategory[] = [
+  "CCTV Cameras",
+  "Mobile Phone Streams",
+  "ANPR Cameras",
+  "IP Cameras",
+  "RTSP Streams",
+  "WebRTC Streams",
+];
+
+function matchesSourceCategory(
+  camera: CameraRecord,
+  filter: "ALL" | CameraSourceCategory,
+): boolean {
+  if (filter === "ALL") return true;
+  if (camera.sourceCategory === filter) return true;
+  switch (filter) {
+    case "Mobile Phone Streams":
+      return camera.streamType === "mobile_stream";
+    case "RTSP Streams":
+      return camera.streamType === "rtsp_gateway";
+    case "WebRTC Streams":
+      return camera.streamType === "webrtc" || camera.gatewayProtocol === "webrtc";
+    case "ANPR Cameras":
+      return (
+        /anpr|gate|entry|exit|weighbridge/i.test(`${camera.name} ${camera.zone}`) ||
+        camera.streamType === "simulated"
+      );
+    case "IP Cameras":
+      return camera.streamType === "hls" || camera.streamType === "rtsp_gateway";
+    case "CCTV Cameras":
+      return (
+        camera.streamType === "simulated" ||
+        camera.streamType === "uploaded_video" ||
+        camera.streamType === "hls"
+      );
+    default:
+      return true;
+  }
+}
 
 const GRID_CLASS_BY_LAYOUT: Record<GridLayout, string> = {
   "1x1": "grid-cols-1",
@@ -65,7 +117,8 @@ interface CameraMonitorTileProps {
   compact: boolean;
   globalRefreshNonce: number;
   onSelectCamera: (cameraRecordId: string) => void;
-  onInspectDetails?: (camera: CameraRecord) => void;
+  onInspectDetails?: ((camera: CameraRecord) => void) | undefined;
+  onSelectGate?: ((camera: CameraRecord) => void) | undefined;
 }
 
 function CameraMonitorTile({
@@ -77,6 +130,7 @@ function CameraMonitorTile({
   globalRefreshNonce,
   onSelectCamera,
   onInspectDetails,
+  onSelectGate,
 }: CameraMonitorTileProps) {
   const {
     healthById,
@@ -90,8 +144,10 @@ function CameraMonitorTile({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<CameraStreamPlayerHandle | null>(null);
   const anpr = useOptionalANPR();
+  const videoEvidence = useOptionalVideoEvidence();
 
   const [muted, setMuted] = useState(true);
+  const [localRecordingOverride, setLocalRecordingOverride] = useState<boolean | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -108,6 +164,27 @@ function CameraMonitorTile({
   const health = healthById[camera.id];
   const faultMode = faultModes[camera.id] ?? "none";
   const status = health?.status ?? camera.status;
+
+  const isRecording = videoEvidence
+    ? Boolean(videoEvidence.recordingCameraIds[camera.cameraId])
+    : (localRecordingOverride ?? (camera.enabled && status === "ONLINE"));
+
+  const cameraDetectionsCount =
+    anpr?.detections.filter((d) => d.cameraId === camera.cameraId).length ?? 0;
+  const vehicleCount = Math.max(cameraDetectionsCount, camera.demoDetections ?? 0);
+
+  function handleToggleRecording() {
+    if (videoEvidence) {
+      videoEvidence.toggleCameraRecording(camera.cameraId);
+      toast.success(
+        isRecording
+          ? `Paused NVR recording for ${camera.cameraId}`
+          : `Recording active for ${camera.cameraId}`,
+      );
+      return;
+    }
+    setLocalRecordingOverride((prev) => !(prev ?? (camera.enabled && status === "ONLINE")));
+  }
 
   function adjustZoom(delta: number) {
     setZoom((prev) => {
@@ -264,6 +341,19 @@ function CameraMonitorTile({
               streamType={camera.streamType}
               {...(camera.gatewayProtocol ? { gatewayProtocol: camera.gatewayProtocol } : {})}
             />
+            <span
+              className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                isRecording
+                  ? "border-rose-500/40 bg-rose-500/15 text-rose-500"
+                  : "border-border/60 bg-background/85 text-muted-foreground"
+              }`}
+            >
+              <Circle
+                className={`size-2 ${isRecording ? "animate-pulse fill-rose-500 text-rose-500" : "fill-muted-foreground/40 text-muted-foreground"}`}
+                aria-hidden="true"
+              />
+              {isRecording ? "REC" : "IDLE"}
+            </span>
             {zoom > 1 && (
               <span className="rounded-sm border border-primary/40 bg-background/90 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-primary">
                 {zoom.toFixed(1)}× ZOOM
@@ -283,9 +373,38 @@ function CameraMonitorTile({
           </div>
         </div>
 
-        {/* Camera ID Badge bottom-right */}
-        <div className="pointer-events-none absolute bottom-2 right-2 rounded-sm border border-border/60 bg-background/85 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-foreground">
-          {camera.cameraId}
+        {/* Bottom HUD Metadata Strip: Camera Name, Gate Name, Vehicle Count & Camera ID */}
+        <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="max-w-44 truncate rounded-sm border border-border/60 bg-background/88 px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+              {camera.name}
+            </span>
+            {onSelectGate ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectGate(camera);
+                }}
+                className="pointer-events-auto rounded-sm border border-primary/30 bg-background/88 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-primary hover:bg-primary/15"
+                title={`Open Gate Detail for ${camera.zone}`}
+              >
+                {camera.zone}
+              </button>
+            ) : (
+              <span className="rounded-sm border border-border/60 bg-background/88 px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
+                {camera.zone}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 rounded-sm border border-border/60 bg-background/88 px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-foreground">
+              <Car className="size-2.5 text-primary" aria-hidden="true" />
+              {vehicleCount}
+            </span>
+          </div>
+
+          <div className="shrink-0 rounded-sm border border-border/60 bg-background/85 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-foreground">
+            {camera.cameraId}
+          </div>
         </div>
 
         {/* Toggleable Camera Information HUD */}
@@ -448,6 +567,21 @@ function CameraMonitorTile({
           </Button>
           <Button
             type="button"
+            variant={isRecording ? "secondary" : "ghost"}
+            size="icon"
+            className="size-7"
+            title={isRecording ? "Stop recording" : "Start recording"}
+            aria-label={`Toggle recording for ${camera.cameraId}`}
+            aria-pressed={isRecording}
+            onClick={handleToggleRecording}
+          >
+            <Circle
+              className={`size-3 ${isRecording ? "fill-rose-500 text-rose-500" : "text-muted-foreground"}`}
+              aria-hidden="true"
+            />
+          </Button>
+          <Button
+            type="button"
             variant="ghost"
             size="icon"
             className="size-7"
@@ -523,8 +657,10 @@ function CameraMonitorTile({
 interface MultiCameraWallProps {
   clock: string;
   compactHeader?: boolean;
-  onAddCamera?: () => void;
-  onInspectCamera?: (camera: CameraRecord) => void;
+  onAddCamera?: (() => void) | undefined;
+  onInspectCamera?: ((camera: CameraRecord) => void) | undefined;
+  onSelectGate?: ((camera: CameraRecord) => void) | undefined;
+  onOpenMobileCapture?: (() => void) | undefined;
 }
 
 export function MultiCameraWall({
@@ -532,21 +668,30 @@ export function MultiCameraWall({
   compactHeader = false,
   onAddCamera,
   onInspectCamera,
+  onSelectGate,
+  onOpenMobileCapture,
 }: MultiCameraWallProps) {
   const { cameras, zones, snapshots, gridLayout, slotAssignments, setGridLayout, setSlotCamera } =
     useCameraPlatform();
 
   const [zoneFilter, setZoneFilter] = useState<string>("ALL");
+  const [sourceFilter, setSourceFilter] = useState<"ALL" | CameraSourceCategory>("ALL");
   const [page, setPage] = useState(0);
   const [globalRefreshNonce, setGlobalRefreshNonce] = useState(0);
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [isFocusedMode, setIsFocusedMode] = useState(false);
   const [focusedCameraIndex, setFocusedCameraIndex] = useState(0);
+  const [isWallFullscreen, setIsWallFullscreen] = useState(false);
+
+  const activeMobileStreams = listActiveMobileStreamIds();
 
   const filteredCameras = useMemo(() => {
-    if (zoneFilter === "ALL") return cameras;
-    return cameras.filter((c) => c.zone === zoneFilter);
-  }, [cameras, zoneFilter]);
+    return cameras.filter((c) => {
+      const zoneOk = zoneFilter === "ALL" || c.zone === zoneFilter;
+      const sourceOk = matchesSourceCategory(c, sourceFilter);
+      return zoneOk && sourceOk;
+    });
+  }, [cameras, zoneFilter, sourceFilter]);
 
   const slotCount = GRID_SLOT_COUNTS[gridLayout];
   const totalPages = Math.max(1, Math.ceil(filteredCameras.length / slotCount));
@@ -578,7 +723,12 @@ export function MultiCameraWall({
   return (
     <section
       id="camera-wall"
-      className="scroll-mt-24 space-y-3"
+      data-fullscreen-wall={isWallFullscreen ? "true" : "false"}
+      className={
+        isWallFullscreen
+          ? "fixed inset-0 z-50 space-y-3 overflow-y-auto bg-background p-4 sm:p-6"
+          : "scroll-mt-24 space-y-3"
+      }
       aria-label="Multi-camera monitoring wall"
     >
       {/* Toolbar */}
@@ -589,17 +739,26 @@ export function MultiCameraWall({
               <h2 className="text-sm font-semibold text-foreground">Live Camera Wall</h2>
             ) : (
               <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">
-                Multi-Camera Monitoring
+                Live Monitoring Center
               </h1>
             )}
             <span className="inline-flex items-center gap-1.5 rounded-sm bg-secondary px-2 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
               <span className="size-1.5 rounded-full bg-ops-positive" />
               {clock || "--:--:--"}
             </span>
+            <span className="rounded-sm border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary">
+              {GRID_CAMERA_COUNT_LABEL[gridLayout]}
+            </span>
+            {activeMobileStreams.length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-sm border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-500">
+                <Smartphone className="size-3" aria-hidden="true" />
+                {activeMobileStreams.length} Live Phone Stream
+              </span>
+            )}
           </div>
           <p className="mt-1 text-[11px] text-muted-foreground">
-            {filteredCameras.length} camera{filteredCameras.length === 1 ? "" : "s"} available ·{" "}
-            {gridLayout} CCTV layout · HLS, WebRTC, MediaMTX Gateway, Simulated & Uploaded feeds
+            {filteredCameras.length} camera{filteredCameras.length === 1 ? "" : "s"} active · CCTV,
+            Mobile Phone Streams, ANPR, IP Cameras, RTSP & WebRTC streams
           </p>
         </div>
 
@@ -640,6 +799,7 @@ export function MultiCameraWall({
                 variant={gridLayout === option ? "secondary" : "ghost"}
                 size="sm"
                 aria-pressed={gridLayout === option}
+                title={GRID_CAMERA_COUNT_LABEL[option]}
                 onClick={() => handleChangeLayout(option)}
                 className="h-7 px-2 font-mono text-[11px]"
               >
@@ -717,7 +877,77 @@ export function MultiCameraWall({
             <Smartphone className="size-3.5 text-primary" aria-hidden="true" />
             <span>{isFocusedMode ? "Grid Mode" : "Focused View"}</span>
           </Button>
+
+          <Button
+            type="button"
+            variant={isWallFullscreen ? "secondary" : "outline"}
+            size="sm"
+            className="h-8 gap-1.5 text-xs"
+            onClick={() => setIsWallFullscreen((prev) => !prev)}
+          >
+            {isWallFullscreen ? (
+              <Minimize2 className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="size-3.5" aria-hidden="true" />
+            )}
+            <span>{isWallFullscreen ? "Exit Full Wall" : "Full Screen Wall"}</span>
+          </Button>
+
+          {onOpenMobileCapture && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 border-emerald-500/40 text-xs text-emerald-500 hover:bg-emerald-500/10"
+              onClick={onOpenMobileCapture}
+            >
+              <Smartphone className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Phone Stream</span>
+            </Button>
+          )}
         </div>
+      </div>
+
+      {/* Stream Source Category Filter Bar */}
+      <div
+        className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/70 bg-ops-panel/70 p-2"
+        role="group"
+        aria-label="Filter monitoring wall by stream source"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setSourceFilter("ALL");
+            setPage(0);
+          }}
+          className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+            sourceFilter === "ALL"
+              ? "bg-primary text-primary-foreground"
+              : "border border-border/70 bg-card text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          All Sources ({cameras.length})
+        </button>
+        {SOURCE_FILTER_OPTIONS.map((src) => {
+          const count = cameras.filter((c) => matchesSourceCategory(c, src)).length;
+          return (
+            <button
+              key={src}
+              type="button"
+              onClick={() => {
+                setSourceFilter(src);
+                setPage(0);
+              }}
+              className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                sourceFilter === src
+                  ? "bg-primary text-primary-foreground"
+                  : "border border-border/70 bg-card text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {src} ({count})
+            </button>
+          );
+        })}
       </div>
 
       {/* Main View: Single-Camera Focused Mode or Multi-Camera Grid */}
@@ -733,9 +963,7 @@ export function MultiCameraWall({
                 className="h-9 px-3 gap-1 min-w-[44px]"
                 disabled={filteredCameras.length <= 1}
                 onClick={() =>
-                  setFocusedCameraIndex((idx) =>
-                    idx <= 0 ? filteredCameras.length - 1 : idx - 1,
-                  )
+                  setFocusedCameraIndex((idx) => (idx <= 0 ? filteredCameras.length - 1 : idx - 1))
                 }
               >
                 <ChevronLeft className="size-4" />
@@ -748,16 +976,15 @@ export function MultiCameraWall({
                 className="h-9 px-3 gap-1 min-w-[44px]"
                 disabled={filteredCameras.length <= 1}
                 onClick={() =>
-                  setFocusedCameraIndex((idx) =>
-                    idx >= filteredCameras.length - 1 ? 0 : idx + 1,
-                  )
+                  setFocusedCameraIndex((idx) => (idx >= filteredCameras.length - 1 ? 0 : idx + 1))
                 }
               >
                 <span className="hidden sm:inline text-xs">Next</span>
                 <ChevronRight className="size-4" />
               </Button>
               <span className="font-mono text-xs font-semibold text-foreground px-1">
-                Camera {Math.min(focusedCameraIndex + 1, filteredCameras.length)} of {filteredCameras.length}
+                Camera {Math.min(focusedCameraIndex + 1, filteredCameras.length)} of{" "}
+                {filteredCameras.length}
               </span>
             </div>
 
@@ -769,7 +996,10 @@ export function MultiCameraWall({
                   if (idx >= 0) setFocusedCameraIndex(idx);
                 }}
               >
-                <SelectTrigger aria-label="Select camera feed" className="h-9 w-full sm:w-64 bg-card text-xs">
+                <SelectTrigger
+                  aria-label="Select camera feed"
+                  className="h-9 w-full sm:w-64 bg-card text-xs"
+                >
                   <SelectValue placeholder="Switch camera..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -818,6 +1048,7 @@ export function MultiCameraWall({
                 if (idx >= 0) setFocusedCameraIndex(idx);
               }}
               {...(onInspectCamera ? { onInspectDetails: onInspectCamera } : {})}
+              {...(onSelectGate ? { onSelectGate } : {})}
             />
           ) : (
             <div className="rounded-lg border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
@@ -844,6 +1075,7 @@ export function MultiCameraWall({
                 globalRefreshNonce={globalRefreshNonce}
                 onSelectCamera={(camId) => setSlotCamera(slotIndex, camId)}
                 {...(onInspectCamera ? { onInspectDetails: onInspectCamera } : {})}
+                {...(onSelectGate ? { onSelectGate } : {})}
               />
             ) : (
               <div

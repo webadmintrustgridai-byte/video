@@ -128,6 +128,10 @@ const STREAM_BADGE_MAP: Record<StreamType, { short: string; className: string }>
     short: "CLIP",
     className: "border-border bg-secondary text-foreground",
   },
+  mobile_stream: {
+    short: "MOBILE LIVE",
+    className: "border-emerald-400/35 bg-emerald-400/10 text-emerald-300",
+  },
 };
 
 export function StreamProtocolBadge({
