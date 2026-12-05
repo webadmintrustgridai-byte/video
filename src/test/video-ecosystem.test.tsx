@@ -595,6 +595,26 @@ describe("Enterprise Video Analytics Ecosystem", () => {
         ["Log_ID", "Timestamp", "Event_Type", "Source", "Status", "Error_Message"],
         ["L-1", "2026-12-04T09:00:00Z", "INFO", "Init", "OK", "Legacy init"],
       ]),
+      new MockSheet("DB_1_Candidates", [
+        ["Candidate_ID", "Name"],
+        ["C-01", "Sample Candidate"],
+      ]),
+      new MockSheet("DB_2_Academic_Profile", [
+        ["Candidate_ID", "Degree"],
+        ["C-01", "B.Tech"],
+      ]),
+      new MockSheet("DB_3_Candidate_Activities", [
+        ["Activity_ID", "Title"],
+        ["A-01", "Hackathon"],
+      ]),
+      new MockSheet("DB_4_Entrance_Exams", [
+        ["Exam_ID", "Score"],
+        ["E-01", 95],
+      ]),
+      new MockSheet("DB_5_Assessment_Master", [
+        ["Assessment_ID", "Result"],
+        ["AS-01", "Pass"],
+      ]),
     ];
 
     const propMap = new Map<string, string>();

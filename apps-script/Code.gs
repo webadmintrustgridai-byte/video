@@ -1,5 +1,5 @@
 /**
- * Gatewatch ANPR & Video Intelligence Platform (v5.0.0)
+ * Gatewatch ANPR & Video Intelligence Platform (v5.2.0)
  * Consolidated 5-Tab Google Sheets + Apps Script (.gs) Storage Engine
  *
  * 5 Clean Sheet Tabs:
@@ -29,15 +29,8 @@ const ORDERED_CORE_TABS = [
   SHEET_NAMES.SECURITY_AND_ALERTS,
 ];
 
-const LEGACY_UNWANTED_TABS = [
-  "Sheet1", "Sheet2", "VEHICLE_MASTER", "VEHICLE_DETECTIONS", "DAILY_INGRESS_EGRESS",
-  "CURRENTLY_PARKED", "DAILY_REPORT", "WEEKLY_REPORT", "VEHICLE_TAGS", "SYSTEM_LOGS",
-  "Cameras", "CameraHealthLogs", "CameraAlerts", "BLACKLIST", "SECURITY_ALERTS",
-  "BARRIER_GATES", "SECURITY_AUDIT",
-];
-
 const DRIVE_EVIDENCE_FOLDER_NAME = "Gatewatch_Video_Evidence";
-const SCHEMA_CLEANUP_PROP = "GATEWATCH_SCHEMA_V5_CLEANED";
+const SCHEMA_CLEANUP_PROP = "GATEWATCH_SCHEMA_V5_2_ANPR_ONLY";
 const AUTHORIZED_COLLABORATORS = ["poojasri.trustgrid@gmail.com"];
 
 const SCRIPT_STORES = {
@@ -114,13 +107,17 @@ function initializeDatabase() {
 
   return {
     ok: true,
-    version: "5.0.0",
+    version: "5.2.0",
     spreadsheetId: ss.getId(),
     spreadsheetName: ss.getName(),
     activeSheets: ORDERED_CORE_TABS,
     migratedRecords: cleanup.migratedRecords,
     removedUnwantedTabs: cleanup.removedTabs,
   };
+}
+
+function removeAssessmentTabs() {
+  return initializeDatabase();
 }
 
 function cleanupUnwantedTabs() {
@@ -324,12 +321,35 @@ function migrateAndRemoveUnwantedTabs_(ss) {
     saveJsonStore_(SCRIPT_STORES.SYSTEM_LOGS, loadJsonStore_(SCRIPT_STORES.SYSTEM_LOGS).concat(oldLogs.slice(-60)), 80);
   }
 
-  ss.getSheets().forEach(function (sheet) {
+  // Activate VEHICLES first, then strictly delete EVERY non-ANPR tab
+  // (including DB_1_Candidates, DB_2_Academic_Profile, DB_3_Candidate_Activities,
+  // DB_4_Entrance_Exams, DB_5_Assessment_Master, Sheet1, and any other unrelated tabs)
+  const anchorSheet = ss.getSheetByName(SHEET_NAMES.VEHICLES);
+  if (anchorSheet) {
+    try { ss.setActiveSheet(anchorSheet); } catch (_e) {}
+  }
+
+  ss.getSheets().slice().forEach(function (sheet) {
     const name = sheet.getName();
     if (ORDERED_CORE_TABS.indexOf(name) !== -1) return;
-    if ((LEGACY_UNWANTED_TABS.indexOf(name) !== -1 || sheet.getLastRow() === 0) && ss.getSheets().length > ORDERED_CORE_TABS.length) {
-      try { ss.deleteSheet(sheet); removedTabs.push(name); } catch (_e) {}
-    }
+    if (ss.getSheets().length <= ORDERED_CORE_TABS.length) return;
+
+    try {
+      if (sheet.isSheetHidden && sheet.isSheetHidden()) sheet.showSheet();
+    } catch (_hErr) {}
+
+    try {
+      if (sheet.getProtections && SpreadsheetApp.ProtectionType) {
+        sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) {
+          if (p.canEdit()) p.remove();
+        });
+      }
+    } catch (_pErr) {}
+
+    try {
+      ss.deleteSheet(sheet);
+      removedTabs.push(name);
+    } catch (_delErr) {}
   });
 
   return { migratedRecords: migrated, removedTabs: removedTabs };
@@ -376,7 +396,7 @@ function doGet(e) {
         return jsonResponse_({
           ok: true,
           service: "Gatewatch ANPR Consolidated 5-Tab + .gs Storage Engine",
-          version: "5.0.0",
+          version: "5.2.0",
           timestamp: new Date().toISOString(),
           databaseName: "ANPR_VEHICLE_MONITORING_DATABASE",
           activeSheets: ORDERED_CORE_TABS,
