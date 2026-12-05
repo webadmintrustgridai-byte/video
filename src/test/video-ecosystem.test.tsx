@@ -296,77 +296,49 @@ describe("Enterprise Video Analytics Ecosystem", () => {
     });
   });
 
-  it("supports Quick Actions, 1-Click Inside/Outside filtering, 6-Tab Vehicle Detail, and Full Screen Camera Wall", async () => {
+  it("supports Operations Quick Filters, 7-Tab Vehicle Detail Dossier, and Full Screen Camera Wall", async () => {
     render(<OperationsDashboard />);
 
-    // Quick Action Command Strip buttons exist
-    const quickStrip = screen.getByLabelText("Quick command actions");
-    expect(
-      within(quickStrip).getByRole("button", { name: /Vehicles Inside/i }),
-    ).toBeInTheDocument();
-    expect(
-      within(quickStrip).getByRole("button", { name: /Vehicles Outside/i }),
-    ).toBeInTheDocument();
-    expect(within(quickStrip).getByRole("button", { name: /Live Cameras/i })).toBeInTheDocument();
-    expect(
-      within(quickStrip).getByRole("button", { name: /Security Alerts/i }),
-    ).toBeInTheDocument();
-    expect(within(quickStrip).getByRole("button", { name: /Gate Queues/i })).toBeInTheDocument();
-    expect(
-      within(quickStrip).getByRole("button", { name: /Mobile Capture PWA/i }),
-    ).toBeInTheDocument();
+    // Quick Action Toggles exist in Operations Tab
+    const quickBar = screen.getByRole("region", { name: "Quick Action Toggles" });
+    expect(within(quickBar).getByRole("button", { name: "Inside" })).toBeInTheDocument();
+    expect(within(quickBar).getByRole("button", { name: "Outside" })).toBeInTheDocument();
+    expect(within(quickBar).getByRole("button", { name: "Waiting" })).toBeInTheDocument();
+    expect(within(quickBar).getByRole("button", { name: "Overstayed" })).toBeInTheDocument();
+    expect(within(quickBar).getByRole("button", { name: "Blocked" })).toBeInTheDocument();
 
-    // Clicking Quick Action "Vehicles Inside" immediately opens the friendly Spotlight Panel below it
-    const vehiclesInsideBtn = within(quickStrip).getByRole("button", { name: /Vehicles Inside/i });
-    fireEvent.click(vehiclesInsideBtn);
-    const spotlight = await screen.findByRole("region", { name: "Quick action results" });
-    expect(within(spotlight).getByText("Vehicles Currently Inside Premises")).toBeInTheDocument();
-    expect(
-      within(spotlight).getAllByRole("button", { name: "View Profile" }).length,
-    ).toBeGreaterThan(0);
-    fireEvent.click(within(spotlight).getByRole("button", { name: /Close quick filter view/i }));
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("region", { name: "Quick action results" }),
-      ).not.toBeInTheDocument(),
-    );
-
-    // 1-click Inside / Outside tracking toggle works
-    const insideToggle = screen.getByRole("button", { name: "Currently Inside" });
+    // 1-click Inside / All Vehicles toggle works
+    const insideToggle = within(quickBar).getByRole("button", { name: "Inside" });
     fireEvent.click(insideToggle);
     expect(insideToggle).toHaveAttribute("aria-pressed", "true");
 
-    // Reset back to All Vehicles so seed plates are visible
-    fireEvent.click(screen.getByRole("button", { name: "All Vehicles" }));
+    fireEvent.click(within(quickBar).getByRole("button", { name: "All Vehicles" }));
 
-    // Clicking any vehicle plate opens the 6-tab Vehicle Detail Modal
-    const plateButton = screen.getByRole("button", { name: "TN 09 CK 1482" });
-    fireEvent.click(plateButton);
+    // Clicking any vehicle opens the 7-tab Vehicle Detail Slide-Over
+    const plateEl = screen.getByText("TN 09 CK 1482");
+    fireEvent.click(plateEl.closest("button") ?? plateEl);
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("tab", { name: /^Overview$/i })).toBeInTheDocument();
-    expect(within(dialog).getByRole("tab", { name: /^Images/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: /^Timeline/i })).toBeInTheDocument();
     expect(within(dialog).getByRole("tab", { name: /^Videos/i })).toBeInTheDocument();
-    expect(within(dialog).getByRole("tab", { name: /^Gate Activity$/i })).toBeInTheDocument();
-    expect(within(dialog).getByRole("tab", { name: /^Security Checks$/i })).toBeInTheDocument();
-    expect(within(dialog).getByRole("tab", { name: /^Movement History/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: /^Images/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: /^Incidents/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: /^Security$/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: /^Gate Activity/i })).toBeInTheDocument();
 
-    // Switch to Videos tab inside Vehicle Detail Dialog
-    fireEvent.click(within(dialog).getByRole("tab", { name: /^Videos/i }));
+    // Top CTA "View All Videos" and Videos tab exist inside Vehicle Details
     expect(within(dialog).getByRole("button", { name: /View All Videos/i })).toBeInTheDocument();
 
-    // Close vehicle detail dialog
+    // Close vehicle detail slide-over
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    // Live Monitoring Wall supports Source Filter, Full Screen Wall, and Return to Overview bar
-    fireEvent.click(within(quickStrip).getByRole("button", { name: /Live Cameras/i }));
+    // Live Camera Wall Slide-Over supports Source Filter & Full Screen Wall
+    fireEvent.click(screen.getByRole("button", { name: /Camera Wall/i }));
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Live Monitoring Center/i })).toBeInTheDocument();
     });
-    expect(
-      screen.getByRole("button", { name: "Return to Dashboard Overview" }),
-    ).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: /Mobile Phone Streams/i })).toBeInTheDocument();
     const fullscreenBtn = screen.getByRole("button", { name: /Full Screen Wall/i });

@@ -115,28 +115,32 @@ describe("HLS.js live player & exponential backoff reconnect", () => {
 });
 
 describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Responsive Layouts", () => {
-  it("preserves Phase 1 Overview, Recent Vehicle Events search, and Video Review dialog", () => {
+  it("preserves Operations Vehicle Activity search and Video Clip Analysis dialog", () => {
     render(<OperationsDashboard />);
 
-    expect(screen.getByText("Operations overview")).toBeInTheDocument();
+    expect(screen.getByText("Vehicle Activity List")).toBeInTheDocument();
     expect(screen.getByText("TN 09 CK 1482")).toBeInTheDocument();
     expect(screen.getByText("KA 03 MN 9091")).toBeInTheDocument();
 
-    // Search filters Phase 1 events cleanly
-    const searchInput = screen.getByLabelText("Search demo vehicle events");
+    // Header search filters active Operations activity list cleanly
+    const searchInput = screen.getByLabelText("Search vehicle or gate events");
     fireEvent.change(searchInput, { target: { value: "KA 03" } });
     expect(screen.getByText("KA 03 MN 9091")).toBeInTheDocument();
     expect(screen.queryByText("TN 09 CK 1482")).not.toBeInTheDocument();
 
-    // Open Phase 1 Video Review dialog
-    fireEvent.click(screen.getByRole("button", { name: /Analyze video/i }));
+    // Open Video Analysis dialog via navigation drawer
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze Video Clip" }));
     expect(screen.getByText("Drop a video clip here")).toBeInTheDocument();
   });
 
-  it("switches multi-camera monitoring grids (1x1, 2x2, 3x3, 4x4) and operates digital zoom, mute, and info HUD", () => {
+  it("switches multi-camera monitoring grids (1x1, 2x2, 3x3, 4x4) and operates digital zoom, mute, and info HUD", async () => {
     render(<OperationsDashboard />);
 
-    const grid = screen.getByTestId("multi-camera-grid");
+    // Open Live Camera Wall slide-over from Live Operations Panel
+    fireEvent.click(screen.getByRole("button", { name: /Camera Wall/i }));
+
+    const grid = await screen.findByTestId("multi-camera-grid");
     expect(grid).toHaveAttribute("data-grid-layout", "2x2");
     expect(screen.getAllByTestId(/^camera-tile-/).length).toBe(4);
 
@@ -176,13 +180,15 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
   it("supports full Camera Management CRUD: Add, Edit, Assign Zone, Enable/Disable, and Delete", async () => {
     render(<OperationsDashboard />);
 
-    // Navigate to Camera management
-    fireEvent.click(screen.getByRole("button", { name: /Camera management/i }));
-    expect(screen.getByRole("heading", { name: "Camera Management" })).toBeInTheDocument();
+    // Open Camera Management via navigation drawer
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Camera Management" }));
+    expect(await screen.findByRole("heading", { name: "Camera Management" })).toBeInTheDocument();
 
     // Add a new camera
     fireEvent.click(screen.getByRole("button", { name: /Add Camera/i }));
-    const dialog = screen.getByRole("dialog");
+    const dialogs = screen.getAllByRole("dialog");
+    const dialog = dialogs[dialogs.length - 1]!;
 
     fireEvent.change(within(dialog).getByLabelText(/Camera ID/i), { target: { value: "CAM-05" } });
     fireEvent.change(within(dialog).getByLabelText(/Camera Name/i), {
@@ -201,38 +207,40 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
     fireEvent.click(within(dialog).getByRole("button", { name: /Register Camera/i }));
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Add New Camera" })).not.toBeInTheDocument();
       expect(screen.getAllByText("South Perimeter ANPR").length).toBeGreaterThan(0);
     });
 
     // Edit newly created camera
-    fireEvent.click(screen.getByRole("button", { name: "Edit CAM-05" }));
-    const editDialog = screen.getByRole("dialog");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit CAM-05" }));
+    const editDialogs = screen.getAllByRole("dialog");
+    const editDialog = editDialogs[editDialogs.length - 1]!;
     fireEvent.change(within(editDialog).getByLabelText(/Camera Name/i), {
       target: { value: "South Perimeter Gate V2" },
     });
     fireEvent.click(within(editDialog).getByRole("button", { name: /Save Camera Changes/i }));
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: /Edit Camera/i })).not.toBeInTheDocument();
       expect(screen.getAllByText("South Perimeter Gate V2").length).toBeGreaterThan(0);
     });
 
     // Assign Zone
-    fireEvent.click(screen.getByRole("button", { name: "Assign zone for CAM-05" }));
-    const zoneDialog = screen.getByRole("dialog");
+    fireEvent.click(await screen.findByRole("button", { name: "Assign zone for CAM-05" }));
+    const zoneDialogs = screen.getAllByRole("dialog");
+    const zoneDialog = zoneDialogs[zoneDialogs.length - 1]!;
     fireEvent.change(within(zoneDialog).getByLabelText(/Building \/ Zone/i), {
       target: { value: "North Tower" },
     });
     fireEvent.click(within(zoneDialog).getByRole("button", { name: /Save Assignment/i }));
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: /Assign Zone/i })).not.toBeInTheDocument();
       expect(screen.getAllByText(/North Tower/).length).toBeGreaterThan(0);
     });
 
     // Disable camera via switch
-    const toggleSwitch = screen.getByRole("switch", { name: "Enable or disable CAM-05" });
+    const toggleSwitch = await screen.findByRole("switch", { name: "Enable or disable CAM-05" });
     fireEvent.click(toggleSwitch);
     await waitFor(() => {
       expect(screen.getAllByText("DISABLED").length).toBeGreaterThan(0);
@@ -254,9 +262,12 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
     // Initially 1 unread alert (CAM-04 seed offline)
     expect(screen.getByTestId("unread-alert-badge")).toHaveTextContent("1");
 
-    // Go to Camera health view
-    fireEvent.click(screen.getByRole("button", { name: /Camera health/i }));
-    expect(screen.getByRole("heading", { name: "Camera Health Monitoring" })).toBeInTheDocument();
+    // Open Notifications -> Open Health Console
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Health Console" }));
+    expect(
+      await screen.findByRole("heading", { name: "Camera Health Monitoring" }),
+    ).toBeInTheDocument();
 
     // Simulate offline drop on CAM-01 (first "Drop" button in diagnostics table)
     const dropButtons = screen.getAllByRole("button", { name: "Drop" });
@@ -266,14 +277,20 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
       expect(screen.getByTestId("unread-alert-badge")).toHaveTextContent("2");
     });
 
-    // Open header notifications popover and verify CAM-01 offline notice
+    // Close the Camera Health Sheet so header controls become active again, then verify Notifications popover
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Camera Health Monitoring" }),
+      ).not.toBeInTheDocument(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
     expect(screen.getAllByText(/CAM-01 \(North entrance\) went OFFLINE/i).length).toBeGreaterThan(
       0,
     );
   });
 
-  it("supports mobile and tablet responsive navigation drawer", () => {
+  it("supports mobile and tablet responsive navigation drawer", async () => {
     render(<OperationsDashboard />);
 
     const openNavBtn = screen.getByRole("button", { name: "Open navigation" });
@@ -282,13 +299,12 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
     const closeBackdrop = screen.getByRole("button", { name: "Close navigation" });
     expect(closeBackdrop).toBeInTheDocument();
 
-    // Navigate via mobile drawer to Gateway & backend
-    const gatewayButtons = screen.getAllByRole("button", { name: /Gateway & backend/i });
-    fireEvent.click(gatewayButtons[gatewayButtons.length - 1]!);
+    // Navigate via mobile drawer to Gateway & Apps Script
+    fireEvent.click(screen.getByRole("button", { name: /Gateway & Apps Script/i }));
 
     expect(
-      screen.getByRole("heading", { name: /Gateway & Apps Script Backend/i }),
-    ).toBeInTheDocument();
+      (await screen.findAllByRole("heading", { name: /Gateway & Apps Script Backend/i })).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Close navigation" })).not.toBeInTheDocument();
   });
 });

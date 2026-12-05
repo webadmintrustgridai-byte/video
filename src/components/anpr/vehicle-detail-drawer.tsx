@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Camera,
   Car,
   CheckCircle2,
@@ -18,20 +19,21 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useANPR } from "@/lib/anpr/anpr-context";
 import { formatDurationHoursMins, normalizePlateKey } from "@/lib/anpr/analytics-engine";
 import { normalizeVehicleType, VEHICLE_TYPE_LABELS } from "@/lib/anpr/anpr-types";
 import { useRegistry } from "@/lib/anpr/registry-context";
+import type { EnterpriseIncidentRecord } from "@/lib/anpr/soc-engine";
 import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
 
 export type VehicleDetailTabId =
-  "overview" | "images" | "videos" | "gate_activity" | "security_checks" | "movement_history";
+  "overview" | "timeline" | "videos" | "images" | "incidents" | "security_checks" | "gate_activity";
 
 const VEHICLE_DETAIL_TABS: Array<{
   id: VehicleDetailTabId;
@@ -39,11 +41,12 @@ const VEHICLE_DETAIL_TABS: Array<{
   icon: typeof Car;
 }> = [
   { id: "overview", label: "Overview", icon: Car },
-  { id: "images", label: "Images", icon: ImageIcon },
+  { id: "timeline", label: "Timeline", icon: History },
   { id: "videos", label: "Videos", icon: FileVideo2 },
+  { id: "images", label: "Images", icon: ImageIcon },
+  { id: "incidents", label: "Incidents", icon: AlertTriangle },
+  { id: "security_checks", label: "Security", icon: ShieldCheck },
   { id: "gate_activity", label: "Gate Activity", icon: DoorOpen },
-  { id: "security_checks", label: "Security Checks", icon: ShieldCheck },
-  { id: "movement_history", label: "Movement History", icon: History },
 ];
 
 export function VehicleDetailDrawer({
@@ -52,12 +55,16 @@ export function VehicleDetailDrawer({
   open,
   onOpenChange,
   onSelectGateCamera,
+  incidents = [],
+  onSelectIncident,
 }: {
   plateNumber: string | null;
   initialTab?: VehicleDetailTabId | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelectGateCamera?: ((cameraId: string) => void) | undefined;
+  incidents?: EnterpriseIncidentRecord[] | undefined;
+  onSelectIncident?: ((incident: EnterpriseIncidentRecord) => void) | undefined;
 }) {
   const { detections } = useANPR();
   const { vehicles, visits, blacklist, securityAlerts, acknowledgeAlert } = useRegistry();
@@ -91,6 +98,9 @@ export function VehicleDetailDrawer({
     const matchingAlerts = securityAlerts.filter(
       (a) => normalizePlateKey(a.vehicleNumber) === plateKey,
     );
+    const matchingIncidents = incidents.filter(
+      (inc) => normalizePlateKey(inc.vehicleNumber) === plateKey,
+    );
     const linkedMedia = getMediaForVehicle(plateNumber);
     const linkedVideos = linkedMedia.filter(
       (m) => m.mediaType === "video" || m.mediaType === "live_mobile_stream",
@@ -109,12 +119,16 @@ export function VehicleDetailDrawer({
 
     const currentStatus =
       matchingBlacklist || regVehicle?.status === "Blacklisted"
-        ? "BLOCKED"
+        ? "Blocked"
         : activeVisit?.isOverstay
-          ? "OVERSTAYED"
-          : activeVisit
-            ? "INSIDE"
-            : "OUTSIDE";
+          ? "Overstayed"
+          : latestDet &&
+              (latestDet.verificationStatus === "manual_verification_required" ||
+                latestDet.verificationStatus === "review_recommended")
+            ? "Waiting"
+            : activeVisit
+              ? "Inside"
+              : "Outside";
 
     const securityStatus = matchingBlacklist
       ? `Blacklisted (${matchingBlacklist.threatLevel})`
@@ -122,8 +136,7 @@ export function VehicleDetailDrawer({
         ? `Denied (${regVehicle.status} Permit)`
         : matchingAlerts.some((a) => a.status === "UNACKNOWLEDGED")
           ? "Security Alert Active"
-          : latestDet?.verificationStatus === "manual_verification_required" ||
-              latestDet?.verificationStatus === "review_recommended"
+          : currentStatus === "Waiting"
             ? "Security Check Pending"
             : "Verified & Cleared";
 
@@ -135,9 +148,71 @@ export function VehicleDetailDrawer({
 
     const gateUsed = latestVisit
       ? latestVisit.exitCameraName
-        ? `${latestVisit.entryCameraName} → ${latestVisit.exitCameraName}`
+        ? `${latestVisit.entryCameraName} -> ${latestVisit.exitCameraName}`
         : latestVisit.entryCameraName
       : latestDet?.cameraName || "N/A";
+
+    const timelineItems: Array<{
+      id: string;
+      kind: string;
+      timestamp: string;
+      title: string;
+      detail: string;
+      tone: "info" | "warning" | "critical" | "positive";
+    }> = [];
+
+    for (const v of matchingVisits) {
+      timelineItems.push({
+        id: `in-${v.id}`,
+        kind: "Entry",
+        timestamp: v.entryTimestamp,
+        title: `Entered via ${v.entryCameraName}`,
+        detail: `Barrier ${v.barrierAction} · ${v.vehicleCategory}`,
+        tone: v.barrierAction === "HELD" ? "critical" : "positive",
+      });
+      if (v.exitTimestamp) {
+        timelineItems.push({
+          id: `out-${v.id}`,
+          kind: "Exit",
+          timestamp: v.exitTimestamp,
+          title: `Exited via ${v.exitCameraName ?? v.entryCameraName}`,
+          detail: `Stay ${v.durationFormatted ?? formatDurationHoursMins(v.durationMinutes ?? 0)}`,
+          tone: "info",
+        });
+      }
+    }
+    for (const d of matchingDetections) {
+      timelineItems.push({
+        id: `det-${d.id}`,
+        kind: "ANPR",
+        timestamp: d.detectionTimestamp,
+        title: `OCR Read ${d.confidence}% at ${d.cameraName}`,
+        detail: d.verificationStatus.replace(/_/g, " "),
+        tone: d.verificationStatus === "manual_verification_required" ? "warning" : "info",
+      });
+    }
+    for (const m of linkedMedia) {
+      timelineItems.push({
+        id: `vid-${m.id}`,
+        kind: m.mediaType === "image" ? "Photo" : "Video",
+        timestamp: m.capturedAt,
+        title: m.title,
+        detail: `${m.incidentCategory} at ${m.gateName}`,
+        tone: "info",
+      });
+    }
+    for (const inc of matchingIncidents) {
+      timelineItems.push({
+        id: `inc-${inc.id}`,
+        kind: inc.severity,
+        timestamp: inc.timestamp,
+        title: `[${inc.category}] ${inc.title}`,
+        detail: inc.description,
+        tone: inc.severity === "Critical" ? "critical" : "warning",
+      });
+    }
+
+    timelineItems.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
     return {
       displayPlate: regVehicle?.registrationNumber ?? latestVisit?.plateNumber ?? plateNumber,
@@ -158,10 +233,12 @@ export function VehicleDetailDrawer({
       matchingDetections,
       matchingBlacklist,
       matchingAlerts,
+      matchingIncidents,
       linkedVideos,
       linkedImages,
       linkedMedia,
       latestDet,
+      timelineItems,
     };
   }, [
     plateNumber,
@@ -171,35 +248,39 @@ export function VehicleDetailDrawer({
     detections,
     blacklist,
     securityAlerts,
+    incidents,
     getMediaForVehicle,
   ]);
 
   if (!open || !plateNumber || !profile) return null;
 
   const statusBadgeClass =
-    profile.currentStatus === "BLOCKED"
-      ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
-      : profile.currentStatus === "OVERSTAYED"
-        ? "border-amber-500/40 bg-amber-500/15 text-amber-400"
-        : profile.currentStatus === "INSIDE"
-          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
-          : "border-cyan-500/40 bg-cyan-500/15 text-cyan-400";
+    profile.currentStatus === "Blocked"
+      ? "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+      : profile.currentStatus === "Overstayed"
+        ? "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+        : profile.currentStatus === "Waiting"
+          ? "border-orange-500/40 bg-orange-500/12 text-orange-700 dark:text-orange-300"
+          : profile.currentStatus === "Inside"
+            ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+            : "border-sky-500/40 bg-sky-500/12 text-sky-700 dark:text-sky-300";
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-w-5xl max-h-[92vh] overflow-y-auto border-border bg-card p-5 text-foreground"
-        aria-label={`Vehicle Detail Page for ${profile.displayPlate}`}
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="w-full overflow-y-auto border-border bg-card p-6 text-foreground sm:max-w-3xl lg:max-w-4xl"
+        aria-label={`Vehicle Details Slide-Over for ${profile.displayPlate}`}
       >
-        <DialogHeader className="border-b border-border/70 pb-4">
+        <SheetHeader className="border-b border-border/70 pb-4 pr-8">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <DialogTitle className="font-mono text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                <SheetTitle className="font-mono text-xl font-bold tracking-tight text-foreground sm:text-2xl">
                   {profile.displayPlate}
-                </DialogTitle>
+                </SheetTitle>
                 <span
-                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold ${statusBadgeClass}`}
+                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ${statusBadgeClass}`}
                 >
                   {profile.currentStatus}
                 </span>
@@ -207,10 +288,10 @@ export function VehicleDetailDrawer({
                   {profile.vehicleColor} {profile.vehicleTypeLabel}
                 </Badge>
               </div>
-              <DialogDescription className="text-xs text-muted-foreground">
-                Complete Vehicle Lifecycle · Entry/Exit Timeline, Gate Activity, Linked Videos,
-                Photos &amp; Security Checks
-              </DialogDescription>
+              <SheetDescription className="text-xs text-muted-foreground">
+                Vehicle Intelligence Dossier · Chronological Timeline, Linked Media, Incidents &amp;
+                Security Clearance
+              </SheetDescription>
             </div>
 
             <Button
@@ -224,10 +305,9 @@ export function VehicleDetailDrawer({
             </Button>
           </div>
 
-          {/* Vehicle Metadata Summary Grid */}
-          <div className="mt-3 grid grid-cols-2 gap-2 text-left sm:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-2.5 text-left sm:grid-cols-4">
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2.5">
-              <p className="text-[9px] uppercase text-muted-foreground">Entry / Exit Time</p>
+              <p className="text-[10px] uppercase text-muted-foreground">Entry / Exit</p>
               <p className="mt-0.5 font-mono text-[11px] font-semibold text-foreground">
                 In:{" "}
                 {profile.entryTime
@@ -244,66 +324,67 @@ export function VehicleDetailDrawer({
                       dateStyle: "short",
                       timeStyle: "short",
                     })
-                  : profile.currentStatus === "INSIDE"
+                  : profile.currentStatus === "Inside"
                     ? "On-Premises"
                     : "—"}
               </p>
             </div>
 
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2.5">
-              <p className="text-[9px] uppercase text-muted-foreground">
-                Current Location &amp; Gate
-              </p>
+              <p className="text-[10px] uppercase text-muted-foreground">Location &amp; Gate</p>
               <p className="mt-0.5 truncate text-[11px] font-semibold text-foreground">
                 <MapPin className="mr-1 inline size-3 text-primary" />
                 {profile.currentLocation}
               </p>
               <p className="truncate font-mono text-[10px] text-muted-foreground">
-                Gate: {profile.gateUsed}
+                {profile.gateUsed}
               </p>
             </div>
 
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2.5">
-              <p className="text-[9px] uppercase text-muted-foreground">Driver Details</p>
+              <p className="text-[10px] uppercase text-muted-foreground">Driver / Owner</p>
               <p className="mt-0.5 truncate text-[11px] font-semibold text-foreground">
                 <User className="mr-1 inline size-3 text-primary" />
                 {profile.driverName}
               </p>
               <p className="truncate font-mono text-[10px] text-muted-foreground">
-                {profile.driverContact} · {profile.departmentOrFlat}
+                {profile.driverContact}
               </p>
             </div>
 
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2.5">
-              <p className="text-[9px] uppercase text-muted-foreground">Security Status</p>
+              <p className="text-[10px] uppercase text-muted-foreground">Security Status</p>
               <p className="mt-0.5 text-[11px] font-semibold text-foreground">
                 {profile.securityStatus}
               </p>
               <p className="font-mono text-[10px] text-muted-foreground">
-                {profile.linkedVideos.length} Videos ·{" "}
-                {profile.linkedImages.length + profile.matchingDetections.length} Images
+                {profile.matchingIncidents.length} Incidents · {profile.linkedVideos.length} Videos
               </p>
             </div>
           </div>
-        </DialogHeader>
+        </SheetHeader>
 
-        {/* 6 Tabs inside Vehicle Page */}
+        {/* 7 Tabs inside Vehicle Details Slide-Over */}
         <nav
           role="tablist"
           aria-label="Vehicle Detail Tabs"
-          className="flex items-center gap-1 overflow-x-auto rounded-lg border border-border/80 bg-ops-panel p-1"
+          className="my-4 flex items-center gap-1 overflow-x-auto rounded-lg border border-border/80 bg-ops-panel p-1"
         >
           {VEHICLE_DETAIL_TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             const count =
-              tab.id === "videos"
-                ? profile.linkedVideos.length
-                : tab.id === "images"
-                  ? profile.linkedImages.length + profile.matchingDetections.length
-                  : tab.id === "movement_history"
-                    ? profile.matchingVisits.length
-                    : undefined;
+              tab.id === "timeline"
+                ? profile.timelineItems.length
+                : tab.id === "videos"
+                  ? profile.linkedVideos.length
+                  : tab.id === "images"
+                    ? profile.linkedImages.length + profile.matchingDetections.length
+                    : tab.id === "incidents"
+                      ? profile.matchingIncidents.length
+                      : tab.id === "gate_activity"
+                        ? profile.matchingVisits.length
+                        : undefined;
             return (
               <button
                 key={tab.id}
@@ -320,7 +401,7 @@ export function VehicleDetailDrawer({
                 <Icon className="size-3.5" />
                 <span>{tab.label}</span>
                 {count !== undefined && (
-                  <span className="rounded bg-background/30 px-1 font-mono text-[10px]">
+                  <span className="rounded bg-background/25 px-1 font-mono text-[10px]">
                     {count}
                   </span>
                 )}
@@ -329,20 +410,20 @@ export function VehicleDetailDrawer({
           })}
         </nav>
 
-        {/* TAB 1: OVERVIEW */}
+        {/* 1. OVERVIEW */}
         {activeTab === "overview" && (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-3 rounded-xl border border-border/70 bg-ops-panel/60 p-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground font-mono">
-                Vehicle Registration &amp; Operational Profile
+              <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Registration &amp; Operational Profile
               </h3>
-              <dl className="grid grid-cols-2 gap-2 text-xs">
+              <dl className="grid grid-cols-2 gap-3 text-xs">
                 <div>
                   <dt className="text-[10px] text-muted-foreground">Vehicle Number</dt>
                   <dd className="font-mono font-bold text-foreground">{profile.displayPlate}</dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] text-muted-foreground">Classification</dt>
+                  <dt className="text-[10px] text-muted-foreground">Type</dt>
                   <dd className="font-semibold text-foreground">{profile.vehicleTypeLabel}</dd>
                 </div>
                 <div>
@@ -353,21 +434,21 @@ export function VehicleDetailDrawer({
                 </div>
                 <div>
                   <dt className="text-[10px] text-muted-foreground">Total Logged Visits</dt>
-                  <dd className="font-mono font-bold text-cyan-400">
+                  <dd className="font-mono font-bold text-primary">
                     {profile.matchingVisits.length}
                   </dd>
                 </div>
               </dl>
               {profile.regVehicle?.notes && (
-                <p className="rounded border border-border/60 bg-card/60 p-2 text-[11px] text-muted-foreground">
+                <p className="rounded border border-border/60 bg-card/70 p-2.5 text-[11px] text-muted-foreground">
                   {profile.regVehicle.notes}
                 </p>
               )}
               {profile.matchingBlacklist && (
-                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
-                  <p className="font-mono font-bold uppercase flex items-center gap-1.5">
+                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-300">
+                  <p className="flex items-center gap-1.5 font-mono font-bold uppercase">
                     <ShieldAlert className="size-4" />
-                    ACTIVE BLACKLIST HOLD ({profile.matchingBlacklist.threatLevel})
+                    Active Blacklist Hold ({profile.matchingBlacklist.threatLevel})
                   </p>
                   <p className="mt-1">{profile.matchingBlacklist.reason}</p>
                 </div>
@@ -375,8 +456,8 @@ export function VehicleDetailDrawer({
             </div>
 
             <div className="space-y-3 rounded-xl border border-border/70 bg-ops-panel/60 p-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground font-mono">
-                Latest ANPR Snapshot Preview
+              <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Latest ANPR Snapshot
               </h3>
               {profile.latestDet?.vehicleSnapshotUrl || profile.linkedImages[0]?.thumbnailUrl ? (
                 <img
@@ -401,53 +482,52 @@ export function VehicleDetailDrawer({
           </div>
         )}
 
-        {/* TAB 2: IMAGES */}
-        {activeTab === "images" && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {profile.linkedImages.map((img) => (
-              <div
-                key={img.id}
-                className="rounded-xl border border-border/70 bg-ops-panel/60 p-2.5 space-y-1.5"
-              >
-                <img
-                  src={img.thumbnailUrl || img.mediaUrl}
-                  alt={img.title}
-                  className="aspect-video w-full rounded-lg border border-border object-cover"
-                />
-                <p className="truncate text-xs font-semibold text-foreground">{img.title}</p>
-                <p className="font-mono text-[10px] text-muted-foreground">
-                  {img.gateName} · {img.dateStr} {img.timeStr}
-                </p>
-              </div>
-            ))}
-            {profile.matchingDetections.map((det) => (
-              <div
-                key={det.id}
-                className="rounded-xl border border-border/70 bg-ops-panel/60 p-2.5 space-y-1.5"
-              >
-                <img
-                  src={det.vehicleSnapshotUrl}
-                  alt={`${det.plateNumber} at ${det.cameraName}`}
-                  className="aspect-video w-full rounded-lg border border-border object-cover"
-                />
-                <p className="truncate text-xs font-semibold text-foreground">
-                  ANPR Optical Frame ({det.confidence}% OCR)
-                </p>
-                <p className="font-mono text-[10px] text-muted-foreground">
-                  {det.cameraId} · {det.cameraName} ·{" "}
-                  {new Date(det.detectionTimestamp).toLocaleString("en-IN")}
-                </p>
-              </div>
-            ))}
-            {profile.linkedImages.length === 0 && profile.matchingDetections.length === 0 && (
-              <p className="col-span-full py-8 text-center text-xs text-muted-foreground">
-                No images recorded for {profile.displayPlate} yet.
+        {/* 2. TIMELINE */}
+        {activeTab === "timeline" && (
+          <div className="space-y-2.5">
+            {profile.timelineItems.length > 0 ? (
+              profile.timelineItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-start justify-between gap-3 rounded-lg border border-border/70 bg-ops-panel/60 px-3.5 py-2.5 text-xs"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className={`font-mono text-[9px] uppercase ${
+                          item.tone === "critical"
+                            ? "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                            : item.tone === "warning"
+                              ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                              : item.tone === "positive"
+                                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                : "border-primary/40 bg-primary/10 text-primary"
+                        }`}
+                      >
+                        {item.kind}
+                      </Badge>
+                      <span className="font-semibold text-foreground">{item.title}</span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">{item.detail}</p>
+                  </div>
+                  <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                    {new Date(item.timestamp).toLocaleString("en-IN", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p className="py-8 text-center text-xs text-muted-foreground">
+                No chronological events recorded for {profile.displayPlate}.
               </p>
             )}
           </div>
         )}
 
-        {/* TAB 3: VIDEOS */}
+        {/* 3. VIDEOS */}
         {activeTab === "videos" && (
           <div className="space-y-3">
             {profile.linkedVideos.length > 0 ? (
@@ -455,7 +535,7 @@ export function VehicleDetailDrawer({
                 {profile.linkedVideos.map((vid) => (
                   <article
                     key={vid.id}
-                    className="rounded-xl border border-border/70 bg-ops-panel/70 p-3 space-y-2"
+                    className="space-y-2 rounded-xl border border-border/70 bg-ops-panel/70 p-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <Badge variant="outline" className="font-mono text-[9px] uppercase">
@@ -480,11 +560,6 @@ export function VehicleDetailDrawer({
                       </span>
                       <span>By: {vid.operatorName}</span>
                     </div>
-                    {(vid.incidentRemarks || vid.notes) && (
-                      <p className="text-[11px] text-muted-foreground">
-                        {vid.incidentRemarks || vid.notes}
-                      </p>
-                    )}
                   </article>
                 ))}
               </div>
@@ -495,64 +570,114 @@ export function VehicleDetailDrawer({
                   No videos linked to {profile.displayPlate} yet
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Capture or upload video from the Mobile Capture PWA and attach this vehicle plate.
+                  Capture or upload clips in the Mobile Capture PWA and tag this plate.
                 </p>
               </div>
             )}
           </div>
         )}
 
-        {/* TAB 4: GATE ACTIVITY */}
-        {activeTab === "gate_activity" && (
-          <div className="space-y-2">
-            {profile.matchingVisits.length > 0 ? (
-              profile.matchingVisits.map((v) => (
-                <div
-                  key={v.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-ops-panel/60 px-3.5 py-2.5 text-xs"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onOpenChange(false);
-                          onSelectGateCamera?.(v.entryCameraId);
-                        }}
-                        className="font-mono font-bold text-primary hover:underline"
-                      >
-                        {v.entryCameraName} ({v.entryCameraId})
-                      </button>
-                      {v.exitCameraName && (
-                        <>
-                          <span className="text-muted-foreground">→</span>
-                          <span className="font-mono font-semibold text-emerald-400">
-                            {v.exitCameraName}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <p className="mt-1 font-mono text-[10px] text-muted-foreground">
-                      Entered {new Date(v.entryTimestamp).toLocaleString("en-IN")}
-                      {v.exitTimestamp
-                        ? ` · Exited ${new Date(v.exitTimestamp).toLocaleString("en-IN")}`
-                        : " · Still inside perimeter"}
-                    </p>
-                  </div>
-                  <Badge variant="outline" className="font-mono text-[10px]">
-                    Barrier: {v.barrierAction}
-                  </Badge>
-                </div>
-              ))
-            ) : (
-              <p className="py-8 text-center text-xs text-muted-foreground">
-                No gate crossing records found for {profile.displayPlate}.
+        {/* 4. IMAGES */}
+        {activeTab === "images" && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {profile.linkedImages.map((img) => (
+              <div
+                key={img.id}
+                className="space-y-1.5 rounded-xl border border-border/70 bg-ops-panel/60 p-2.5"
+              >
+                <img
+                  src={img.thumbnailUrl || img.mediaUrl}
+                  alt={img.title}
+                  className="aspect-video w-full rounded-lg border border-border object-cover"
+                />
+                <p className="truncate text-xs font-semibold text-foreground">{img.title}</p>
+                <p className="font-mono text-[10px] text-muted-foreground">
+                  {img.gateName} · {img.dateStr} {img.timeStr}
+                </p>
+              </div>
+            ))}
+            {profile.matchingDetections.map((det) => (
+              <div
+                key={det.id}
+                className="space-y-1.5 rounded-xl border border-border/70 bg-ops-panel/60 p-2.5"
+              >
+                <img
+                  src={det.vehicleSnapshotUrl}
+                  alt={`${det.plateNumber} at ${det.cameraName}`}
+                  className="aspect-video w-full rounded-lg border border-border object-cover"
+                />
+                <p className="truncate text-xs font-semibold text-foreground">
+                  ANPR Frame ({det.confidence}% OCR)
+                </p>
+                <p className="font-mono text-[10px] text-muted-foreground">
+                  {det.cameraId} · {det.cameraName} ·{" "}
+                  {new Date(det.detectionTimestamp).toLocaleString("en-IN")}
+                </p>
+              </div>
+            ))}
+            {profile.linkedImages.length === 0 && profile.matchingDetections.length === 0 && (
+              <p className="col-span-full py-8 text-center text-xs text-muted-foreground">
+                No images recorded for {profile.displayPlate} yet.
               </p>
             )}
           </div>
         )}
 
-        {/* TAB 5: SECURITY CHECKS */}
+        {/* 5. INCIDENTS */}
+        {activeTab === "incidents" && (
+          <div className="space-y-2.5">
+            {profile.matchingIncidents.length > 0 ? (
+              profile.matchingIncidents.map((inc) => (
+                <div
+                  key={inc.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-ops-panel/60 px-3.5 py-3 text-xs"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[10px] text-muted-foreground">{inc.id}</span>
+                      <Badge
+                        variant="outline"
+                        className={`font-mono text-[9px] uppercase ${
+                          inc.severity === "Critical"
+                            ? "border-rose-500/40 bg-rose-500/12 text-rose-600 dark:text-rose-300"
+                            : "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                        }`}
+                      >
+                        {inc.severity}
+                      </Badge>
+                      <span className="font-semibold text-foreground">{inc.category}</span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">{inc.description}</p>
+                    <p className="font-mono text-[10px] text-muted-foreground">
+                      {inc.gateName} · Assigned: {inc.assignedUser} · {inc.status}
+                    </p>
+                  </div>
+                  {onSelectIncident && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() => {
+                        onOpenChange(false);
+                        onSelectIncident(inc);
+                      }}
+                    >
+                      Inspect Incident
+                    </Button>
+                  )}
+                </div>
+              ))
+            ) : (
+              <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="size-4" />
+                <span>No open or historical incidents linked to {profile.displayPlate}.</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 6. SECURITY */}
         {activeTab === "security_checks" && (
           <div className="space-y-3">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -567,11 +692,11 @@ export function VehicleDetailDrawer({
               <div className="rounded-lg border border-border/70 bg-ops-panel/60 p-3">
                 <p className="text-[10px] uppercase text-muted-foreground">Blacklist Screening</p>
                 <p className="mt-1 text-xs font-bold text-foreground">
-                  {profile.matchingBlacklist ? "FLAGGED BLACKLIST" : "Clear (No BOLO Hit)"}
+                  {profile.matchingBlacklist ? "Flagged Blacklist" : "Clear (No BOLO Hit)"}
                 </p>
               </div>
               <div className="rounded-lg border border-border/70 bg-ops-panel/60 p-3">
-                <p className="text-[10px] uppercase text-muted-foreground">ANPR Verifications</p>
+                <p className="text-[10px] uppercase text-muted-foreground">ANPR Verification</p>
                 <p className="mt-1 font-mono text-xs font-bold text-foreground">
                   {
                     profile.matchingDetections.filter(
@@ -592,7 +717,7 @@ export function VehicleDetailDrawer({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs"
                 >
                   <div>
-                    <p className="font-mono font-bold text-rose-400">
+                    <p className="font-mono font-bold text-rose-600 dark:text-rose-400">
                       {alert.threatLevel} · {alert.status}
                     </p>
                     <p className="text-foreground">{alert.reason}</p>
@@ -615,73 +740,72 @@ export function VehicleDetailDrawer({
                 </div>
               ))
             ) : (
-              <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-400">
+              <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
                 <CheckCircle2 className="size-4" />
-                <span>Zero active security holds or BOLO alerts for {profile.displayPlate}.</span>
+                <span>Zero active security holds for {profile.displayPlate}.</span>
               </div>
             )}
           </div>
         )}
 
-        {/* TAB 6: MOVEMENT HISTORY */}
-        {activeTab === "movement_history" && (
-          <div className="overflow-x-auto">
+        {/* 7. GATE ACTIVITY */}
+        {activeTab === "gate_activity" && (
+          <div className="space-y-2.5">
             {profile.matchingVisits.length > 0 ? (
-              <table className="w-full min-w-[600px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-border/70 font-mono text-[10px] uppercase text-muted-foreground">
-                    <th className="py-2 pr-3">Session ID</th>
-                    <th className="px-2 py-2">Entry</th>
-                    <th className="px-2 py-2">Exit</th>
-                    <th className="px-2 py-2">Duration</th>
-                    <th className="px-2 py-2">Status</th>
-                    <th className="pl-2 py-2 text-right">Fee</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/50">
-                  {profile.matchingVisits.map((v) => {
-                    const liveMins =
-                      v.durationMinutes ??
-                      Math.max(
-                        1,
-                        Math.round((Date.now() - new Date(v.entryTimestamp).getTime()) / 60000),
-                      );
-                    return (
-                      <tr key={v.id}>
-                        <td className="py-2 pr-3 font-mono text-[11px] font-semibold">{v.id}</td>
-                        <td className="px-2 py-2 font-mono text-[10px]">
-                          {new Date(v.entryTimestamp).toLocaleString("en-IN")}
-                          <div className="text-muted-foreground">{v.entryCameraName}</div>
-                        </td>
-                        <td className="px-2 py-2 font-mono text-[10px]">
-                          {v.exitTimestamp
-                            ? new Date(v.exitTimestamp).toLocaleString("en-IN")
-                            : "Inside"}
-                          {v.exitCameraName && (
-                            <div className="text-muted-foreground">{v.exitCameraName}</div>
-                          )}
-                        </td>
-                        <td className="px-2 py-2 font-mono">
-                          <Clock className="mr-1 inline size-3 text-muted-foreground" />
-                          {v.durationFormatted ?? formatDurationHoursMins(liveMins)}
-                        </td>
-                        <td className="px-2 py-2 font-mono text-[10px]">
-                          {v.isOverstay ? "OVERSTAY" : v.status}
-                        </td>
-                        <td className="pl-2 py-2 text-right font-mono">₹{v.parkingCharge}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              profile.matchingVisits.map((v) => (
+                <div
+                  key={v.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-ops-panel/60 px-3.5 py-2.5 text-xs"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenChange(false);
+                          onSelectGateCamera?.(v.entryCameraId);
+                        }}
+                        className="font-mono font-bold text-primary hover:underline"
+                      >
+                        {v.entryCameraName} ({v.entryCameraId})
+                      </button>
+                      {v.exitCameraName && (
+                        <>
+                          <span className="text-muted-foreground">→</span>
+                          <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                            {v.exitCameraName}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <p className="mt-1 font-mono text-[10px] text-muted-foreground">
+                      Entered {new Date(v.entryTimestamp).toLocaleString("en-IN")} · Dwell{" "}
+                      <Clock className="mx-0.5 inline size-3" />
+                      {v.durationFormatted ??
+                        formatDurationHoursMins(
+                          v.durationMinutes ??
+                            Math.max(
+                              1,
+                              Math.round(
+                                (Date.now() - new Date(v.entryTimestamp).getTime()) / 60000,
+                              ),
+                            ),
+                        )}
+                    </p>
+                  </div>
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    Barrier: {v.barrierAction}
+                  </Badge>
+                </div>
+              ))
             ) : (
               <p className="py-8 text-center text-xs text-muted-foreground">
-                No historical visit sessions recorded for {profile.displayPlate}.
+                No gate crossing records found for {profile.displayPlate}.
               </p>
             )}
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }

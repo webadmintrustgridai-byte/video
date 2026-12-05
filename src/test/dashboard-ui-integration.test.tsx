@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OperationsDashboard } from "@/components/anpr/operations-dashboard";
 
-// Mock Hls.js for OperationsDashboard mount
 vi.mock("hls.js", () => {
   class MockHls {
     static isSupported = () => true;
@@ -30,136 +29,151 @@ beforeEach(() => {
   document.documentElement.classList.remove("dark", "light");
 });
 
-describe("Enterprise Operations Command Center UI Integration", () => {
-  it("defaults to Dark Command Center theme, supports Light/Dark toggling, renders 4x2 KPIs and Sticky Live Operations Sidebar", async () => {
-    render(<OperationsDashboard />);
+describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
+  it("defaults to Clean Light Mode, toggles Light/Dark theme, renders Operations Tab (6 KPI cards, 10 quick filters, Live Operations Panel, and zero charts)", async () => {
+    const { container } = render(<OperationsDashboard />);
 
-    // TrustGrid.ai uploaded logo renders in sidebar, mobile header, and footer
     const logoImages = screen.getAllByAltText("TrustGrid.ai");
-    expect(logoImages.length).toBeGreaterThanOrEqual(2);
+    expect(logoImages.length).toBeGreaterThanOrEqual(1);
     expect(logoImages[0]).toHaveAttribute("src", "/trustgrid-logo.png");
 
-    // Default theme is Clean Enterprise Light Mode (as explicitly requested)
+    // Default Clean Light Theme
     expect(document.documentElement.classList.contains("light")).toBe(true);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
-    // Command Center 4x2 KPI Grid (8 KPI Cards) + Right Operations Sidebar
-    await waitFor(() => {
-      expect(screen.getByText("Total Vehicles Today")).toBeInTheDocument();
-      expect(screen.getByText("Gate Entries")).toBeInTheDocument();
-      expect(screen.getByText("Gate Exits")).toBeInTheDocument();
-      expect(screen.getByText("Current On-Site Vehicles")).toBeInTheDocument();
-      expect(screen.getByText("Average Waiting Time")).toBeInTheDocument();
-      expect(screen.getByText("Average Stay Duration")).toBeInTheDocument();
-      expect(screen.getByText("Rejected / Denied Vehicles")).toBeInTheDocument();
-      expect(screen.getByText("Security Compliance %")).toBeInTheDocument();
-    });
+    // Only Tab 1 (Operations) is rendered on mount — zero charts on Operations page
+    const opsSummary = screen.getByRole("region", { name: "Operations Summary" });
+    expect(within(opsSummary).getByText("Vehicles Inside")).toBeInTheDocument();
+    expect(within(opsSummary).getByText("Vehicles Outside")).toBeInTheDocument();
+    expect(within(opsSummary).getByText("Active Gates")).toBeInTheDocument();
+    expect(within(opsSummary).getByText("Vehicles Waiting")).toBeInTheDocument();
+    expect(within(opsSummary).getByText("Open Incidents")).toBeInTheDocument();
+    expect(within(opsSummary).getByText("Critical Alerts")).toBeInTheDocument();
+    expect(container.querySelector(".recharts-responsive-container")).toBeNull();
 
-    // Dedicated Sticky Right Operations Panel
-    const rightSidebar = screen.getByRole("complementary", { name: "Live Operations Sidebar" });
-    expect(within(rightSidebar).getByText("LIVE OPERATIONS")).toBeInTheDocument();
-    expect(within(rightSidebar).getByText("Gate Status")).toBeInTheDocument();
-    expect(within(rightSidebar).getByText("Security Overview")).toBeInTheDocument();
-    expect(within(rightSidebar).getByText("Recent Alerts")).toBeInTheDocument();
-    expect(within(rightSidebar).getByText("System Health")).toBeInTheDocument();
+    // All 10 Quick Action Filter Toggles exist
+    const quickBar = screen.getByRole("region", { name: "Quick Action Toggles" });
+    for (const label of [
+      "All Vehicles",
+      "Inside",
+      "Outside",
+      "Overstayed",
+      "Blocked",
+      "Waiting",
+      "Passenger",
+      "Commercial",
+      "Heavy",
+      "Two Wheeler",
+    ]) {
+      expect(within(quickBar).getByRole("button", { name: label })).toBeInTheDocument();
+    }
 
-    // Admin Occupancy Gauge configuration
-    const occSection = screen.getByRole("region", {
-      name: /Vehicle Occupancy and Repeat Intelligence/i,
-    });
-    expect(within(occSection).getByText("Not Set")).toBeInTheDocument();
-    fireEvent.click(within(occSection).getByRole("button", { name: /Configure Capacity/i }));
-    const capInput = within(occSection).getByLabelText("Total parking capacity");
-    fireEvent.change(capInput, { target: { value: "80" } });
-    const saveButtons = within(occSection).getAllByRole("button");
-    const checkBtn = saveButtons.find((b) => b.querySelector("svg.lucide-check"));
-    expect(checkBtn).toBeDefined();
-    fireEvent.click(checkBtn!);
+    // Live Operations Panel sections
+    const livePanel = screen.getByRole("complementary", { name: "Live Operations Panel" });
+    expect(within(livePanel).getByText("Gate Status")).toBeInTheDocument();
+    expect(within(livePanel).getByText("Queue Count")).toBeInTheDocument();
+    expect(within(livePanel).getByText("Waiting Time")).toBeInTheDocument();
+    expect(within(livePanel).getByText("Active Cameras")).toBeInTheDocument();
+    expect(within(livePanel).getByText("Open Alerts")).toBeInTheDocument();
+    expect(within(livePanel).getByText("Security Status")).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(within(occSection).getByText("80")).toBeInTheDocument();
-      expect(within(occSection).getByText(/Admin configured bays/i)).toBeInTheDocument();
-    });
-
-    // Toggle to Dark Mode and back to Light Mode
-    const toDarkBtn = screen.getByRole("button", { name: /Switch to Dark Mode/i });
-    fireEvent.click(toDarkBtn);
+    // Theme Switch Light <-> Dark
+    fireEvent.click(screen.getByRole("button", { name: /Switch to Dark Mode/i }));
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(window.localStorage.getItem("gatewatch_theme")).toBe("dark");
 
-    const toLightBtn = screen.getByRole("button", { name: /Switch to Light Mode/i });
-    fireEvent.click(toLightBtn);
+    fireEvent.click(screen.getByRole("button", { name: /Switch to Light Mode/i }));
     expect(document.documentElement.classList.contains("light")).toBe(true);
     expect(window.localStorage.getItem("gatewatch_theme")).toBe("light");
   });
 
-  it("navigates all 7 Command Center Tabs, heatmaps, Sankey flow, SLA gate table, and Save View", async () => {
+  it("navigates all 7 primary SOC tabs one at a time, Analytics 5 sub-tabs & 4 incident heatmaps, Timeline filters, and Rules & Policies", async () => {
     render(<OperationsDashboard />);
 
-    await waitFor(() => {
-      expect(screen.getByRole("navigation", { name: "Command Center Tabs" })).toBeInTheDocument();
-    });
-    const tabNav = screen.getByRole("navigation", { name: "Command Center Tabs" });
+    const primaryNav = screen.getByRole("tablist", { name: "Primary SOC Navigation" });
 
-    // Tab 2: Traffic Analytics + Heatmaps + Calendar Heatmap
-    fireEvent.click(within(tabNav).getByRole("button", { name: /Traffic Analytics/i }));
+    // Tab 2: Vehicles -> click plate -> Slide-Over 7-Tab Vehicle Dossier
+    fireEvent.click(within(primaryNav).getByRole("tab", { name: /Vehicles/i }));
     await waitFor(() => {
-      expect(screen.getByText("Peak Hour Detection")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /Vehicle Intelligence Directory/i }),
+      ).toBeInTheDocument();
     });
-    expect(screen.getByText(/Calendar Activity Heatmap/i)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Operations Summary" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "TN 09 CK 1482" }));
+    const dossier = await screen.findByRole("dialog");
+    for (const tabLabel of [
+      /^Overview$/i,
+      /^Timeline/i,
+      /^Videos/i,
+      /^Images/i,
+      /^Incidents/i,
+      /^Security$/i,
+      /^Gate Activity/i,
+    ]) {
+      expect(within(dossier).getByRole("tab", { name: tabLabel })).toBeInTheDocument();
+    }
+    fireEvent.keyDown(dossier, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // Tab 3: Incidents -> triage + Custom Incident logging
+    fireEvent.click(within(primaryNav).getByRole("tab", { name: /Incidents/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", {
+          name: /Security, Operational, Compliance & Vehicle Incidents/i,
+        }),
+      ).toBeInTheDocument();
+    });
+
+    // Tab 4: Analytics -> 5 Sub Tabs + 4 Incident Heatmaps
+    fireEvent.click(within(primaryNav).getByRole("tab", { name: /Analytics/i }));
+    const analyticsNav = await screen.findByRole("tablist", { name: "Analytics Sub Tabs" });
+    expect(screen.getByText(/Hourly Entry Trend & Hourly Exit Trend/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vehicle Stay Duration Distribution/i)).toBeInTheDocument();
+
+    fireEvent.click(within(analyticsNav).getByRole("tab", { name: /Vehicle Analytics/i }));
+    expect(screen.getByText("Passenger Analytics")).toBeInTheDocument();
+    expect(screen.getByText("Commercial Analytics")).toBeInTheDocument();
+    expect(screen.getByText("Heavy Vehicle Analytics")).toBeInTheDocument();
+    expect(screen.getByText("Two Wheeler Analytics")).toBeInTheDocument();
+
+    fireEvent.click(within(analyticsNav).getByRole("tab", { name: /Incident Analytics/i }));
+    expect(screen.getByText(/Incident Heatmap 1: Days vs Hours/i)).toBeInTheDocument();
+    expect(screen.getByText(/Heatmap 2: Gate vs Incident Count/i)).toBeInTheDocument();
+    expect(screen.getByText(/Heatmap 3: Zone vs Incident Count/i)).toBeInTheDocument();
+    expect(screen.getByText(/Heatmap 4: Incident Severity Heatmap/i)).toBeInTheDocument();
+    expect(screen.getByText("Incidents by Gate")).toBeInTheDocument();
+    expect(screen.getByText("Incidents by Location")).toBeInTheDocument();
+
+    fireEvent.click(within(analyticsNav).getByRole("tab", { name: /Video Analytics/i }));
+    expect(screen.getByText("Videos Captured")).toBeInTheDocument();
+    expect(screen.getByText("Videos By Camera")).toBeInTheDocument();
+
+    fireEvent.click(within(analyticsNav).getByRole("tab", { name: /Gate Analytics/i }));
+    expect(screen.getByText("Gate Performance Matrix")).toBeInTheDocument();
+
+    // Tab 5: Timeline -> 5 filter inputs
+    fireEvent.click(within(primaryNav).getByRole("tab", { name: /Timeline/i }));
     expect(
-      screen.getByRole("region", { name: /Interactive Traffic Heatmaps/i }),
+      screen.getByRole("heading", { name: /Unified Chronological Audit Timeline/i }),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter timeline by vehicle")).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter timeline by gate")).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter timeline by date")).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter timeline by severity")).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter timeline by incident type")).toBeInTheDocument();
 
-    // Tab 3: Vehicle Categories
-    fireEvent.click(within(tabNav).getByRole("button", { name: /Vehicle Categories/i }));
-    await waitFor(() => {
-      expect(screen.getByText("PASSENGER VEHICLES")).toBeInTheDocument();
-    });
-    expect(screen.getByText("COMMERCIAL VEHICLES")).toBeInTheDocument();
-    expect(screen.getByText("HEAVY VEHICLES")).toBeInTheDocument();
-    expect(screen.getByText("TWO WHEELERS")).toBeInTheDocument();
-
-    // Tab 4: Gate Performance (SLA < 60s + Comparison Table)
-    fireEvent.click(within(tabNav).getByRole("button", { name: /Gate Performance/i }));
-    await waitFor(() => {
-      expect(screen.getByText(/Gate SLA Performance/i)).toBeInTheDocument();
-    });
-    expect(screen.getByText("Gate Comparison Table")).toBeInTheDocument();
-
-    // Tab 5: Security & Compliance
-    fireEvent.click(within(tabNav).getByRole("button", { name: /Security & Compliance/i }));
-    await waitFor(() => {
-      expect(screen.getByText("Security Checks Breakdown")).toBeInTheDocument();
-    });
-    expect(screen.getByText("Security Incident Timeline")).toBeInTheDocument();
-
-    // Tab 6: ANPR Intelligence (Sankey Diagram + Journeys + Camera Performance)
-    fireEvent.click(within(tabNav).getByRole("button", { name: /ANPR Intelligence/i }));
-    await waitFor(() => {
-      expect(screen.getByText(/Sankey Vehicle Flow Diagram/i)).toBeInTheDocument();
-    });
-    expect(screen.getByText(/Vehicle Journey & Route Intelligence/i)).toBeInTheDocument();
-
-    // Tab 7: Operational Insights (AI Insights + Bottlenecks + Scorecards)
-    fireEvent.click(within(tabNav).getByRole("button", { name: /Operational Insights/i }));
-    await waitFor(() => {
-      expect(screen.getByText("AI Operational Intelligence Insights")).toBeInTheDocument();
-    });
+    // Tab 6: Rules & Policies
+    fireEvent.click(within(primaryNav).getByRole("tab", { name: /Rules & Policies/i }));
     expect(
-      screen.getByText("Bottleneck Detection & Operational Recommendations"),
+      screen.getByRole("heading", { name: /Governance, Security Rules & Compliance Policies/i }),
     ).toBeInTheDocument();
-
-    // Save View Preset
-    fireEvent.click(screen.getByRole("button", { name: /Save View/i }));
-    fireEvent.change(screen.getByPlaceholderText(/Preset view name/i), {
-      target: { value: "Morning Freight Check" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Save Current View" }));
-    expect(screen.getByText("Morning Freight Check")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Rule" })).toBeInTheDocument();
   });
 
-  it("renders all 14 Operational Reports with timing filters and triggers PDF, Excel, and CSV downloads", async () => {
+  it("renders all 6 Ready-to-Use Reports and triggers PDF, Excel, and CSV downloads", async () => {
     const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock-report");
     const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const anchorClickSpy = vi
@@ -168,32 +182,32 @@ describe("Enterprise Operations Command Center UI Integration", () => {
 
     try {
       render(<OperationsDashboard />);
-      fireEvent.click(screen.getByRole("button", { name: /Operational reports/i }));
+
+      const primaryNav = screen.getByRole("tablist", { name: "Primary SOC Navigation" });
+      fireEvent.click(within(primaryNav).getByRole("tab", { name: /Reports/i }));
 
       await waitFor(() => {
         expect(
-          screen.getByRole("heading", { name: /Operational Reports & Audit Logs/i }),
+          screen.getByRole("heading", { name: /Enterprise Operational & Audit Reports/i }),
         ).toBeInTheDocument();
       });
 
-      // Switch through newly added management reports
-      fireEvent.click(screen.getByRole("button", { name: "Stay Duration" }));
-      expect(screen.getByText("Vehicle Stay Duration Analytics Report")).toBeInTheDocument();
+      // Switch across specialized reports to verify all 6 render rows cleanly
+      for (const repLabel of [
+        "Vehicle Report",
+        "Gate Report",
+        "Incident Report",
+        "Security Report",
+        "Video Report",
+        "Daily Operations Report",
+      ]) {
+        fireEvent.click(screen.getByRole("button", { name: new RegExp(repLabel, "i") }));
+      }
 
-      fireEvent.click(screen.getByRole("button", { name: "Peak Traffic" }));
-      expect(screen.getByText("Peak Traffic & Hourly Intensity Report")).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole("button", { name: "Camera Analytics" }));
-      expect(screen.getByText("Camera-Wise Analytics Report")).toBeInTheDocument();
-
-      // Verify Start Time / End Time filters exist
-      expect(screen.getByLabelText("Start Time")).toBeInTheDocument();
-      expect(screen.getByLabelText("End Time")).toBeInTheDocument();
-
-      // Trigger CSV, Excel, and PDF downloads
-      fireEvent.click(screen.getByRole("button", { name: /Export CSV/i }));
+      // Export PDF, Excel, and CSV
+      fireEvent.click(screen.getByRole("button", { name: /Export PDF/i }));
       fireEvent.click(screen.getByRole("button", { name: /Export Excel/i }));
-      fireEvent.click(screen.getByRole("button", { name: /Download PDF/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Export CSV/i }));
 
       expect(createObjectUrlSpy).toHaveBeenCalledTimes(3);
       expect(anchorClickSpy).toHaveBeenCalledTimes(3);

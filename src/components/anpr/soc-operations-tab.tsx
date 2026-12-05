@@ -1,0 +1,449 @@
+import {
+  AlertTriangle,
+  Camera,
+  Car,
+  ChevronRight,
+  Clock,
+  DoorClosed,
+  DoorOpen,
+  FileVideo2,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { VEHICLE_TYPE_LABELS } from "@/lib/anpr/anpr-types";
+import type {
+  CommandCenterGateMetric,
+  CommandCenterRightPanelData,
+} from "@/lib/anpr/analytics-types";
+import {
+  OPERATIONS_QUICK_FILTERS,
+  filterSocVehicleRows,
+  type EnterpriseIncidentRecord,
+  type OperationsQuickFilter,
+  type SocVehicleRow,
+} from "@/lib/anpr/soc-engine";
+
+const STATUS_BADGE: Record<SocVehicleRow["status"], string> = {
+  Inside: "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+  Outside: "border-sky-500/35 bg-sky-500/12 text-sky-700 dark:text-sky-300",
+  Waiting: "border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300",
+  Overstayed: "border-orange-500/35 bg-orange-500/12 text-orange-700 dark:text-orange-300",
+  Blocked: "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300",
+};
+
+export function SocOperationsTab({
+  vehicleRows,
+  gateMetrics,
+  rightPanelData,
+  incidents,
+  onlineCameras,
+  totalCameras,
+  searchTerm,
+  onSelectVehicle,
+  onSelectGate,
+  onOpenCameraWall,
+  onOpenIncidentsTab,
+  onOpenBarrierSheet,
+}: {
+  vehicleRows: SocVehicleRow[];
+  gateMetrics: CommandCenterGateMetric[];
+  rightPanelData: CommandCenterRightPanelData;
+  incidents: EnterpriseIncidentRecord[];
+  onlineCameras: number;
+  totalCameras: number;
+  searchTerm: string;
+  onSelectVehicle: (plateNumber: string) => void;
+  onSelectGate: (gate: CommandCenterGateMetric) => void;
+  onOpenCameraWall: () => void;
+  onOpenIncidentsTab: () => void;
+  onOpenBarrierSheet: () => void;
+}) {
+  const [quickFilter, setQuickFilter] = useState<OperationsQuickFilter>("ALL");
+
+  const kpiCounts = useMemo(() => {
+    const inside = vehicleRows.filter(
+      (r) => r.status === "Inside" || r.status === "Overstayed",
+    ).length;
+    const outside = vehicleRows.filter((r) => r.status === "Outside").length;
+    const waitingFromRows = vehicleRows.filter((r) => r.status === "Waiting").length;
+    const queueWaiting = gateMetrics.reduce((acc, g) => acc + g.queueLength, 0);
+    const activeGates = gateMetrics.filter((g) => g.status !== "Closed").length;
+    const openIncidents = incidents.filter((i) => i.status !== "Resolved").length;
+    const criticalAlerts = incidents.filter(
+      (i) => i.status !== "Resolved" && i.severity === "Critical",
+    ).length;
+
+    return {
+      inside,
+      outside,
+      activeGates,
+      totalGates: gateMetrics.length,
+      waiting: Math.max(waitingFromRows, queueWaiting),
+      openIncidents,
+      criticalAlerts,
+    };
+  }, [vehicleRows, gateMetrics, incidents]);
+
+  const filteredVehicles = useMemo(
+    () => filterSocVehicleRows(vehicleRows, quickFilter, searchTerm),
+    [vehicleRows, quickFilter, searchTerm],
+  );
+
+  const summaryCards = [
+    {
+      label: "Vehicles Inside",
+      value: kpiCounts.inside,
+      icon: DoorOpen,
+      tone: "text-emerald-600 dark:text-emerald-400",
+      filter: "INSIDE" as OperationsQuickFilter,
+    },
+    {
+      label: "Vehicles Outside",
+      value: kpiCounts.outside,
+      icon: DoorClosed,
+      tone: "text-sky-600 dark:text-sky-400",
+      filter: "OUTSIDE" as OperationsQuickFilter,
+    },
+    {
+      label: "Active Gates",
+      value: `${kpiCounts.activeGates}/${kpiCounts.totalGates}`,
+      icon: ShieldCheck,
+      tone: "text-primary",
+      onClick: onOpenBarrierSheet,
+    },
+    {
+      label: "Vehicles Waiting",
+      value: kpiCounts.waiting,
+      icon: Users,
+      tone: "text-amber-600 dark:text-amber-400",
+      filter: "WAITING" as OperationsQuickFilter,
+    },
+    {
+      label: "Open Incidents",
+      value: kpiCounts.openIncidents,
+      icon: AlertTriangle,
+      tone: "text-orange-600 dark:text-orange-400",
+      onClick: onOpenIncidentsTab,
+    },
+    {
+      label: "Critical Alerts",
+      value: kpiCounts.criticalAlerts,
+      icon: ShieldAlert,
+      tone: "text-rose-600 dark:text-rose-400",
+      onClick: onOpenIncidentsTab,
+    },
+  ];
+
+  const totalQueueCount = gateMetrics.reduce((acc, g) => acc + g.queueLength, 0);
+  const avgWaitSeconds =
+    gateMetrics.length > 0
+      ? Math.round(gateMetrics.reduce((acc, g) => acc + g.avgWaitSeconds, 0) / gateMetrics.length)
+      : 0;
+
+  return (
+    <div className="space-y-6" aria-label="Operations Monitor Tab">
+      {/* Top Summary Cards (6 Clean Cards — No Charts) */}
+      <section
+        aria-label="Operations Summary"
+        className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6"
+      >
+        {summaryCards.map((card) => {
+          const Icon = card.icon;
+          const isFilterActive = card.filter !== undefined && quickFilter === card.filter;
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={() => {
+                if (card.filter) {
+                  setQuickFilter((prev) => (prev === card.filter ? "ALL" : card.filter!));
+                } else {
+                  card.onClick?.();
+                }
+              }}
+              className={`rounded-xl border bg-card p-4 text-left shadow-2xs transition-all hover:border-primary/45 hover:shadow-xs ${
+                isFilterActive ? "border-primary ring-1 ring-primary/40" : "border-border/80"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">{card.label}</span>
+                <Icon className={`size-4 shrink-0 ${card.tone}`} aria-hidden="true" />
+              </div>
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                {card.value}
+              </p>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* 10 Instant Quick Action Toggles */}
+      <section
+        aria-label="Quick Action Toggles"
+        className="flex flex-wrap items-center gap-2 rounded-xl border border-border/80 bg-card p-3 shadow-2xs"
+      >
+        <span className="px-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+          Quick Filter
+        </span>
+        {OPERATIONS_QUICK_FILTERS.map((item) => {
+          const active = quickFilter === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setQuickFilter(item.id)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? "border-primary bg-primary text-primary-foreground shadow-xs font-semibold"
+                  : "border-border/80 bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Main Split Workspace: Left = Vehicle Activity List | Right = Live Operations Panel */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.55fr)_380px] xl:items-start">
+        {/* LEFT: Vehicle Activity List */}
+        <section
+          aria-label="Vehicle Activity List"
+          className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3.5">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Vehicle Activity List</h2>
+              <p className="text-xs text-muted-foreground">
+                Showing {filteredVehicles.length} vehicle{filteredVehicles.length === 1 ? "" : "s"}{" "}
+                · Click any row to open the 7-tab Slide-Over Vehicle Dossier
+              </p>
+            </div>
+            <Badge variant="outline" className="font-mono text-[11px]">
+              {OPERATIONS_QUICK_FILTERS.find((f) => f.id === quickFilter)?.label ?? "All Vehicles"}
+            </Badge>
+          </div>
+
+          <div className="mt-4 space-y-2.5 max-h-[620px] overflow-y-auto pr-1">
+            {filteredVehicles.length > 0 ? (
+              filteredVehicles.slice(0, 40).map((row) => (
+                <button
+                  key={row.key}
+                  type="button"
+                  onClick={() => onSelectVehicle(row.plateNumber)}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border/70 bg-ops-panel/50 px-4 py-3 text-left transition-all hover:border-primary/45 hover:bg-ops-panel"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-card">
+                      <Car className="size-4 text-primary" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-foreground">
+                          {row.plateNumber}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${STATUS_BADGE[row.status]}`}
+                        >
+                          {row.status}
+                        </span>
+                        <Badge variant="secondary" className="text-[10px]">
+                          {VEHICLE_TYPE_LABELS[row.vehicleType]}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 truncate text-xs text-muted-foreground">
+                        {row.gateName} · {row.location} · {row.securityStatus}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-4 text-right">
+                    {row.videoCount > 0 && (
+                      <span className="hidden items-center gap-1 font-mono text-[11px] text-primary sm:inline-flex">
+                        <FileVideo2 className="size-3.5" aria-hidden="true" />
+                        {row.videoCount}
+                      </span>
+                    )}
+                    <div className="hidden font-mono text-[11px] text-muted-foreground sm:block">
+                      <div className="flex items-center justify-end gap-1 text-foreground">
+                        <Clock className="size-3" aria-hidden="true" />
+                        {row.dwellLabel}
+                      </div>
+                      <div>
+                        {new Date(row.lastTimestamp).toLocaleTimeString("en-IN", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          hour12: false,
+                        })}
+                      </div>
+                    </div>
+                    <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+                  </div>
+                </button>
+              ))
+            ) : (
+              <div className="py-14 text-center text-xs text-muted-foreground">
+                No vehicles match the selected filter criteria.
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* RIGHT: Live Operations Panel */}
+        <aside
+          aria-label="Live Operations Panel"
+          className="space-y-5 rounded-xl border border-border/80 bg-card p-5 shadow-2xs"
+        >
+          <div className="flex items-center justify-between border-b border-border/70 pb-3">
+            <div className="flex items-center gap-2">
+              <span className="size-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-foreground">
+                Live Operations Panel
+              </h2>
+            </div>
+            <span className="font-mono text-[10px] font-semibold text-primary">REAL-TIME</span>
+          </div>
+
+          {/* 1. Gate Status */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Gate Status
+              </span>
+              <button
+                type="button"
+                onClick={onOpenBarrierSheet}
+                className="text-[11px] font-medium text-primary hover:underline"
+              >
+                Barrier Controls
+              </button>
+            </div>
+            <div className="space-y-2">
+              {gateMetrics.map((gate) => (
+                <button
+                  key={gate.gateId}
+                  type="button"
+                  onClick={() => onSelectGate(gate)}
+                  className="flex w-full items-center justify-between rounded-lg border border-border/70 bg-ops-panel/60 px-3 py-2 text-left transition-colors hover:border-primary/45"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-foreground truncate">
+                      {gate.gateCode} · {gate.name}
+                    </p>
+                    <p className="font-mono text-[10px] text-muted-foreground">
+                      Queue {gate.queueLength} · Wait {gate.avgWaitSeconds}s
+                    </p>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className={`font-mono text-[10px] ${
+                      gate.status === "Open"
+                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                        : gate.status === "Busy"
+                          ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                          : "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                    }`}
+                  >
+                    {gate.status}
+                  </Badge>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 2. Queue Count & Waiting Time */}
+          <div className="grid grid-cols-2 gap-3 border-t border-border/60 pt-4">
+            <div className="rounded-lg border border-border/70 bg-ops-panel/60 p-3">
+              <p className="text-[10px] font-medium uppercase text-muted-foreground">Queue Count</p>
+              <p className="mt-1 font-mono text-xl font-bold text-amber-600 dark:text-amber-400">
+                {totalQueueCount}
+              </p>
+              <p className="text-[10px] text-muted-foreground">waiting at lanes</p>
+            </div>
+            <div className="rounded-lg border border-border/70 bg-ops-panel/60 p-3">
+              <p className="text-[10px] font-medium uppercase text-muted-foreground">
+                Waiting Time
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-foreground">{avgWaitSeconds}s</p>
+              <p className="text-[10px] text-muted-foreground">SLA target &lt; 60s</p>
+            </div>
+          </div>
+
+          {/* 3. Active Cameras */}
+          <div className="flex items-center justify-between rounded-lg border border-border/70 bg-ops-panel/60 p-3">
+            <div>
+              <p className="text-[10px] font-medium uppercase text-muted-foreground">
+                Active Cameras
+              </p>
+              <p className="mt-0.5 font-mono text-base font-bold text-foreground">
+                {onlineCameras} / {totalCameras} Online
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1.5 text-xs"
+              onClick={onOpenCameraWall}
+            >
+              <Camera className="size-3.5 text-primary" aria-hidden="true" />
+              Camera Wall
+            </Button>
+          </div>
+
+          {/* 4. Open Alerts */}
+          <div className="flex items-center justify-between rounded-lg border border-border/70 bg-ops-panel/60 p-3">
+            <div>
+              <p className="text-[10px] font-medium uppercase text-muted-foreground">Open Alerts</p>
+              <p className="mt-0.5 font-mono text-base font-bold text-rose-600 dark:text-rose-400">
+                {kpiCounts.openIncidents} Open ({kpiCounts.criticalAlerts} Critical)
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs"
+              onClick={onOpenIncidentsTab}
+            >
+              Manage
+            </Button>
+          </div>
+
+          {/* 5. Security Status */}
+          <div className="space-y-2 border-t border-border/60 pt-4">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Security Status
+            </p>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-2">
+                <p className="font-mono text-base font-bold text-emerald-700 dark:text-emerald-300">
+                  {rightPanelData.securityOverview.checksCompleted}
+                </p>
+                <p className="text-[10px] text-muted-foreground">Cleared</p>
+              </div>
+              <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-2">
+                <p className="font-mono text-base font-bold text-amber-700 dark:text-amber-300">
+                  {rightPanelData.securityOverview.checksPending}
+                </p>
+                <p className="text-[10px] text-muted-foreground">Pending</p>
+              </div>
+              <div className="rounded-lg border border-rose-500/25 bg-rose-500/10 p-2">
+                <p className="font-mono text-base font-bold text-rose-700 dark:text-rose-300">
+                  {rightPanelData.securityOverview.failedVerification}
+                </p>
+                <p className="text-[10px] text-muted-foreground">Denied</p>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
