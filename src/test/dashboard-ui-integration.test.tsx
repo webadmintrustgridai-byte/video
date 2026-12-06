@@ -56,6 +56,13 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     );
 
     const kpiGrid = screen.getByRole("region", { name: "Operations Command Center KPIs" });
+    const quickFilters = screen.getByRole("region", { name: "Quick Action Toggles" });
+    const vehicleActivity = screen.getByRole("region", { name: "Vehicle Activity List" });
+    const isBefore = (first: Element, second: Element) =>
+      (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(isBefore(quickFilters, vehicleActivity)).toBe(true);
+    expect(isBefore(vehicleActivity, kpiGrid)).toBe(true);
+
     for (const label of [
       "Total Vehicles Today",
       "Gate Entries",
@@ -87,6 +94,7 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     }
 
     const livePanel = screen.getByRole("complementary", { name: "Live Operations Panel" });
+    expect(isBefore(kpiGrid, livePanel)).toBe(true);
     expect(within(livePanel).getByText("Gate Status")).toBeInTheDocument();
     expect(within(livePanel).getByText("Queue Count")).toBeInTheDocument();
     expect(within(livePanel).getByText("Waiting Time")).toBeInTheDocument();

@@ -319,31 +319,8 @@ export function SocOperationsTab({
         )}
       </section>
 
-      <QuickActionCommandStrip
-        activeFilter={quickActionFilter}
-        insideCount={kpiCounts.inside}
-        outsideCount={kpiCounts.outside}
-        alertsCount={kpiCounts.openIncidents}
-        queueCount={totalQueueCount}
-        onFilterVehicles={(mode) => {
-          const nextFilter = quickActionFilter === mode ? "ALL" : mode;
-          setQuickActionFilter(nextFilter);
-          setQuickFilter(QUICK_ACTION_FILTER[nextFilter]);
-        }}
-        onOpenLiveCameras={onOpenCameraWall}
-        onOpenAlerts={onOpenIncidentsTab}
-        onOpenGateQueues={onOpenBarrierSheet}
-        onOpenReports={onOpenReports}
-        onOpenHeatMaps={onOpenHeatMaps}
-        onOpenMobileCapture={onOpenMobileCapture}
-      />
-
-      {/* Main Split Workspace: Left = Vehicle Activity List | Right = Live Operations Panel */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.55fr)_380px] xl:items-start">
+      <div className="space-y-4">
         <div className="min-w-0 space-y-4">
-          <CommandCenterKpiGrid kpis={kpis} onSelectCard={onSelectKpi} />
-
-          {/* Quick filters remain available alongside the reference-style quick actions. */}
           <section
             aria-label="Quick Action Toggles"
             className="flex items-center gap-2 overflow-x-auto rounded-xl border border-border/80 bg-card p-2 shadow-2xs sm:flex-wrap sm:p-3"
@@ -460,7 +437,27 @@ export function SocOperationsTab({
           </section>
         </div>
 
-        {/* RIGHT: Live Operations Panel */}
+        <CommandCenterKpiGrid kpis={kpis} onSelectCard={onSelectKpi} />
+
+        <QuickActionCommandStrip
+          activeFilter={quickActionFilter}
+          insideCount={kpiCounts.inside}
+          outsideCount={kpiCounts.outside}
+          alertsCount={kpiCounts.openIncidents}
+          queueCount={totalQueueCount}
+          onFilterVehicles={(mode) => {
+            const nextFilter = quickActionFilter === mode ? "ALL" : mode;
+            setQuickActionFilter(nextFilter);
+            setQuickFilter(QUICK_ACTION_FILTER[nextFilter]);
+          }}
+          onOpenLiveCameras={onOpenCameraWall}
+          onOpenAlerts={onOpenIncidentsTab}
+          onOpenGateQueues={onOpenBarrierSheet}
+          onOpenReports={onOpenReports}
+          onOpenHeatMaps={onOpenHeatMaps}
+          onOpenMobileCapture={onOpenMobileCapture}
+        />
+
         <aside
           aria-label="Live Operations Panel"
           className="space-y-5 rounded-xl border border-border/80 bg-card p-5 shadow-2xs"
