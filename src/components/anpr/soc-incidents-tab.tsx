@@ -81,7 +81,7 @@ export function SocIncidentsTab({
   onSelectGateCamera: (cameraId: string) => void;
   onOpenTimelineForVehicle: (plateNumber: string) => void;
 }) {
-  const { users } = useAuth();
+  const { currentUser } = useAuth();
   const { cameras } = useCameraPlatform();
   const { getMediaForVehicle, getMediaForGate } = useVideoEvidence();
 
@@ -92,9 +92,6 @@ export function SocIncidentsTab({
   >("All");
   const [inspectIncident, setInspectIncident] = useState<EnterpriseIncidentRecord | null>(null);
   const [assigningId, setAssigningId] = useState<string | null>(null);
-  const [assignTargetUser, setAssignTargetUser] = useState<string>(
-    users[0]?.fullName ?? "Chief Commander Davis",
-  );
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   // Custom Incident Form
@@ -554,27 +551,23 @@ export function SocIncidentsTab({
           <DialogHeader>
             <DialogTitle className="text-base">Assign Incident</DialogTitle>
             <DialogDescription className="text-xs">
-              Select a security officer or supervisor to take ownership of incident {assigningId}.
+              Assign incident {assigningId} to the current operator.
             </DialogDescription>
           </DialogHeader>
-          <select
-            aria-label="Select assignee"
-            value={assignTargetUser}
-            onChange={(e) => setAssignTargetUser(e.target.value)}
-            className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground"
-          >
-            {users.map((u) => (
-              <option key={u.id} value={u.fullName}>
-                {u.fullName} ({u.role})
-              </option>
-            ))}
-          </select>
+          <div className="rounded-lg border border-border/70 bg-ops-panel/60 px-3 py-2">
+            <p className="text-xs font-semibold text-foreground">
+              {currentUser?.fullName ?? "Chief Commander Davis"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">Current operator</p>
+          </div>
           <DialogFooter>
             <Button
               type="button"
               size="sm"
               onClick={() => {
-                if (assigningId) onAssignIncident(assigningId, assignTargetUser);
+                if (assigningId) {
+                  onAssignIncident(assigningId, currentUser?.fullName ?? "Chief Commander Davis");
+                }
                 setAssigningId(null);
               }}
             >

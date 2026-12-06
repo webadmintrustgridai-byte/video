@@ -24,7 +24,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sun,
-  Users,
+  UserRound,
   Video,
   Wrench,
   X,
@@ -62,7 +62,7 @@ import type { DetectionRecord } from "@/lib/anpr/anpr-types";
 import { computeOperationalAnalyticsSync } from "@/lib/anpr/analytics-engine";
 import type { CommandCenterGateMetric } from "@/lib/anpr/analytics-types";
 import { useAuth } from "@/lib/anpr/auth-context";
-import { type AppRole } from "@/lib/anpr/auth-types";
+import { ROLE_DEFINITIONS } from "@/lib/anpr/auth-types";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { formatRelativeHeartbeat } from "@/lib/anpr/camera-health-engine";
 import { computeCommandCenterData } from "@/lib/anpr/command-center-engine";
@@ -111,7 +111,7 @@ import { SocRulesTab } from "./soc-rules-tab";
 import { SocTimelineTab } from "./soc-timeline-tab";
 import { SocVehiclesTab } from "./soc-vehicles-tab";
 import { SystemSettingsPanel } from "./system-settings-panel";
-import { UserManagementPanel } from "./user-management-panel";
+import { OperatorProfilePanel } from "./operator-profile-panel";
 import { VehicleDetailDrawer, type VehicleDetailTabId } from "./vehicle-detail-drawer";
 import { VehicleRegistryPanel } from "./vehicle-registry-panel";
 import { VideoAnalysisDialog } from "./video-analysis-dialog";
@@ -128,7 +128,7 @@ type UtilitySheetKind =
   | "cctv-playback"
   | "pipeline-controls"
   | "gateway-settings"
-  | "user-management"
+  | "operator-profile"
   | "system-settings"
   | "security-audit"
   | null;
@@ -145,7 +145,7 @@ const UTILITY_TITLES: Record<Exclude<UtilitySheetKind, null>, string> = {
   "cctv-playback": "CCTV Historical Playback",
   "pipeline-controls": "AI Pipeline & OCR Calibration",
   "gateway-settings": "Gateway & Apps Script Backend",
-  "user-management": "User Management & RBAC",
+  "operator-profile": "Operator Profile",
   "system-settings": "System Configuration",
   "security-audit": "Security Operator Audit Ledger",
 };
@@ -180,14 +180,7 @@ function LoginDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { users, currentUser, activeRole, switchRole, switchUser } = useAuth();
-
-  const handleSelectRole = (role: AppRole) => {
-    switchRole(role);
-    const target = users.find((u) => u.role === role);
-    if (target) switchUser(target.id);
-    onOpenChange(false);
-  };
+  const { currentUser, activeRole } = useAuth();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -203,21 +196,20 @@ function LoginDialog({
             </div>
             <DialogTitle className="flex items-center gap-2 text-base font-semibold">
               <KeyRound className="size-4 text-primary" />
-              Account Login &amp; Shift Sign-in
+              Gatewatch Sign In
             </DialogTitle>
           </div>
           <DialogDescription className="text-xs text-muted-foreground">
-            Select Administrator for full governance &amp; infrastructure access or Operator for
-            live gate operations.
+            Sign in to manage live monitoring, incidents, analytics, and platform settings.
           </DialogDescription>
         </DialogHeader>
 
         <div className="rounded-lg border border-border/70 bg-card p-3 shadow-xs">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Current Authenticated User
+            Current Profile
           </p>
           <div className="mt-2 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 lg:hidden">
               <div className="flex size-9 items-center justify-center rounded-full bg-primary/15 font-mono text-xs font-bold text-primary">
                 {currentUser
                   ? currentUser.fullName
@@ -233,39 +225,14 @@ function LoginDialog({
                   {currentUser?.fullName || "Operations"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {currentUser?.email || "operator@gatewatch.internal"}
+                  {currentUser?.email || "admin@gatewatch.internal"}
                 </p>
               </div>
             </div>
-            <Badge variant="outline" className="font-mono text-[10px] uppercase">
-              {activeRole === "admin" ? "ADMIN" : "OPERATOR"}
+            <Badge variant="outline" className="font-mono text-[10px]">
+              {ROLE_DEFINITIONS[activeRole].title}
             </Badge>
           </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
-          <Button
-            type="button"
-            variant={activeRole === "admin" ? "default" : "outline"}
-            onClick={() => handleSelectRole("admin")}
-            className="h-auto justify-start p-3 text-left"
-          >
-            <div>
-              <p className="text-xs font-semibold">Administrator</p>
-              <p className="text-[10px] opacity-80">Full settings, cameras &amp; audit</p>
-            </div>
-          </Button>
-          <Button
-            type="button"
-            variant={activeRole !== "admin" ? "default" : "outline"}
-            onClick={() => handleSelectRole("security_operator")}
-            className="h-auto justify-start p-3 text-left"
-          >
-            <div>
-              <p className="text-xs font-semibold">Standard Operator</p>
-              <p className="text-[10px] opacity-80">Live gates &amp; incident triage</p>
-            </div>
-          </Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -284,6 +251,7 @@ export function OperationsDashboardContent() {
     acknowledgeAllAlerts,
     registerUploadedVideo,
     addCamera,
+    runHealthSweepNow,
   } = useCameraPlatform();
 
   const { detections: liveDetections, captureAndProcessFromDataUrl, failureLogs } = useANPR();
@@ -302,7 +270,7 @@ export function OperationsDashboardContent() {
 
   const { config } = useSettings();
   const { evidenceList, recordingCameraIds } = useVideoEvidence();
-  const { users, currentUser, activeRole, switchRole, switchUser } = useAuth();
+  const { currentUser, activeRole } = useAuth();
 
   const lastProcessedDetectionIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -533,16 +501,6 @@ export function OperationsDashboardContent() {
     recordingCameraIds,
   ]);
 
-  const cameraStats = useMemo(() => {
-    let online = 0;
-    for (const cam of cameras) {
-      if (!cam.enabled) continue;
-      const st = healthById[cam.id]?.status ?? cam.status;
-      if (st === "ONLINE" || st === "LAGGING") online += 1;
-    }
-    return { online, total: cameras.length };
-  }, [cameras, healthById]);
-
   const activeGateMetric = useMemo<CommandCenterGateMetric | null>(() => {
     if (!selectedGateCameraId) return null;
     return (
@@ -668,7 +626,7 @@ export function OperationsDashboardContent() {
       location: cam?.location ?? "Perimeter Gate",
       zone: cam?.zone ?? "Main Zone",
       timestamp: new Date().toISOString(),
-      assignedUser: currentUser?.fullName ?? "Officer Rajiv Sharma",
+      assignedUser: currentUser?.fullName ?? "Chief Commander Davis",
       status: "Open",
       title: `${input.category}: ${input.vehicleNumber}`,
       description: input.description,
@@ -704,561 +662,741 @@ export function OperationsDashboardContent() {
   }
 
   const openIncidentCount = socData.incidents.filter((i) => i.status !== "Resolved").length;
+  const cameraStats = useMemo(() => {
+    let online = 0;
+    for (const cam of cameras) {
+      if (!cam.enabled) continue;
+      const st = healthById[cam.id]?.status ?? cam.status;
+      if (st === "ONLINE" || st === "LAGGING") online += 1;
+    }
+    return { online, total: cameras.length };
+  }, [cameras, healthById]);
 
   return (
-    <div id="overview" className="min-h-screen bg-background text-foreground">
-      {/* Unified Sticky Enterprise SOC Top Bar + 7-Tab Primary Navigation */}
-      <header className="sticky top-0 z-30 border-b border-border/80 bg-card/95 backdrop-blur-md">
-        {/* Top Row: Brand, Search, Tools Drawer Trigger, Notifications, Theme & Role */}
-        <div className="mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Open navigation"
-              className="lg:hidden"
-              onClick={() => setIsMobileDrawerOpen(true)}
-            >
-              <Menu className="size-4" aria-hidden="true" />
-            </Button>
-
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 shrink-0 items-center justify-center rounded-md border border-border/70 bg-white px-2 py-0.5 shadow-2xs">
-                <img
-                  src="/trustgrid-logo.png"
-                  alt="TrustGrid.ai"
-                  className="h-6 w-auto object-contain"
-                />
-              </div>
-              <div className="hidden sm:block">
-                <p className="font-mono text-xs font-bold tracking-wide text-foreground">
-                  GATEWATCH SOC
-                </p>
-                <p className="text-[10px] text-muted-foreground">
-                  Vehicle Intelligence &amp; Video Platform
-                </p>
-              </div>
+    <div id="overview" className="ops-command-surface min-h-screen bg-background text-foreground">
+      <aside
+        aria-label="Main navigation sidebar"
+        className="fixed inset-y-0 left-0 z-40 hidden w-52 flex-col border-r border-slate-700/80 bg-[#0b1b3a] text-slate-100 lg:flex"
+      >
+        <div className="border-b border-slate-700/80 px-4 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white px-1.5">
+              <img src="/trustgrid-logo.png" alt="" className="h-7 w-auto object-contain" />
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative hidden w-56 md:block lg:w-64">
-              <Input
-                id="header-event-search"
-                autoComplete="off"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search plate, gate, event..."
-                aria-label="Search vehicle or gate events"
-                className="h-8 bg-background text-xs"
-              />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold tracking-wide">GATEWATCH</p>
+              <p className="truncate text-[9px] font-medium tracking-wide text-slate-400">
+                TRUSTGRID.AI · VEHICLE AI
+              </p>
             </div>
-
-            {/* Quick System & Hardware Slide-Over Menu */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
-                  <Wrench className="size-3.5 text-primary" aria-hidden="true" />
-                  <span className="hidden sm:inline">System &amp; Tools</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-60">
-                <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">
-                  Video &amp; Capture
-                </DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => setUtilitySheet("camera-wall")}>
-                  <Camera className="mr-2 size-3.5 text-primary" />
-                  Live Cameras Wall
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setUtilitySheet("mobile-capture")}>
-                  <Smartphone className="mr-2 size-3.5 text-cyan-500" />
-                  Mobile Capture PWA
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setUtilitySheet("recordings")}>
-                  <Video className="mr-2 size-3.5" />
-                  Recordings Vault
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setIsVideoDialogOpen(true)}>
-                  <FileVideo2 className="mr-2 size-3.5" />
-                  Analyze Video Clip
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">
-                  Infrastructure &amp; Admin
-                </DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => setUtilitySheet("camera-management")}>
-                  <SlidersHorizontal className="mr-2 size-3.5" />
-                  Camera Management
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setUtilitySheet("camera-health")}>
-                  <Gauge className="mr-2 size-3.5" />
-                  Camera Health
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setUtilitySheet("barrier-gates")}>
-                  <DoorOpen className="mr-2 size-3.5" />
-                  Barrier Gates
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setUtilitySheet("vehicle-registry")}>
-                  <Car className="mr-2 size-3.5" />
-                  Vehicle Registry
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setUtilitySheet("blacklist")}>
-                  <ShieldAlert className="mr-2 size-3.5 text-rose-500" />
-                  Blacklist Watchlist
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setUtilitySheet("security-audit")}>
-                  <FileCheck className="mr-2 size-3.5" />
-                  Security Audit Ledger
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setUtilitySheet("cctv-playback")}>
-                  <Film className="mr-2 size-3.5" />
-                  CCTV Playback
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setUtilitySheet("gateway-settings")}>
-                  <Server className="mr-2 size-3.5" />
-                  Gateway &amp; Google Sheets
-                </DropdownMenuItem>
-                {activeRole === "admin" && (
-                  <>
-                    <DropdownMenuItem onClick={() => setUtilitySheet("pipeline-controls")}>
-                      <Cpu className="mr-2 size-3.5" />
-                      AI Pipeline &amp; OCR
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setUtilitySheet("user-management")}>
-                      <Users className="mr-2 size-3.5" />
-                      User Management
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setUtilitySheet("system-settings")}>
-                      <Settings className="mr-2 size-3.5" />
-                      System Configuration
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            {/* Notifications Popover */}
-            <div className="relative">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Notifications"
-                aria-expanded={isNotificationsOpen}
-                onClick={() => setIsNotificationsOpen((o) => !o)}
-                className="relative size-8"
-              >
-                <Bell className="size-4" aria-hidden="true" />
-                {unreadAlertCount > 0 && (
-                  <span
-                    data-testid="unread-alert-badge"
-                    className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full bg-rose-500 font-mono text-[9px] font-bold text-white"
-                  >
-                    {unreadAlertCount > 9 ? "9+" : unreadAlertCount}
-                  </span>
-                )}
-              </Button>
-              {isNotificationsOpen && (
-                <div className="absolute right-0 top-10 z-40 w-80 rounded-lg border border-border bg-popover p-3 shadow-xl">
-                  <div className="flex items-center justify-between border-b border-border/70 pb-2">
-                    <p className="text-xs font-semibold text-foreground">
-                      Camera Health Notices ({unreadAlertCount})
-                    </p>
-                    <div className="flex items-center gap-1">
-                      {unreadAlertCount > 0 && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 px-1.5 text-[10px]"
-                          onClick={acknowledgeAllAlerts}
-                        >
-                          <CheckCheck className="mr-1 size-3" />
-                          Ack all
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-6"
-                        aria-label="Close notices"
-                        onClick={() => setIsNotificationsOpen(false)}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="mt-2 max-h-60 space-y-1.5 overflow-y-auto">
-                    {alerts.length === 0 ? (
-                      <p className="py-4 text-center text-[11px] text-muted-foreground">
-                        All cameras nominal.
-                      </p>
-                    ) : (
-                      alerts.slice(0, 6).map((alert) => (
-                        <div
-                          key={alert.id}
-                          className="flex items-start justify-between gap-2 rounded-md border border-border/60 p-2 text-[11px]"
-                        >
-                          <div>
-                            <p className="text-foreground">{alert.message}</p>
-                            <p className="font-mono text-[9px] text-muted-foreground">
-                              {formatRelativeHeartbeat(alert.createdAt)} · {alert.zone}
-                            </p>
-                          </div>
-                          {!alert.acknowledged && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="h-5 px-1.5 text-[9px]"
-                              onClick={() => ackCameraAlert(alert.id)}
-                            >
-                              Ack
-                            </Button>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  <div className="mt-2 border-t border-border/70 pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 w-full text-[11px]"
-                      onClick={() => {
-                        setIsNotificationsOpen(false);
-                        setUtilitySheet("camera-health");
-                      }}
-                    >
-                      Open Health Console
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Theme Toggle (Clean Enterprise Light Mode Default) */}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={toggleTheme}
-              aria-label={isLightMode ? "Switch to Dark Mode" : "Switch to Light Mode"}
-              className="size-8"
-            >
-              {isLightMode ? (
-                <Moon className="size-4 text-indigo-500" aria-hidden="true" />
-              ) : (
-                <Sun className="size-4 text-amber-400" aria-hidden="true" />
-              )}
-            </Button>
-
-            {/* Role Pill + Sign In */}
-            <div className="hidden items-center gap-1 rounded-md border border-border/80 bg-background p-0.5 sm:flex">
-              {(
-                [
-                  { id: "admin", label: "Admin" },
-                  { id: "security_supervisor", label: "Supervisor" },
-                  { id: "security_operator", label: "Operator" },
-                ] as const
-              ).map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => {
-                    switchRole(r.id);
-                    const target = users.find((u) => u.role === r.id);
-                    if (target) switchUser(target.id);
-                  }}
-                  className={`rounded px-2 py-0.5 font-mono text-[10px] transition-colors ${
-                    activeRole === r.id
-                      ? "bg-primary text-primary-foreground font-semibold"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5 text-xs"
-              onClick={() => setIsLoginModalOpen(true)}
-            >
-              <KeyRound className="size-3.5 text-primary" aria-hidden="true" />
-              <span className="hidden md:inline">Sign In</span>
-            </Button>
           </div>
         </div>
 
-        {/* Second Header Strip: ONLY 7 Top-Level SOC Navigation Tabs */}
-        <div className="border-t border-border/60 bg-background/80">
-          <div className="mx-auto flex max-w-[1680px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-            <nav
-              role="tablist"
-              aria-label="Primary SOC Navigation"
-              className="flex items-center gap-1 overflow-x-auto py-1.5"
-            >
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+          <section aria-label="Live operations navigation">
+            <p className="mb-2 flex items-center gap-1.5 px-2 text-[9px] font-bold uppercase tracking-wider text-slate-400">
+              <span className="size-1.5 rounded-full bg-emerald-400" />
+              Live Operations
+            </p>
+            <nav aria-label="Live operations navigation" className="space-y-1">
               {SOC_PRIMARY_TABS.map((tab) => {
                 const Icon = TAB_ICONS[tab.id];
                 const isActive = activeTab === tab.id;
-                const badge =
-                  tab.id === "incidents" && openIncidentCount > 0 ? openIncidentCount : null;
+                const label =
+                  tab.id === "operations"
+                    ? "Overview"
+                    : tab.id === "vehicles"
+                      ? "Vehicle Tracking"
+                      : tab.label;
                 return (
                   <button
                     key={tab.id}
                     type="button"
-                    role="tab"
-                    aria-selected={isActive}
+                    aria-current={isActive ? "page" : undefined}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-all ${
+                    className={`flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-xs transition-colors ${
                       isActive
-                        ? "bg-primary text-primary-foreground shadow-xs font-semibold"
-                        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                        ? "bg-blue-600 text-white shadow-sm"
+                        : "text-slate-300 hover:bg-slate-800 hover:text-white"
                     }`}
                   >
-                    <Icon className="size-3.5" aria-hidden="true" />
-                    <span>{tab.label}</span>
-                    {badge !== null && (
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 font-mono text-[9px] font-bold ${
-                          isActive
-                            ? "bg-primary-foreground/20 text-primary-foreground"
-                            : "bg-rose-500/15 text-rose-600 dark:text-rose-300"
-                        }`}
-                      >
-                        {badge}
+                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{label}</span>
+                    {tab.id === "incidents" && openIncidentCount > 0 && (
+                      <span className="rounded bg-rose-500/20 px-1.5 py-0.5 font-mono text-[9px] text-rose-200">
+                        {openIncidentCount}
                       </span>
                     )}
                   </button>
                 );
               })}
             </nav>
+          </section>
 
-            <div className="hidden items-center gap-3 font-mono text-[10px] text-muted-foreground xl:flex">
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="size-3.5 text-emerald-500" aria-hidden="true" />
-                {syncMode === "apps_script" ? "Apps Script Sync" : "Live SOC"}
+          <section aria-label="Operations tools">
+            <p className="mb-2 px-2 text-[9px] font-bold uppercase tracking-wider text-slate-400">
+              Operations Tools
+            </p>
+            <nav className="space-y-1">
+              {[
+                {
+                  label: "Live Monitoring",
+                  icon: Camera,
+                  action: () => setUtilitySheet("camera-wall"),
+                },
+                { label: "Recordings", icon: Video, action: () => setUtilitySheet("recordings") },
+                {
+                  label: "Gate Operations",
+                  icon: DoorOpen,
+                  action: () => setUtilitySheet("barrier-gates"),
+                },
+                {
+                  label: "Mobile Capture",
+                  icon: Smartphone,
+                  action: () => setUtilitySheet("mobile-capture"),
+                },
+                {
+                  label: "Vehicle Registry",
+                  icon: Car,
+                  action: () => setUtilitySheet("vehicle-registry"),
+                },
+              ].map(({ label, icon: Icon, action }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={action}
+                  className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-xs text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+                >
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{label}</span>
+                </button>
+              ))}
+            </nav>
+          </section>
+
+          <div className="rounded-lg border border-slate-600/80 bg-slate-800/80 p-3">
+            <div className="flex items-center gap-2">
+              <span
+                className={`size-2 rounded-sm ${
+                  syncMode === "apps_script" ? "bg-emerald-400" : "bg-amber-400"
+                }`}
+              />
+              <span className="text-[11px] font-semibold">
+                {syncMode === "apps_script"
+                  ? "Google Sheets Live"
+                  : syncMode === "apps_script_error"
+                    ? "Sync needs attention"
+                    : "Local Data Ready"}
               </span>
-              <span>{clock} IST</span>
             </div>
+            <p className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
+              {syncMode === "apps_script"
+                ? "Camera and vehicle data synchronized."
+                : syncMode === "apps_script_error"
+                  ? "Cloud sync is unavailable; local operations remain active."
+                  : "Operations data is available on this device."}
+            </p>
           </div>
         </div>
-      </header>
 
-      {/* Mobile Navigation Drawer */}
-      {isMobileDrawerOpen && (
-        <>
-          <button
-            type="button"
-            aria-label="Close navigation"
-            className="fixed inset-0 z-40 bg-background/75 backdrop-blur-xs lg:hidden"
-            onClick={() => setIsMobileDrawerOpen(false)}
-          />
-          <aside className="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-border bg-card p-4 lg:hidden overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-border/70 pb-3">
-              <span className="font-mono text-xs font-bold">GATEWATCH SOC</span>
+        <button
+          type="button"
+          onClick={() => setUtilitySheet("operator-profile")}
+          className="flex items-center gap-2.5 border-t border-slate-700/80 px-3 py-3 text-left hover:bg-slate-800/80"
+        >
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-violet-500/25 text-[10px] font-bold text-violet-200">
+            {(currentUser?.fullName ?? "OP")
+              .split(" ")
+              .map((part) => part[0])
+              .join("")
+              .slice(0, 2)
+              .toUpperCase()}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[11px] font-semibold text-white">
+              {currentUser?.fullName ?? "Operator"}
+            </span>
+            <span className="block truncate text-[10px] text-slate-400">
+              {ROLE_DEFINITIONS[activeRole].title}
+            </span>
+          </span>
+          <Settings className="size-3.5 text-slate-400" aria-hidden="true" />
+        </button>
+      </aside>
+
+      <div className="lg:pl-52">
+        {/* Unified Sticky Enterprise SOC Top Bar + 7-Tab Primary Navigation */}
+        <header className="sticky top-0 z-30 border-b border-border/80 bg-card/95 backdrop-blur-md">
+          {/* Top Row: Brand, Search, Tools Drawer Trigger, Notifications, Theme & Role */}
+          <div className="mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-7"
-                onClick={() => setIsMobileDrawerOpen(false)}
+                aria-label="Open navigation"
+                className="lg:hidden"
+                onClick={() => setIsMobileDrawerOpen(true)}
               >
-                <X className="size-4" />
+                <Menu className="size-4" aria-hidden="true" />
+              </Button>
+
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 shrink-0 items-center justify-center rounded-md border border-border/70 bg-white px-2 py-0.5 shadow-2xs">
+                  <img
+                    src="/trustgrid-logo.png"
+                    alt="TrustGrid.ai"
+                    className="h-6 w-auto object-contain"
+                  />
+                </div>
+                <div className="hidden sm:block">
+                  <p className="font-mono text-xs font-bold tracking-wide text-foreground">
+                    GATEWATCH SOC
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    Vehicle Intelligence &amp; Video Platform
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {/* Quick System & Hardware Slide-Over Menu */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
+                    <Wrench className="size-3.5 text-primary" aria-hidden="true" />
+                    <span className="hidden sm:inline">System &amp; Tools</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">
+                    Video &amp; Capture
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("camera-wall")}>
+                    <Camera className="mr-2 size-3.5 text-primary" />
+                    Live Cameras Wall
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("mobile-capture")}>
+                    <Smartphone className="mr-2 size-3.5 text-cyan-500" />
+                    Mobile Capture PWA
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("recordings")}>
+                    <Video className="mr-2 size-3.5" />
+                    Recordings Vault
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setIsVideoDialogOpen(true)}>
+                    <FileVideo2 className="mr-2 size-3.5" />
+                    Analyze Video Clip
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">
+                    Infrastructure &amp; Admin
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("camera-management")}>
+                    <SlidersHorizontal className="mr-2 size-3.5" />
+                    Camera Management
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("camera-health")}>
+                    <Gauge className="mr-2 size-3.5" />
+                    Camera Health
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("barrier-gates")}>
+                    <DoorOpen className="mr-2 size-3.5" />
+                    Barrier Gates
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("vehicle-registry")}>
+                    <Car className="mr-2 size-3.5" />
+                    Vehicle Registry
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("blacklist")}>
+                    <ShieldAlert className="mr-2 size-3.5 text-rose-500" />
+                    Blacklist Watchlist
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("security-audit")}>
+                    <FileCheck className="mr-2 size-3.5" />
+                    Security Audit Ledger
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("cctv-playback")}>
+                    <Film className="mr-2 size-3.5" />
+                    CCTV Playback
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setUtilitySheet("gateway-settings")}>
+                    <Server className="mr-2 size-3.5" />
+                    Gateway &amp; Google Sheets
+                  </DropdownMenuItem>
+                  {activeRole === "admin" && (
+                    <>
+                      <DropdownMenuItem onClick={() => setUtilitySheet("pipeline-controls")}>
+                        <Cpu className="mr-2 size-3.5" />
+                        AI Pipeline &amp; OCR
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setUtilitySheet("operator-profile")}>
+                        <UserRound className="mr-2 size-3.5" />
+                        Operator Profile
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setUtilitySheet("system-settings")}>
+                        <Settings className="mr-2 size-3.5" />
+                        System Configuration
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {/* Notifications Popover */}
+              <div className="relative">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Notifications"
+                  aria-expanded={isNotificationsOpen}
+                  onClick={() => setIsNotificationsOpen((o) => !o)}
+                  className="relative size-8"
+                >
+                  <Bell className="size-4" aria-hidden="true" />
+                  {unreadAlertCount > 0 && (
+                    <span
+                      data-testid="unread-alert-badge"
+                      className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full bg-rose-500 font-mono text-[9px] font-bold text-white"
+                    >
+                      {unreadAlertCount > 9 ? "9+" : unreadAlertCount}
+                    </span>
+                  )}
+                </Button>
+                {isNotificationsOpen && (
+                  <div className="absolute right-0 top-10 z-40 w-80 rounded-lg border border-border bg-popover p-3 shadow-xl">
+                    <div className="flex items-center justify-between border-b border-border/70 pb-2">
+                      <p className="text-xs font-semibold text-foreground">
+                        Camera Health Notices ({unreadAlertCount})
+                      </p>
+                      <div className="flex items-center gap-1">
+                        {unreadAlertCount > 0 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-1.5 text-[10px]"
+                            onClick={acknowledgeAllAlerts}
+                          >
+                            <CheckCheck className="mr-1 size-3" />
+                            Ack all
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-6"
+                          aria-label="Close notices"
+                          onClick={() => setIsNotificationsOpen(false)}
+                        >
+                          <X className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="mt-2 max-h-60 space-y-1.5 overflow-y-auto">
+                      {alerts.length === 0 ? (
+                        <p className="py-4 text-center text-[11px] text-muted-foreground">
+                          All cameras nominal.
+                        </p>
+                      ) : (
+                        alerts.slice(0, 6).map((alert) => (
+                          <div
+                            key={alert.id}
+                            className="flex items-start justify-between gap-2 rounded-md border border-border/60 p-2 text-[11px]"
+                          >
+                            <div>
+                              <p className="text-foreground">{alert.message}</p>
+                              <p className="font-mono text-[9px] text-muted-foreground">
+                                {formatRelativeHeartbeat(alert.createdAt)} · {alert.zone}
+                              </p>
+                            </div>
+                            {!alert.acknowledged && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-5 px-1.5 text-[9px]"
+                                onClick={() => ackCameraAlert(alert.id)}
+                              >
+                                Ack
+                              </Button>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                    <div className="mt-2 border-t border-border/70 pt-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 w-full text-[11px]"
+                        onClick={() => {
+                          setIsNotificationsOpen(false);
+                          setUtilitySheet("camera-health");
+                        }}
+                      >
+                        Open Health Console
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Theme Toggle (Clean Enterprise Light Mode Default) */}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={toggleTheme}
+                aria-label={isLightMode ? "Switch to Dark Mode" : "Switch to Light Mode"}
+                className="size-8"
+              >
+                {isLightMode ? (
+                  <Moon className="size-4 text-indigo-500" aria-hidden="true" />
+                ) : (
+                  <Sun className="size-4 text-amber-400" aria-hidden="true" />
+                )}
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={() => setIsLoginModalOpen(true)}
+              >
+                <UserRound className="size-3.5 text-primary" aria-hidden="true" />
+                <span className="hidden sm:inline">Sign In</span>
               </Button>
             </div>
-            <div className="mt-3 space-y-1">
-              <p className="px-2 font-mono text-[10px] font-semibold uppercase text-muted-foreground">
-                Workspaces
-              </p>
-              {SOC_PRIMARY_TABS.map((t) => (
-                <Button
-                  key={t.id}
-                  type="button"
-                  variant={activeTab === t.id ? "default" : "ghost"}
-                  size="sm"
-                  className="w-full justify-start text-xs"
-                  onClick={() => {
-                    setActiveTab(t.id);
-                    setIsMobileDrawerOpen(false);
-                  }}
-                >
-                  {t.label}
-                </Button>
-              ))}
+          </div>
+
+          {/* Breadcrumb and global event search */}
+          <div className="border-t border-border/50 bg-background/70">
+            <div className="mx-auto flex max-w-[1680px] flex-col gap-2 px-3 py-2 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+              <div className="flex min-w-0 items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Operations</span>
+                <span aria-hidden="true" className="text-border">
+                  /
+                </span>
+                <span className="truncate font-semibold text-foreground">
+                  {activeTab === "operations"
+                    ? "Overview"
+                    : (SOC_PRIMARY_TABS.find((tab) => tab.id === activeTab)?.label ?? "Overview")}
+                </span>
+              </div>
+              <div className="relative w-full lg:w-72">
+                <Input
+                  id="header-event-search"
+                  autoComplete="off"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search plate, gate, event..."
+                  aria-label="Search vehicle or gate events"
+                  className="h-9 bg-background text-sm lg:h-8 lg:text-xs"
+                />
+              </div>
             </div>
-            <div className="mt-4 space-y-1 border-t border-border/70 pt-3">
-              <p className="px-2 font-mono text-[10px] font-semibold uppercase text-muted-foreground">
-                System &amp; Tools
-              </p>
-              {(
-                [
-                  ["camera-wall", "Live Camera Wall"],
-                  ["mobile-capture", "Mobile Capture PWA"],
-                  ["recordings", "Recordings Vault"],
-                  ["camera-management", "Camera Management"],
-                  ["camera-health", "Camera Health"],
-                  ["barrier-gates", "Barrier Gates"],
-                  ["vehicle-registry", "Vehicle Registry"],
-                  ["blacklist", "Blacklist Watchlist"],
-                  ["gateway-settings", "Gateway & Apps Script"],
-                ] as const
-              ).map(([kind, label]) => (
+          </div>
+
+          {/* Primary SOC Navigation remains visible on small screens; desktop uses the sidebar. */}
+          <div className="border-t border-border/60 bg-background/80 lg:hidden">
+            <div className="mx-auto flex max-w-[1680px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+              <nav
+                role="tablist"
+                aria-label="Primary SOC Navigation"
+                className="flex items-center gap-1 overflow-x-auto py-1.5"
+              >
+                {SOC_PRIMARY_TABS.map((tab) => {
+                  const Icon = TAB_ICONS[tab.id];
+                  const isActive = activeTab === tab.id;
+                  const badge =
+                    tab.id === "incidents" && openIncidentCount > 0 ? openIncidentCount : null;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-all ${
+                        isActive
+                          ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                      }`}
+                    >
+                      <Icon className="size-3.5" aria-hidden="true" />
+                      <span>{tab.label}</span>
+                      {badge !== null && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+                            isActive
+                              ? "bg-primary-foreground/20 text-primary-foreground"
+                              : "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                          }`}
+                        >
+                          {badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <div className="hidden items-center gap-3 font-mono text-[10px] text-muted-foreground xl:flex">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="size-3.5 text-emerald-500" aria-hidden="true" />
+                  {syncMode === "apps_script" ? "Apps Script Sync" : "Live SOC"}
+                </span>
+                <span>{clock} IST</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Mobile Navigation Drawer */}
+        {isMobileDrawerOpen && (
+          <>
+            <button
+              type="button"
+              aria-label="Close navigation"
+              className="fixed inset-0 z-40 bg-background/75 backdrop-blur-xs lg:hidden"
+              onClick={() => setIsMobileDrawerOpen(false)}
+            />
+            <aside className="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-border bg-card p-4 lg:hidden overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-border/70 pb-3">
+                <span className="font-mono text-xs font-bold">GATEWATCH SOC</span>
                 <Button
-                  key={kind}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  onClick={() => setIsMobileDrawerOpen(false)}
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
+              <div className="mt-3 space-y-1">
+                <p className="px-2 font-mono text-[10px] font-semibold uppercase text-muted-foreground">
+                  Workspaces
+                </p>
+                {SOC_PRIMARY_TABS.map((t) => (
+                  <Button
+                    key={t.id}
+                    type="button"
+                    variant={activeTab === t.id ? "default" : "ghost"}
+                    size="sm"
+                    className="w-full justify-start text-xs"
+                    onClick={() => {
+                      setActiveTab(t.id);
+                      setIsMobileDrawerOpen(false);
+                    }}
+                  >
+                    {t.label}
+                  </Button>
+                ))}
+              </div>
+              <div className="mt-4 space-y-1 border-t border-border/70 pt-3">
+                <p className="px-2 font-mono text-[10px] font-semibold uppercase text-muted-foreground">
+                  System &amp; Tools
+                </p>
+                {(
+                  [
+                    ["camera-wall", "Live Camera Wall"],
+                    ["mobile-capture", "Mobile Capture PWA"],
+                    ["recordings", "Recordings Vault"],
+                    ["camera-management", "Camera Management"],
+                    ["camera-health", "Camera Health"],
+                    ["barrier-gates", "Barrier Gates"],
+                    ["vehicle-registry", "Vehicle Registry"],
+                    ["blacklist", "Blacklist Watchlist"],
+                    ["gateway-settings", "Gateway & Apps Script"],
+                    ["operator-profile", "Operator Profile"],
+                  ] as const
+                ).map(([kind, label]) => (
+                  <Button
+                    key={kind}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="w-full justify-start text-xs"
+                    onClick={() => {
+                      setUtilitySheet(kind);
+                      setIsMobileDrawerOpen(false);
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+                <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   className="w-full justify-start text-xs"
                   onClick={() => {
-                    setUtilitySheet(kind);
+                    setIsVideoDialogOpen(true);
                     setIsMobileDrawerOpen(false);
                   }}
                 >
-                  {label}
+                  Analyze Video Clip
                 </Button>
-              ))}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start text-xs"
-                onClick={() => {
-                  setIsVideoDialogOpen(true);
-                  setIsMobileDrawerOpen(false);
-                }}
-              >
-                Analyze Video Clip
-              </Button>
-            </div>
-          </aside>
-        </>
-      )}
-
-      {/* Main Content Workspace — ONLY ONE TAB VISIBLE AT A TIME */}
-      <main className="mx-auto max-w-[1680px] px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-12">
-        {activeTab === "operations" && (
-          <SocOperationsTab
-            vehicleRows={socData.vehicleRows}
-            gateMetrics={socData.commandData.gatePerformance.gates}
-            rightPanelData={socData.commandData.rightPanel}
-            incidents={socData.incidents}
-            onlineCameras={cameraStats.online}
-            totalCameras={cameraStats.total}
-            searchTerm={searchTerm}
-            onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
-            onSelectGate={(gate) => setSelectedGateCameraId(gate.cameraId)}
-            onOpenCameraWall={() => setUtilitySheet("camera-wall")}
-            onOpenIncidentsTab={() => setActiveTab("incidents")}
-            onOpenBarrierSheet={() => setUtilitySheet("barrier-gates")}
-          />
+              </div>
+            </aside>
+          </>
         )}
 
-        {activeTab === "vehicles" && (
-          <SocVehiclesTab
-            vehicleRows={socData.vehicleRows}
-            searchTerm={searchTerm}
-            onSearchTermChange={setSearchTerm}
-            onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
-            onOpenRegistryDrawer={() => setUtilitySheet("vehicle-registry")}
-            onOpenBlacklistDrawer={() => setUtilitySheet("blacklist")}
-          />
-        )}
+        {/* Main Content Workspace — ONLY ONE TAB VISIBLE AT A TIME */}
+        <main className="mx-auto max-w-[1680px] px-3 pb-28 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12">
+          {activeTab === "operations" && (
+            <SocOperationsTab
+              clock={clock}
+              dutyName={currentUser?.fullName ?? "On duty"}
+              dutyRole={ROLE_DEFINITIONS[activeRole].title}
+              kpis={socData.commandData.kpis}
+              vehicleRows={socData.vehicleRows}
+              gateMetrics={socData.commandData.gatePerformance.gates}
+              rightPanelData={socData.commandData.rightPanel}
+              incidents={socData.incidents}
+              onlineCameras={cameraStats.online}
+              totalCameras={cameraStats.total}
+              searchTerm={searchTerm}
+              onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
+              onSelectGate={(gate) => setSelectedGateCameraId(gate.cameraId)}
+              onOpenCameraWall={() => setUtilitySheet("camera-wall")}
+              onOpenIncidentsTab={() => setActiveTab("incidents")}
+              onOpenBarrierSheet={() => setUtilitySheet("barrier-gates")}
+              onOpenReports={() => setActiveTab("reports")}
+              onOpenHeatMaps={() => setActiveTab("analytics")}
+              onOpenMobileCapture={() => setUtilitySheet("mobile-capture")}
+              onSelectKpi={(kpi) => {
+                if (kpi.id === "rejected_denied" || kpi.id === "security_compliance") {
+                  setActiveTab("incidents");
+                } else if (kpi.id === "avg_waiting_time") {
+                  setUtilitySheet("barrier-gates");
+                } else if (kpi.id === "avg_stay_duration") {
+                  setActiveTab("analytics");
+                } else {
+                  setActiveTab("vehicles");
+                }
+              }}
+              onAddCamera={() => {
+                setEditingCamera(null);
+                setIsQuickAddCameraOpen(true);
+              }}
+              onAnalyzeVideo={() => setIsVideoDialogOpen(true)}
+              onCheckHealth={runHealthSweepNow}
+            />
+          )}
 
-        {activeTab === "incidents" && (
-          <SocIncidentsTab
-            incidents={socData.incidents}
-            onAssignIncident={handleAssignIncident}
-            onEscalateIncident={handleEscalateIncident}
-            onResolveIncident={handleResolveIncident}
-            onCreateCustomIncident={handleCreateCustomIncident}
-            onSelectVehicle={(plate, tab) => handleOpenVehicleDetail(plate, tab ?? "overview")}
-            onSelectGateCamera={(camId) => setSelectedGateCameraId(camId)}
-            onOpenTimelineForVehicle={(plate) => {
-              setTimelineVehicleFilter(
-                plate === "SITE-WIDE" || plate === "BARRIER-CTRL" ? "" : plate,
+          {activeTab === "vehicles" && (
+            <SocVehiclesTab
+              vehicleRows={socData.vehicleRows}
+              searchTerm={searchTerm}
+              onSearchTermChange={setSearchTerm}
+              onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
+              onOpenRegistryDrawer={() => setUtilitySheet("vehicle-registry")}
+              onOpenBlacklistDrawer={() => setUtilitySheet("blacklist")}
+            />
+          )}
+
+          {activeTab === "incidents" && (
+            <SocIncidentsTab
+              incidents={socData.incidents}
+              onAssignIncident={handleAssignIncident}
+              onEscalateIncident={handleEscalateIncident}
+              onResolveIncident={handleResolveIncident}
+              onCreateCustomIncident={handleCreateCustomIncident}
+              onSelectVehicle={(plate, tab) => handleOpenVehicleDetail(plate, tab ?? "overview")}
+              onSelectGateCamera={(camId) => setSelectedGateCameraId(camId)}
+              onOpenTimelineForVehicle={(plate) => {
+                setTimelineVehicleFilter(
+                  plate === "SITE-WIDE" || plate === "BARRIER-CTRL" ? "" : plate,
+                );
+                setActiveTab("timeline");
+              }}
+            />
+          )}
+
+          {activeTab === "analytics" && (
+            <SocAnalyticsTab
+              analytics={socData.analytics}
+              commandData={socData.commandData}
+              incidentAnalytics={socData.incidentAnalytics}
+              videoAnalytics={socData.videoAnalytics}
+            />
+          )}
+
+          {activeTab === "timeline" && (
+            <SocTimelineTab
+              events={socData.timelineEvents}
+              initialVehicleFilter={timelineVehicleFilter}
+              onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
+              onSelectGateCamera={(camId) => setSelectedGateCameraId(camId)}
+            />
+          )}
+
+          {activeTab === "rules" && (
+            <SocRulesTab
+              policies={policies}
+              onTogglePolicy={handleTogglePolicy}
+              onAddPolicy={handleAddPolicy}
+            />
+          )}
+
+          {activeTab === "reports" && (
+            <SocReportsTab
+              incidents={socData.incidents}
+              gateMetrics={socData.commandData.gatePerformance.gates}
+            />
+          )}
+        </main>
+
+        {/* Mobile Bottom Navigation Bar */}
+        <nav
+          aria-label="Mobile quick navigation"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-card/95 backdrop-blur-md lg:hidden"
+          style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}
+        >
+          <div className="flex items-stretch gap-1 overflow-x-auto px-2 py-1.5">
+            {SOC_PRIMARY_TABS.map((navItem) => {
+              const Icon = TAB_ICONS[navItem.id];
+              const active = activeTab === navItem.id;
+              const shortLabel =
+                navItem.id === "operations"
+                  ? "Ops"
+                  : navItem.id === "analytics"
+                    ? "Insights"
+                    : navItem.id === "rules"
+                      ? "Rules"
+                      : navItem.label;
+              return (
+                <button
+                  key={navItem.id}
+                  type="button"
+                  onClick={() => setActiveTab(navItem.id)}
+                  className={`flex min-h-11 min-w-[4.25rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-medium ${
+                    active ? "bg-primary/12 font-semibold text-primary" : "text-muted-foreground"
+                  }`}
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                  <span>{shortLabel}</span>
+                </button>
               );
-              setActiveTab("timeline");
-            }}
-          />
-        )}
-
-        {activeTab === "analytics" && (
-          <SocAnalyticsTab
-            analytics={socData.analytics}
-            commandData={socData.commandData}
-            incidentAnalytics={socData.incidentAnalytics}
-            videoAnalytics={socData.videoAnalytics}
-          />
-        )}
-
-        {activeTab === "timeline" && (
-          <SocTimelineTab
-            events={socData.timelineEvents}
-            initialVehicleFilter={timelineVehicleFilter}
-            onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
-            onSelectGateCamera={(camId) => setSelectedGateCameraId(camId)}
-          />
-        )}
-
-        {activeTab === "rules" && (
-          <SocRulesTab
-            policies={policies}
-            onTogglePolicy={handleTogglePolicy}
-            onAddPolicy={handleAddPolicy}
-          />
-        )}
-
-        {activeTab === "reports" && (
-          <SocReportsTab
-            incidents={socData.incidents}
-            gateMetrics={socData.commandData.gatePerformance.gates}
-          />
-        )}
-      </main>
-
-      {/* Mobile Bottom Navigation Bar */}
-      <nav
-        aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border/80 bg-card/95 px-1 py-1.5 backdrop-blur-md lg:hidden"
-      >
-        {(
-          [
-            { id: "operations", label: "Ops" },
-            { id: "vehicles", label: "Vehicles" },
-            { id: "incidents", label: "Incidents" },
-            { id: "analytics", label: "Analytics" },
-            { id: "timeline", label: "Timeline" },
-          ] as const
-        ).map((navItem) => {
-          const Icon = TAB_ICONS[navItem.id];
-          const active = activeTab === navItem.id;
-          return (
-            <button
-              key={navItem.id}
-              type="button"
-              onClick={() => setActiveTab(navItem.id)}
-              className={`flex min-h-[42px] min-w-[54px] flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-medium ${
-                active ? "bg-primary/12 text-primary font-semibold" : "text-muted-foreground"
-              }`}
-            >
-              <Icon className="size-4" aria-hidden="true" />
-              <span>{navItem.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+            })}
+          </div>
+        </nav>
+      </div>
 
       {/* Focused Slide-Over Sheet for Infrastructure & Field Tools */}
       <Sheet open={Boolean(utilitySheet)} onOpenChange={(o) => !o && setUtilitySheet(null)}>
-        <SheetContent side="right" className="w-full overflow-y-auto p-6 sm:max-w-3xl lg:max-w-5xl">
+        <SheetContent
+          side="right"
+          className="w-full overflow-y-auto p-4 sm:max-w-3xl sm:p-6 lg:max-w-5xl"
+        >
           {utilitySheet && (
             <>
               <SheetHeader className="mb-4 border-b border-border/70 pb-3 pr-8">
@@ -1308,7 +1446,7 @@ export function OperationsDashboardContent() {
               {utilitySheet === "cctv-playback" && <CCTVPlaybackPanel />}
               {utilitySheet === "pipeline-controls" && <ANPRPipelineControls />}
               {utilitySheet === "gateway-settings" && <GatewaySettingsPanel />}
-              {utilitySheet === "user-management" && <UserManagementPanel />}
+              {utilitySheet === "operator-profile" && <OperatorProfilePanel />}
               {utilitySheet === "system-settings" && <SystemSettingsPanel />}
             </>
           )}

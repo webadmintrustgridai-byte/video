@@ -1,5 +1,5 @@
 /**
- * Gatewatch ANPR & Video Intelligence Platform (v5.2.0)
+ * Gatewatch ANPR & Video Intelligence Platform (v5.5.0)
  * Consolidated 5-Tab Google Sheets + Apps Script (.gs) Storage Engine
  *
  * 5 Clean Sheet Tabs:
@@ -11,7 +11,17 @@
  *
  * Internal .gs Storage (PropertiesService — No Extra Tabs):
  *   - Daily & Weekly KPI Reports, Rolling Camera Heartbeat History, Parked Snapshot & System Logs
+ *
+ * v5.5.0 is a single-operator backend. There is no Admin / Supervisor / Operator split.
+ * Chief Commander Davis has full access to every sheet action.
+ *   GET  getOperationsSnapshot  — KPI cards: inside, cameras, alerts, incidents, gates
+ *   GET  getKpiCards            — last analytics card snapshot stored in script properties
+ *   POST syncKpiCards           — save the live card strip (inside, waiting, incidents, compliance)
+ *   POST syncIncident           — incident row in SECURITY_AND_ALERTS
+ *   POST acknowledgeAllAlerts   — mark every open camera alert acknowledged
  */
+
+const SINGLE_OPERATOR = "Chief Commander Davis";
 
 const SHEET_NAMES = {
   VEHICLES: "VEHICLES",
@@ -31,7 +41,6 @@ const ORDERED_CORE_TABS = [
 
 const DRIVE_EVIDENCE_FOLDER_NAME = "Gatewatch_Video_Evidence";
 const SCHEMA_CLEANUP_PROP = "GATEWATCH_SCHEMA_V5_2_ANPR_ONLY";
-const AUTHORIZED_COLLABORATORS = ["poojasri.trustgrid@gmail.com"];
 
 const SCRIPT_STORES = {
   DAILY_REPORTS: "GW_DAILY_REPORTS",
@@ -39,6 +48,7 @@ const SCRIPT_STORES = {
   CURRENTLY_PARKED: "GW_CURRENTLY_PARKED",
   CAMERA_HEALTH: "GW_CAMERA_HEALTH",
   SYSTEM_LOGS: "GW_SYSTEM_LOGS",
+  KPI_CARDS: "GW_KPI_CARDS",
 };
 
 const VEHICLES_HEADERS = [
@@ -99,7 +109,6 @@ function initializeDatabase() {
 
   const cleanup = migrateAndRemoveUnwantedTabs_(ss);
   orderCoreTabs_(ss);
-  shareWithCollaborators_(ss);
 
   try {
     PropertiesService.getScriptProperties().setProperty(SCHEMA_CLEANUP_PROP, "true");
@@ -107,7 +116,9 @@ function initializeDatabase() {
 
   return {
     ok: true,
-    version: "5.2.0",
+    version: "5.5.0",
+    operator: SINGLE_OPERATOR,
+    access: "full",
     spreadsheetId: ss.getId(),
     spreadsheetName: ss.getName(),
     activeSheets: ORDERED_CORE_TABS,
@@ -366,19 +377,6 @@ function orderCoreTabs_(ss) {
   } catch (_e) {}
 }
 
-function shareWithCollaborators_(ss) {
-  try {
-    AUTHORIZED_COLLABORATORS.forEach(function (email) {
-      if (email && email.indexOf("@") !== -1) {
-        try { ss.addEditor(email); } catch (_e) {}
-      }
-    });
-    appendSystemLog_("SYSTEM_INITIALIZE", "poojasri.trustgrid@gmail.com", "SUCCESS", "5-tab consolidated schema ready.");
-  } catch (err) {
-    logSystemError_("ShareCollaborator", err.message || "Share failed");
-  }
-}
-
 // ============================================================================
 // HTTP ROUTERS (doGet & doPost)
 // ============================================================================
@@ -396,7 +394,10 @@ function doGet(e) {
         return jsonResponse_({
           ok: true,
           service: "Gatewatch ANPR Consolidated 5-Tab + .gs Storage Engine",
-          version: "5.2.0",
+          version: "5.5.0",
+          operator: SINGLE_OPERATOR,
+          access: "full",
+          roles: "single-operator",
           timestamp: new Date().toISOString(),
           databaseName: "ANPR_VEHICLE_MONITORING_DATABASE",
           activeSheets: ORDERED_CORE_TABS,
@@ -429,6 +430,8 @@ function doGet(e) {
       case "getBarrierGates": return jsonResponse_({ ok: true, data: readBarrierGateRows_() });
       case "getSecurityAudit": return jsonResponse_({ ok: true, data: readSecurityAuditRows_() });
       case "getSystemLogs": return jsonResponse_({ ok: true, data: loadJsonStore_(SCRIPT_STORES.SYSTEM_LOGS) });
+      case "getOperationsSnapshot": return jsonResponse_({ ok: true, data: buildOperationsSnapshot_() });
+      case "getKpiCards": return jsonResponse_({ ok: true, operator: SINGLE_OPERATOR, data: loadJsonStore_(SCRIPT_STORES.KPI_CARDS) });
       default: return jsonResponse_({ ok: false, error: "Unknown GET action: " + action });
     }
   } catch (err) {
@@ -463,6 +466,9 @@ function doPost(e) {
       case "recordHeartbeat": return handleRecordHeartbeat_(postData.data || postData.heartbeat);
       case "recordAlert": return handleRecordAlert_(postData.data || postData.alert);
       case "acknowledgeAlert": return handleAcknowledgeAlert_(postData.id);
+      case "acknowledgeAllAlerts": return handleAcknowledgeAllAlerts_(postData.operatorName || SINGLE_OPERATOR);
+      case "syncKpiCards": return handleSyncKpiCards_(postData.cards || postData.data);
+      case "syncIncident": return handleSyncIncident_(postData.incident || postData.data);
       case "syncVideoEvidence": return handleSyncVideoEvidence_(postData.evidence || postData.data);
       case "syncBlacklist": return handleSyncBlacklist_(postData.blacklist || postData.data);
       case "syncSecurityAlert": return handleSyncSecurityAlert_(postData.securityAlert || postData.alert || postData.data);
@@ -1037,7 +1043,7 @@ function handleSyncBarrierGate_(gate) {
     "", "", "", "", "", "", "", gate.direction || "Entry", gate.status || "CLOSED", true, "",
     gate.lastActionAt || now, "", "", "", "", "", "", "", gate.mode || "AUTOMATIC",
     Boolean(gate.isRealHardware), Boolean(gate.hardwareConfirmed), gate.lastAction || "",
-    gate.lastActionBy || "Security Operator", now, gate.lastActionAt || now,
+    gate.lastActionBy || SINGLE_OPERATOR, now, gate.lastActionAt || now,
   ]);
   return jsonResponse_({ ok: true, gateId: gateId });
 }
@@ -1136,6 +1142,92 @@ function readAlertRows_() {
     });
 }
 
+function buildOperationsSnapshot_() {
+  const parked = readCurrentlyParkedRows_();
+  const cameras = readCameraRows_();
+  const alerts = readAlertRows_();
+  const movements = readMovementRows_();
+  const online = cameras.filter(function (c) {
+    return String(c.status || "").toUpperCase() === "ONLINE" && c.enabled !== false;
+  }).length;
+  const openAlerts = alerts.filter(function (a) { return !a.acknowledged; }).length;
+  const incidentRows = readSheetRows_(SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS);
+  const openIncidents = incidentRows.filter(function (row) {
+    if (String(row.Record_Category) !== "INCIDENT") return false;
+    const status = String(row.Status || "").toLowerCase();
+    return status !== "resolved" && status !== "closed";
+  }).length;
+  const gates = readBarrierGateRows_();
+  return {
+    operator: SINGLE_OPERATOR,
+    access: "full",
+    roles: "single-operator",
+    vehiclesInside: parked.length,
+    movementCount: movements.length,
+    camerasOnline: online,
+    camerasTotal: cameras.length,
+    openCameraAlerts: openAlerts,
+    openIncidents: openIncidents,
+    gateCount: gates.length,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+function handleSyncKpiCards_(cards) {
+  if (!cards) throw new Error("KPI card payload is required.");
+  const snapshot = {
+    operator: SINGLE_OPERATOR,
+    access: "full",
+    savedAt: new Date().toISOString(),
+    cards: cards,
+  };
+  saveJsonStore_(SCRIPT_STORES.KPI_CARDS, [snapshot], 8);
+  appendSystemLog_("SYNC_KPI_CARDS", SINGLE_OPERATOR, "SUCCESS", "Saved operations KPI cards");
+  return jsonResponse_({ ok: true, data: snapshot });
+}
+
+function handleSyncIncident_(incident) {
+  if (!incident) throw new Error("Incident payload is required.");
+  const sheet = ensureSheet_(getSpreadsheet_(), SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS);
+  const now = new Date().toISOString();
+  const id = incident.id || "INC-" + Date.now().toString(36).toUpperCase();
+  upsertRowByColumn_(sheet, 1, id, [
+    id, "INCIDENT", incident.severity || "Medium", incident.category || incident.title || "Incident",
+    incident.vehicleNumber || "", incident.description || incident.title || "",
+    incident.cameraId || "", incident.cameraName || incident.gateName || "",
+    incident.location || "", incident.zone || "", incident.timestamp || now,
+    incident.status || "Open", false, "", "", "", "", "", "",
+    "", incident.assignedUser || SINGLE_OPERATOR,
+    "INCIDENT", id, "", JSON.stringify({
+      classification: incident.classification || "",
+      gateId: incident.gateId || "",
+    }),
+  ]);
+  pruneSheetRows_(sheet, MAX_SECURITY_ROWS);
+  appendSystemLog_("SYNC_INCIDENT", SINGLE_OPERATOR, "SUCCESS", id);
+  return jsonResponse_({ ok: true, id: id });
+}
+
+function handleAcknowledgeAllAlerts_(operatorName) {
+  const sheet = ensureSheet_(getSpreadsheet_(), SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS);
+  const lastRow = sheet.getLastRow();
+  let cleared = 0;
+  if (lastRow > 1) {
+    const rows = sheet.getRange(2, 1, lastRow - 1, SECURITY_AND_ALERTS_HEADERS.length).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i][1]) !== "CAMERA_ALERT") continue;
+      const acknowledged = rows[i][12] === true || String(rows[i][12]).toLowerCase() === "true";
+      if (acknowledged) continue;
+      sheet.getRange(i + 2, 12).setValue("ACKNOWLEDGED");
+      sheet.getRange(i + 2, 13).setValue(true);
+      sheet.getRange(i + 2, 14).setValue(operatorName || SINGLE_OPERATOR);
+      sheet.getRange(i + 2, 15).setValue(new Date().toISOString());
+      cleared++;
+    }
+  }
+  return jsonResponse_({ ok: true, cleared: cleared });
+}
+
 function handleAcknowledgeAlert_(id) {
   if (!id) throw new Error("Alert id is required.");
   const sheet = ensureSheet_(getSpreadsheet_(), SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS);
@@ -1162,7 +1254,7 @@ function handleSyncSecurityAudit_(audit) {
   upsertRowByColumn_(sheet, 1, auditId, [
     auditId, "SECURITY_AUDIT", "INFO", audit.action || "", "", audit.summary || "",
     "", "", "", "", audit.timestamp || now, "LOGGED", true, "", "", "", "", "", "",
-    audit.operatorId || "OP-01", audit.operatorName || "Security Operator",
+    audit.operatorId || "OP-01", audit.operatorName || SINGLE_OPERATOR,
     audit.targetType || "", audit.targetId || "", "",
     typeof audit.details === "string" ? audit.details : JSON.stringify(audit.details || {}),
   ]);

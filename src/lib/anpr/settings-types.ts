@@ -78,7 +78,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfiguration = {
   emailAlertsEnabled: true,
   smtpServer: "smtp.internal.gatewatch:587",
   smtpPort: 587,
-  alertRecipientEmails: ["security-ops@gatewatch.internal", "supervisor@gatewatch.internal"],
+  alertRecipientEmails: ["admin@gatewatch.internal"],
 
   webhookRetryCount: 3,
   webhookTimeoutMs: 5000,

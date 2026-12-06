@@ -20,7 +20,6 @@ describe("Phase 6 — Role-Based Access Control (RBAC) & Permissions", () => {
 
     const criticalAdminPermissions: AppPermission[] = [
       "cameras:manage",
-      "users:manage",
       "settings:manage",
       "gates:control",
       "gates:override",
@@ -47,7 +46,6 @@ describe("Phase 6 — Role-Based Access Control (RBAC) & Permissions", () => {
     expect(supervisorRole.permissions).toContain("audit:view");
 
     // Restricted capabilities
-    expect(supervisorRole.permissions).not.toContain("users:manage");
     expect(supervisorRole.permissions).not.toContain("cameras:manage");
     expect(supervisorRole.permissions).not.toContain("settings:manage");
   });
@@ -64,7 +62,6 @@ describe("Phase 6 — Role-Based Access Control (RBAC) & Permissions", () => {
     expect(operatorRole.permissions).toContain("alerts:acknowledge");
 
     // Strictly forbidden capabilities
-    expect(operatorRole.permissions).not.toContain("users:manage");
     expect(operatorRole.permissions).not.toContain("cameras:manage");
     expect(operatorRole.permissions).not.toContain("settings:manage");
     expect(operatorRole.permissions).not.toContain("blacklist:manage");
@@ -75,24 +72,17 @@ describe("Phase 6 — Role-Based Access Control (RBAC) & Permissions", () => {
 });
 
 describe("Phase 6 — Authentication & Pre-configured User Profiles", () => {
-  it("pre-seeds all 3 standard security roles with active status", () => {
-    expect(INITIAL_PRECONFIGURED_USERS).toHaveLength(3);
+  it("pre-seeds exactly one active administrator account with full access", () => {
+    expect(INITIAL_PRECONFIGURED_USERS).toHaveLength(1);
 
-    const admin = INITIAL_PRECONFIGURED_USERS.find((u) => u.role === "admin");
-    const supervisor = INITIAL_PRECONFIGURED_USERS.find((u) => u.role === "security_supervisor");
-    const operator = INITIAL_PRECONFIGURED_USERS.find((u) => u.role === "security_operator");
-
-    expect(admin).toBeDefined();
-    expect(admin?.email).toBe("admin@gatewatch.internal");
-    expect(admin?.isActive).toBe(true);
-
-    expect(supervisor).toBeDefined();
-    expect(supervisor?.email).toBe("supervisor@gatewatch.internal");
-    expect(supervisor?.isActive).toBe(true);
-
-    expect(operator).toBeDefined();
-    expect(operator?.email).toBe("operator@gatewatch.internal");
+    const [operator] = INITIAL_PRECONFIGURED_USERS;
+    expect(operator?.id).toBe("usr-admin-01");
+    expect(operator?.email).toBe("admin@gatewatch.internal");
+    expect(operator?.role).toBe("admin");
     expect(operator?.isActive).toBe(true);
+    expect(ROLE_DEFINITIONS.admin.permissions).toContain("cameras:manage");
+    expect(ROLE_DEFINITIONS.admin.permissions).toContain("analytics:view");
+    expect(ROLE_DEFINITIONS.admin.permissions).toContain("settings:manage");
   });
 });
 

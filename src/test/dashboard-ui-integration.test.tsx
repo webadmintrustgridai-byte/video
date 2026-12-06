@@ -30,8 +30,11 @@ beforeEach(() => {
 });
 
 describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
-  it("defaults to Clean Light Mode, toggles Light/Dark theme, renders Operations Tab (6 KPI cards, 10 quick filters, Live Operations Panel, and zero charts)", async () => {
+  it("renders the reference-style command center with filters, quick actions, KPI cards, and live operations", async () => {
     const { container } = render(<OperationsDashboard />);
+
+    expect(JSON.parse(window.localStorage.getItem("gatewatch_users_v6") || "[]")).toHaveLength(1);
+    expect(screen.queryByText(/single operator|full access/i)).not.toBeInTheDocument();
 
     const logoImages = screen.getAllByAltText("TrustGrid.ai");
     expect(logoImages.length).toBeGreaterThanOrEqual(1);
@@ -41,34 +44,48 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     expect(document.documentElement.classList.contains("light")).toBe(true);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
-    // Only Tab 1 (Operations) is rendered on mount — zero charts on Operations page
-    const opsSummary = screen.getByRole("region", { name: "Operations Summary" });
-    expect(within(opsSummary).getByText("Vehicles Inside")).toBeInTheDocument();
-    expect(within(opsSummary).getByText("Vehicles Outside")).toBeInTheDocument();
-    expect(within(opsSummary).getByText("Active Gates")).toBeInTheDocument();
-    expect(within(opsSummary).getByText("Vehicles Waiting")).toBeInTheDocument();
-    expect(within(opsSummary).getByText("Open Incidents")).toBeInTheDocument();
-    expect(within(opsSummary).getByText("Critical Alerts")).toBeInTheDocument();
-    expect(container.querySelector(".recharts-responsive-container")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Operations overview" })).toBeInTheDocument();
+    expect(screen.getByText("Live CCTV Network")).toBeInTheDocument();
+    const sidebar = screen.getByRole("complementary", { name: "Main navigation sidebar" });
+    expect(
+      within(sidebar).getByRole("navigation", { name: "Live operations navigation" }),
+    ).toBeInTheDocument();
+    expect(within(sidebar).getByRole("button", { name: "Overview" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
-    // All 10 Quick Action Filter Toggles exist
-    const quickBar = screen.getByRole("region", { name: "Quick Action Toggles" });
+    const kpiGrid = screen.getByRole("region", { name: "Operations Command Center KPIs" });
     for (const label of [
-      "All Vehicles",
-      "Inside",
-      "Outside",
-      "Overstayed",
-      "Blocked",
-      "Waiting",
-      "Passenger",
-      "Commercial",
-      "Heavy",
-      "Two Wheeler",
+      "Total Vehicles Today",
+      "Gate Entries",
+      "Gate Exits",
+      "Current On-Site Vehicles",
+      "Average Waiting Time",
+      "Average Stay Duration",
+      "Rejected / Denied Vehicles",
+      "Security Compliance %",
     ]) {
-      expect(within(quickBar).getByRole("button", { name: label })).toBeInTheDocument();
+      expect(within(kpiGrid).getByText(label)).toBeInTheDocument();
     }
 
-    // Live Operations Panel sections
+    const quickBar = screen.getByRole("region", { name: "Quick command actions" });
+    for (const label of [
+      "Vehicles Inside",
+      "Vehicles Outside",
+      "Live Cameras",
+      "Security Alerts",
+      "Gate Queues",
+      "Commercial Vehicles",
+      "Heavy Vehicles",
+      "Passenger Vehicles",
+      "Reports",
+      "Heat Maps",
+      "Mobile Capture PWA",
+    ]) {
+      expect(within(quickBar).getByRole("button", { name: new RegExp(label) })).toBeInTheDocument();
+    }
+
     const livePanel = screen.getByRole("complementary", { name: "Live Operations Panel" });
     expect(within(livePanel).getByText("Gate Status")).toBeInTheDocument();
     expect(within(livePanel).getByText("Queue Count")).toBeInTheDocument();
@@ -76,6 +93,7 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     expect(within(livePanel).getByText("Active Cameras")).toBeInTheDocument();
     expect(within(livePanel).getByText("Open Alerts")).toBeInTheDocument();
     expect(within(livePanel).getByText("Security Status")).toBeInTheDocument();
+    expect(container.querySelector(".recharts-responsive-container")).toBeNull();
 
     // Theme Switch Light <-> Dark
     fireEvent.click(screen.getByRole("button", { name: /Switch to Dark Mode/i }));
@@ -85,6 +103,44 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     fireEvent.click(screen.getByRole("button", { name: /Switch to Light Mode/i }));
     expect(document.documentElement.classList.contains("light")).toBe(true);
     expect(window.localStorage.getItem("gatewatch_theme")).toBe("light");
+  });
+
+  it("shows a single editable operator profile instead of account provisioning", async () => {
+    render(<OperationsDashboard />);
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    fireEvent.click(screen.getByRole("button", { name: /Operator Profile/i }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Operator Profile", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Access role")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/single account|full system access|full access/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save profile/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add User/i })).not.toBeInTheDocument();
+  });
+
+  it("migrates legacy multi-account storage to the single full-access operator", async () => {
+    window.localStorage.setItem(
+      "gatewatch_users_v6",
+      JSON.stringify([
+        { id: "usr-admin-01", role: "security_operator", isActive: false },
+        { id: "usr-supervisor-01", role: "security_supervisor", isActive: true },
+      ]),
+    );
+    window.localStorage.setItem("gatewatch_current_user_v6", "usr-supervisor-01");
+
+    render(<OperationsDashboard />);
+
+    await waitFor(() => {
+      const storedUsers = JSON.parse(window.localStorage.getItem("gatewatch_users_v6") || "[]");
+      expect(storedUsers).toHaveLength(1);
+      expect(storedUsers[0].id).toBe("usr-admin-01");
+      expect(storedUsers[0].role).toBe("admin");
+      expect(storedUsers[0].isActive).toBe(true);
+      expect(window.localStorage.getItem("gatewatch_current_user_v6")).toBe("usr-admin-01");
+    });
   });
 
   it("navigates all 7 primary SOC tabs one at a time, Analytics 5 sub-tabs & 4 incident heatmaps, Timeline filters, and Rules & Policies", async () => {

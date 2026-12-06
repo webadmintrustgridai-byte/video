@@ -48,8 +48,8 @@ export interface ImmutableAuditRecord {
   category: AuditActionCategory;
   entity: string;
   entityId: string;
-  previousValue: Record<string, any> | null;
-  newValue: Record<string, any> | null;
+  previousValue: Record<string, unknown> | null;
+  newValue: Record<string, unknown> | null;
   ipAddress: string;
   userAgent: string;
   summary: string;

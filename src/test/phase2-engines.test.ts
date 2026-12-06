@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AppsScriptClient } from "@/lib/anpr/apps-script-client";
+import { AppsScriptClient, getEnvAppsScriptConfig } from "@/lib/anpr/apps-script-client";
 import { createInitialHealth, evaluateCameraHealthTick } from "@/lib/anpr/camera-health-engine";
 import { cameraFormSchema } from "@/lib/anpr/camera-validation";
 import { createDefaultCameras } from "@/lib/anpr/default-cameras";
@@ -264,6 +264,10 @@ describe("WebRTC WHEP signaling client", () => {
 });
 
 describe("Google Apps Script backend client", () => {
+  it("does not use deployment environment settings in tests", () => {
+    expect(getEnvAppsScriptConfig()).toEqual({ webAppUrl: "", apiKey: "" });
+  });
+
   it("sends CORS-safe text/plain POST payloads and parses envelopes", async () => {
     const mockFetch = vi.fn(async () => {
       return new Response(

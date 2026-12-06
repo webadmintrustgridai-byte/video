@@ -25,8 +25,7 @@ export type AppPermission =
   | "analytics:view"
   | "audit:view"
   | "settings:view"
-  | "settings:manage"
-  | "users:manage";
+  | "settings:manage";
 
 export interface AppUser {
   id: string;
@@ -52,7 +51,7 @@ export const ROLE_DEFINITIONS: Record<
   admin: {
     title: "System Administrator",
     description:
-      "Full administrative authority. Manages cameras, users, system settings, vehicle registry, blacklists, operational reports, and gate controls.",
+      "Full administrative authority for cameras, the operator profile, system settings, vehicle registry, blacklists, operational reports, and gate controls.",
     badgeColor: "border-primary/50 bg-primary/10 text-primary",
     permissions: [
       "cameras:view",
@@ -75,7 +74,6 @@ export const ROLE_DEFINITIONS: Record<
       "audit:view",
       "settings:view",
       "settings:manage",
-      "users:manage",
     ],
   },
   security_supervisor: {
@@ -133,27 +131,5 @@ export const INITIAL_PRECONFIGURED_USERS: AppUser[] = [
     isActive: true,
     lastLoginAt: new Date().toISOString(),
     createdAt: "2026-01-01T00:00:00Z",
-  },
-  {
-    id: "usr-supervisor-01",
-    email: "supervisor@gatewatch.internal",
-    fullName: "Supervisor Sarah Jenkins",
-    role: "security_supervisor",
-    badgeNumber: "SUP-4012",
-    department: "Physical Security & Access",
-    isActive: true,
-    lastLoginAt: new Date(Date.now() - 3600000).toISOString(),
-    createdAt: "2026-01-15T00:00:00Z",
-  },
-  {
-    id: "usr-operator-01",
-    email: "operator@gatewatch.internal",
-    fullName: "Officer Rajiv Sharma",
-    role: "security_operator",
-    badgeNumber: "OPS-1088",
-    department: "Main Gate Operations",
-    isActive: true,
-    lastLoginAt: new Date(Date.now() - 7200000).toISOString(),
-    createdAt: "2026-02-01T00:00:00Z",
   },
 ];

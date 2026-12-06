@@ -1,4 +1,3 @@
-import { motion } from "framer-motion";
 import {
   Activity,
   ArrowDownRight,
@@ -128,7 +127,7 @@ export function CommandCenterKpiGrid({
   return (
     <section aria-label="Operations Command Center KPIs">
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        {kpis.map((kpi, idx) => {
+        {kpis.map((kpi) => {
           const style = STATUS_STYLE_MAP[kpi.status];
           const Icon = KPI_ICON_MAP[kpi.id];
           const TrendIcon =
@@ -139,13 +138,10 @@ export function CommandCenterKpiGrid({
                 : Minus;
 
           return (
-            <motion.button
+            <button
               key={kpi.id}
               type="button"
               onClick={() => onSelectCard?.(kpi)}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.22, delay: idx * 0.03 }}
               className="ops-glass-card group relative flex h-full flex-col justify-between rounded-xl border border-border/90 p-3 text-left transition-all hover:border-primary/60 hover:shadow-md sm:p-4"
             >
               {/* Top Utility Row: Icon + Status Pill (Never squeezes title) */}
@@ -207,7 +203,7 @@ export function CommandCenterKpiGrid({
                   aria-hidden="true"
                 />
               </div>
-            </motion.button>
+            </button>
           );
         })}
       </div>

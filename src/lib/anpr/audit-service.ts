@@ -4,22 +4,23 @@
 // ============================================================================
 
 import { getSupabaseClient } from "./supabase-client";
-import type {
-  AuditFilterOptions,
-  ImmutableAuditAction,
-  ImmutableAuditRecord,
-} from "./audit-types";
+import type { AuditFilterOptions, ImmutableAuditAction, ImmutableAuditRecord } from "./audit-types";
 import type { AppRole } from "./auth-types";
 
 const AUDIT_STORAGE_KEY = "gatewatch_immutable_audit_v6";
 
-function computeChecksum(record: Record<string, any>): string {
+type AuditChecksumFields = Pick<
+  ImmutableAuditRecord,
+  "id" | "timestamp" | "userId" | "action" | "entityId"
+>;
+
+function computeChecksum(record: AuditChecksumFields): string {
   const str = JSON.stringify({
-    id: record["id"],
-    timestamp: record["timestamp"],
-    userId: record["userId"],
-    action: record["action"],
-    entityId: record["entityId"],
+    id: record.id,
+    timestamp: record.timestamp,
+    userId: record.userId,
+    action: record.action,
+    entityId: record.entityId,
   });
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
@@ -69,9 +70,9 @@ const INITIAL_AUDIT_SEED: ImmutableAuditRecord[] = [
   {
     id: "AUD-20261130-0003",
     timestamp: new Date(Date.now() - 3600000).toISOString(),
-    userId: "usr-supervisor-01",
-    userName: "Supervisor Sarah Jenkins",
-    userRole: "security_supervisor",
+    userId: "usr-admin-01",
+    userName: "Chief Commander Davis",
+    userRole: "admin",
     action: "GATE_OVERRIDE",
     category: "GATE",
     entity: "BARRIER_GATES",
@@ -87,9 +88,9 @@ const INITIAL_AUDIT_SEED: ImmutableAuditRecord[] = [
   {
     id: "AUD-20261130-0004",
     timestamp: new Date(Date.now() - 1800000).toISOString(),
-    userId: "usr-operator-01",
-    userName: "Officer Rajiv Sharma",
-    userRole: "security_operator",
+    userId: "usr-admin-01",
+    userName: "Chief Commander Davis",
+    userRole: "admin",
     action: "PLATE_CORRECTION",
     category: "DETECTION",
     entity: "DETECTIONS",
@@ -135,8 +136,8 @@ class ImmutableAuditService {
     category: ImmutableAuditRecord["category"];
     entity: string;
     entityId: string;
-    previousValue?: Record<string, any> | null;
-    newValue?: Record<string, any> | null;
+    previousValue?: Record<string, unknown> | null;
+    newValue?: Record<string, unknown> | null;
     summary: string;
     ipAddress?: string;
   }): Promise<ImmutableAuditRecord> {
@@ -145,9 +146,10 @@ class ImmutableAuditService {
     )}`;
     const timestamp = new Date().toISOString();
     const ip = params.ipAddress || (typeof window !== "undefined" ? "127.0.0.1" : "192.168.1.1");
-    const userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "Gatewatch Node Agent";
+    const userAgent =
+      typeof navigator !== "undefined" ? navigator.userAgent : "Gatewatch Node Agent";
 
-    const partialRecord: Record<string, any> = {
+    const partialRecord: AuditChecksumFields = {
       id: recordId,
       timestamp,
       userId: params.userId,

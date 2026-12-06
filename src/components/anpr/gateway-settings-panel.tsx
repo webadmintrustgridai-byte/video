@@ -268,8 +268,8 @@ export function GatewaySettingsPanel() {
 
           <div className="rounded-md border border-border/80 bg-ops-panel p-3 text-[11px] leading-5 text-muted-foreground">
             <p className="font-semibold text-foreground">
-              Quick Setup (<code className="font-mono">apps-script/Code.gs</code> v5.0 — 5 Clean
-              Tabs)
+              Quick Setup (<code className="font-mono">apps-script/Code.gs</code> v5.3 — 5 Clean
+              Tabs, plus getOperationsSnapshot, syncIncident, and acknowledgeAllAlerts)
             </p>
             <ol className="mt-1.5 list-decimal space-y-1 pl-4">
               <li>Open your Google Sheet and open Extensions → Apps Script.</li>

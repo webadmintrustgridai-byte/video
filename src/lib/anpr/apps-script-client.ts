@@ -45,14 +45,16 @@ export interface AppsScriptHealthResponse {
   error?: string;
 }
 
-export const DEFAULT_APPS_SCRIPT_URL =
-  "https://script.google.com/macros/s/AKfycbxyt66-f4tRagqiUk6N9AB69TLNBb1GcecUmj1lCBZzqe4RsjCGYr21e6_qlDKcsbf3/exec";
+export const DEFAULT_APPS_SCRIPT_URL = "";
 
 export function getEnvAppsScriptConfig(): AppsScriptConfig {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+  const isTestEnvironment = env["MODE"] === "test";
   return {
-    webAppUrl: (env["VITE_APPS_SCRIPT_URL"] ?? DEFAULT_APPS_SCRIPT_URL).trim(),
-    apiKey: (env["VITE_APPS_SCRIPT_API_KEY"] ?? "").trim(),
+    webAppUrl: isTestEnvironment
+      ? ""
+      : (env["VITE_APPS_SCRIPT_URL"] ?? DEFAULT_APPS_SCRIPT_URL).trim(),
+    apiKey: isTestEnvironment ? "" : (env["VITE_APPS_SCRIPT_API_KEY"] ?? "").trim(),
   };
 }
 
