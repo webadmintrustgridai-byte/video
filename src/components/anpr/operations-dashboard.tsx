@@ -2,6 +2,8 @@ import {
   Activity,
   AlertTriangle,
   Bell,
+  Building2,
+  CalendarDays,
   Camera,
   Car,
   CheckCheck,
@@ -12,9 +14,11 @@ import {
   FileVideo2,
   Film,
   Gauge,
+  Grid3X3,
   History,
   KeyRound,
   Menu,
+  MapPinned,
   Moon,
   Server,
   Settings,
@@ -115,6 +119,7 @@ import { OperatorProfilePanel } from "./operator-profile-panel";
 import { VehicleDetailDrawer, type VehicleDetailTabId } from "./vehicle-detail-drawer";
 import { VehicleRegistryPanel } from "./vehicle-registry-panel";
 import { VideoAnalysisDialog } from "./video-analysis-dialog";
+import { FacilityMonitoringPlatform } from "./facility-monitoring-platform";
 
 type UtilitySheetKind =
   | "camera-wall"
@@ -158,6 +163,10 @@ const TAB_ICONS: Record<SocPrimaryTab, typeof Activity> = {
   timeline: History,
   rules: Shield,
   reports: FileSpreadsheet,
+  calendar: CalendarDays,
+  heatmap: Grid3X3,
+  facilities: MapPinned,
+  master: Building2,
 };
 
 const INCIDENT_OVERRIDES_STORAGE = "gatewatch_soc_incident_overrides_v1";
@@ -1352,6 +1361,22 @@ export function OperationsDashboardContent() {
               incidents={socData.incidents}
               gateMetrics={socData.commandData.gatePerformance.gates}
             />
+          )}
+
+          {activeTab === "calendar" && (
+            <FacilityMonitoringPlatform initialSubTab="calendar" />
+          )}
+
+          {activeTab === "heatmap" && (
+            <FacilityMonitoringPlatform initialSubTab="heatmap" />
+          )}
+
+          {activeTab === "facilities" && (
+            <FacilityMonitoringPlatform initialSubTab="facilities" />
+          )}
+
+          {activeTab === "master" && (
+            <FacilityMonitoringPlatform initialSubTab="master" />
           )}
         </main>
 

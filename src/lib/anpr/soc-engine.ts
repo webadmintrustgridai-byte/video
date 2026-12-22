@@ -22,7 +22,8 @@ import type { VideoEvidenceRecord } from "./video-evidence-types";
 // ============================================================================
 
 export type SocPrimaryTab =
-  "operations" | "vehicles" | "incidents" | "analytics" | "timeline" | "rules" | "reports";
+  "operations" | "vehicles" | "incidents" | "analytics" | "timeline" | "rules" | "reports" |
+  "calendar" | "heatmap" | "facilities" | "master";
 
 export const SOC_PRIMARY_TABS: Array<{
   id: SocPrimaryTab;
@@ -36,6 +37,10 @@ export const SOC_PRIMARY_TABS: Array<{
   { id: "timeline", label: "Timeline", tagline: "Historical Events" },
   { id: "rules", label: "Rules & Policies", tagline: "Governance" },
   { id: "reports", label: "Reports", tagline: "Exports" },
+  { id: "calendar", label: "Calendar", tagline: "Weekly Activity" },
+  { id: "heatmap", label: "Yearly Heatmap", tagline: "24/7 Activity" },
+  { id: "facilities", label: "Facilities & Map", tagline: "Locations" },
+  { id: "master", label: "Master Data", tagline: "Configuration" },
 ];
 
 export type OperationsQuickFilter =
