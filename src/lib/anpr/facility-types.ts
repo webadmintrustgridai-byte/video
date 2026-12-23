@@ -1,11 +1,8 @@
+/** Location = facility. Its `locations` are zones; `videoSources` assign cameras to it. */
 export type LocationType = "Interior" | "Exterior" | "Both";
 export type LocationStatus = "ACTIVE" | "INACTIVE" | "MAINTENANCE";
 export type FacilityCategory =
-  | "Manufacturing Facility"
-  | "Warehouse"
-  | "Production Unit"
-  | "Office"
-  | "Other";
+  "Manufacturing Facility" | "Warehouse" | "Production Unit" | "Office" | "Other";
 
 export interface FacilityLocation {
   id: string;

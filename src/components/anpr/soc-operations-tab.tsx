@@ -226,8 +226,7 @@ export function SocOperationsTab({
               </Badge>
             </div>
             <p className="mt-1 max-w-3xl text-[11px] text-muted-foreground sm:text-xs">
-              Enterprise Gate Command Center · ANPR telemetry, perimeter compliance &amp; real-time
-              lane intelligence
+              Vehicles that need attention, and everything at the gates now.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -361,8 +360,7 @@ export function SocOperationsTab({
                 <h2 className="text-base font-semibold text-foreground">Vehicle Activity List</h2>
                 <p className="text-xs text-muted-foreground">
                   Showing {filteredVehicles.length} vehicle
-                  {filteredVehicles.length === 1 ? "" : "s"} · Click any row to open the 7-tab
-                  Slide-Over Vehicle Dossier
+                  {filteredVehicles.length === 1 ? "" : "s"} · Choose one to see its details
                 </p>
               </div>
               <Badge variant="outline" className="font-mono text-[11px]">
@@ -523,7 +521,7 @@ export function SocOperationsTab({
           <div className="grid grid-cols-2 gap-3 border-t border-border/60 pt-4">
             <div className="rounded-lg border border-border/70 bg-ops-panel/60 p-3">
               <p className="text-[10px] font-medium uppercase text-muted-foreground">Queue Count</p>
-              <p className="mt-1 font-mono text-xl font-bold text-amber-600 dark:text-amber-400">
+              <p className="mt-1 font-mono text-xl font-bold text-amber-700 dark:text-amber-400">
                 {totalQueueCount}
               </p>
               <p className="text-[10px] text-muted-foreground">waiting at lanes</p>
@@ -563,7 +561,7 @@ export function SocOperationsTab({
           <div className="flex items-center justify-between rounded-lg border border-border/70 bg-ops-panel/60 p-3">
             <div>
               <p className="text-[10px] font-medium uppercase text-muted-foreground">Open Alerts</p>
-              <p className="mt-0.5 font-mono text-base font-bold text-rose-600 dark:text-rose-400">
+              <p className="mt-0.5 font-mono text-base font-bold text-rose-700 dark:text-rose-400">
                 {kpiCounts.openIncidents} Open ({kpiCounts.criticalAlerts} Critical)
               </p>
             </div>

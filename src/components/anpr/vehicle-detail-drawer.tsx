@@ -289,8 +289,7 @@ export function VehicleDetailDrawer({
                 </Badge>
               </div>
               <SheetDescription className="text-xs text-muted-foreground">
-                Vehicle Intelligence Dossier · Chronological Timeline, Linked Media, Incidents &amp;
-                Security Clearance
+                Visits, photos, videos and alerts for this vehicle.
               </SheetDescription>
             </div>
 
@@ -445,7 +444,7 @@ export function VehicleDetailDrawer({
                 </p>
               )}
               {profile.matchingBlacklist && (
-                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-300">
+                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
                   <p className="flex items-center gap-1.5 font-mono font-bold uppercase">
                     <ShieldAlert className="size-4" />
                     Active Blacklist Hold ({profile.matchingBlacklist.threatLevel})
@@ -497,7 +496,7 @@ export function VehicleDetailDrawer({
                         variant="outline"
                         className={`font-mono text-[9px] uppercase ${
                           item.tone === "critical"
-                            ? "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                            ? "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300"
                             : item.tone === "warning"
                               ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                               : item.tone === "positive"
@@ -639,7 +638,7 @@ export function VehicleDetailDrawer({
                         variant="outline"
                         className={`font-mono text-[9px] uppercase ${
                           inc.severity === "Critical"
-                            ? "border-rose-500/40 bg-rose-500/12 text-rose-600 dark:text-rose-300"
+                            ? "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300"
                             : "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300"
                         }`}
                       >
@@ -717,7 +716,7 @@ export function VehicleDetailDrawer({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs"
                 >
                   <div>
-                    <p className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                    <p className="font-mono font-bold text-rose-700 dark:text-rose-400">
                       {alert.threatLevel} · {alert.status}
                     </p>
                     <p className="text-foreground">{alert.reason}</p>
@@ -772,7 +771,7 @@ export function VehicleDetailDrawer({
                       {v.exitCameraName && (
                         <>
                           <span className="text-muted-foreground">→</span>
-                          <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                          <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                             {v.exitCameraName}
                           </span>
                         </>

@@ -86,7 +86,7 @@ export function RecordingsLibraryPanel({
                   onClick={() => toggleCameraRecording(cam.cameraId)}
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[10px] ${
                     recOn
-                      ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
+                      ? "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-400"
                       : "border-border/70 bg-ops-panel text-muted-foreground"
                   }`}
                 >
@@ -195,7 +195,7 @@ export function RecordingsLibraryPanel({
               <button
                 type="button"
                 onClick={() => onSelectGateCamera(item.cameraId)}
-                className="font-mono text-[10px] text-cyan-400 hover:underline"
+                className="font-mono text-[10px] text-cyan-700 dark:text-cyan-400 hover:underline"
               >
                 {item.gateName}
               </button>
@@ -272,9 +272,9 @@ export function IncidentsAndAlertsCenter({
           <div>
             <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
               {mode === "incidents" ? (
-                <ShieldAlert className="size-5 text-rose-400" />
+                <ShieldAlert className="size-5 text-rose-700 dark:text-rose-400" />
               ) : (
-                <BellRing className="size-5 text-amber-400" />
+                <BellRing className="size-5 text-amber-700 dark:text-amber-400" />
               )}
               {mode === "incidents"
                 ? "Security & Video Incidents Center"
@@ -341,7 +341,7 @@ export function IncidentsAndAlertsCenter({
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase text-foreground">
-                        <AlertTriangle className="size-3.5 text-amber-400" />
+                        <AlertTriangle className="size-3.5 text-amber-700 dark:text-amber-400" />
                         {alert.category}
                       </span>
                       <Badge variant="outline" className="font-mono text-[9px]">
@@ -366,7 +366,7 @@ export function IncidentsAndAlertsCenter({
                       <button
                         type="button"
                         onClick={() => onSelectGateCamera(alert.cameraId)}
-                        className="text-cyan-400 hover:underline flex items-center gap-1"
+                        className="text-cyan-700 dark:text-cyan-400 hover:underline flex items-center gap-1"
                       >
                         <DoorClosed className="size-3" />
                         {alert.gateName}
@@ -435,7 +435,7 @@ export function IncidentsAndAlertsCenter({
             );
           })
         ) : (
-          <div className="ops-glass-card rounded-xl border border-emerald-500/30 p-8 text-center text-xs text-emerald-400">
+          <div className="ops-glass-card rounded-xl border border-emerald-500/30 p-8 text-center text-xs text-emerald-700 dark:text-emerald-400">
             <CheckCircle2 className="mx-auto size-6 mb-2" />
             All perimeter lanes operating safely with zero active incidents in this category.
           </div>

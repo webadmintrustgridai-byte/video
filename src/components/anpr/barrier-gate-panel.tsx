@@ -109,7 +109,7 @@ export function BarrierGatePanel() {
           const isClosed = gate.status === "CLOSED";
 
           const statusColor = isOpen
-            ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-400"
+            ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
             : isHoldClosed || isEmergency
               ? "border-destructive/60 bg-destructive/15 text-destructive"
               : "border-border bg-ops-panel text-muted-foreground";
@@ -129,7 +129,7 @@ export function BarrierGatePanel() {
                       variant="outline"
                       className={
                         gate.isRealHardware
-                          ? "border-amber-500/60 bg-amber-500/10 text-amber-400 font-bold text-[9px]"
+                          ? "border-amber-500/60 bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold text-[9px]"
                           : "border-border bg-ops-panel text-[9px] text-muted-foreground"
                       }
                     >
@@ -200,7 +200,7 @@ export function BarrierGatePanel() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8 text-xs border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
+                  className="h-8 text-xs border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10"
                   disabled={isOpen}
                   onClick={() => handleTriggerAction(gate, "OPEN")}
                 >
@@ -252,7 +252,7 @@ export function BarrierGatePanel() {
         <DialogContent className="max-w-md border-border/80 bg-card text-foreground">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base font-semibold">
-              <KeyRound className="size-4 text-amber-400" />
+              <KeyRound className="size-4 text-amber-700 dark:text-amber-400" />
               Physical Hardware Authentication Required
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -262,7 +262,7 @@ export function BarrierGatePanel() {
           </DialogHeader>
 
           <div className="space-y-3 py-2 text-xs">
-            <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-300">
+            <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-700 dark:text-amber-300">
               Authorized PINs for test environment: <span className="font-mono font-bold">9944</span> or <span className="font-mono font-bold">8822</span>.
             </div>
 

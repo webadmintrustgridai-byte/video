@@ -120,7 +120,7 @@ export function LiveDetectionFeed({
               variant="outline"
               className={`font-mono text-[10px] uppercase ${
                 isProcessingActive
-                  ? "border-sky-400/40 bg-sky-400/10 text-sky-300"
+                  ? "border-sky-400/40 bg-sky-400/10 text-sky-700 dark:text-sky-300"
                   : "border-ops-positive/40 bg-ops-positive/10 text-ops-positive"
               }`}
             >
@@ -322,7 +322,7 @@ export function LiveDetectionFeed({
                         item.verificationStatus === "verified"
                           ? "border-ops-positive/40 text-ops-positive"
                           : item.verificationStatus === "manually_corrected"
-                            ? "border-sky-400/40 text-sky-300"
+                            ? "border-sky-400/40 text-sky-700 dark:text-sky-300"
                             : item.verificationStatus === "review_recommended"
                               ? "border-ops-warning/40 text-ops-warning"
                               : "border-destructive/40 text-destructive"

@@ -141,34 +141,34 @@ export function SocIncidentsTab({
         <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Open Incidents</span>
-            <AlertTriangle className="size-4 text-rose-500" aria-hidden="true" />
+            <AlertTriangle className="size-4 text-rose-700 dark:text-rose-400" aria-hidden="true" />
           </div>
           <p className="mt-2 font-mono text-2xl font-bold text-foreground">{stats.open}</p>
         </article>
         <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Critical Incidents</span>
-            <ShieldAlert className="size-4 text-rose-600" aria-hidden="true" />
+            <ShieldAlert className="size-4 text-rose-700 dark:text-rose-400" aria-hidden="true" />
           </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-rose-600 dark:text-rose-400">
+          <p className="mt-2 font-mono text-2xl font-bold text-rose-700 dark:text-rose-400">
             {stats.critical}
           </p>
         </article>
         <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">In Progress</span>
-            <Clock className="size-4 text-amber-500" aria-hidden="true" />
+            <Clock className="size-4 text-amber-700 dark:text-amber-400" aria-hidden="true" />
           </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-amber-600 dark:text-amber-400">
+          <p className="mt-2 font-mono text-2xl font-bold text-amber-700 dark:text-amber-400">
             {stats.inProgress}
           </p>
         </article>
         <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Resolved</span>
-            <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" />
+            <CheckCircle2 className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
           </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+          <p className="mt-2 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-400">
             {stats.resolved}
           </p>
         </article>
@@ -360,7 +360,7 @@ export function SocIncidentsTab({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7 gap-1 border-rose-500/40 px-2.5 text-[11px] text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                    className="h-7 gap-1 border-rose-500/40 px-2.5 text-[11px] text-rose-700 hover:bg-rose-500/10 dark:text-rose-300"
                     onClick={() => onEscalateIncident(inc.id)}
                   >
                     <ArrowUpRight className="size-3" aria-hidden="true" />
@@ -503,7 +503,7 @@ export function SocIncidentsTab({
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="h-7 text-xs text-rose-600 dark:text-rose-300"
+                        className="h-7 text-xs text-rose-700 dark:text-rose-300"
                         onClick={() => {
                           onEscalateIncident(inspectIncident.id);
                           setInspectIncident(null);

@@ -192,7 +192,7 @@ export function CurrentlyParkedDashboard({
 
         <article className="rounded-lg border border-border/80 bg-card p-3.5">
           <p className="text-[11px] text-muted-foreground">Registered</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-400">
+          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
             {currentlyParkedSummary.registeredCount}
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">Residents & Staff</p>
@@ -200,7 +200,7 @@ export function CurrentlyParkedDashboard({
 
         <article className="rounded-lg border border-border/80 bg-card p-3.5">
           <p className="text-[11px] text-muted-foreground">Visitors</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-sky-400">
+          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-sky-700 dark:text-sky-400">
             {currentlyParkedSummary.visitorCount}
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">Authorized guest visits</p>
@@ -519,11 +519,11 @@ export function CurrentlyParkedDashboard({
                           variant="outline"
                           className={
                             v.vehicleCategory === "Resident"
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                               : v.vehicleCategory === "Employee"
-                                ? "border-sky-500/40 bg-sky-500/10 text-sky-400"
+                                ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400"
                                 : v.vehicleCategory === "VIP"
-                                  ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
+                                  ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                                   : "border-border bg-ops-panel text-muted-foreground"
                           }
                         >
@@ -593,7 +593,7 @@ export function CurrentlyParkedDashboard({
         {/* Latest Entries */}
         <section className="rounded-lg border border-border/80 bg-card p-4">
           <div className="flex items-center gap-2 border-b border-border/70 pb-3">
-            <ArrowDownRight className="size-4 text-emerald-400" aria-hidden="true" />
+            <ArrowDownRight className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-foreground">Latest Inbound Entries</h2>
           </div>
           <div className="mt-3 divide-y divide-border/60">
@@ -632,7 +632,7 @@ export function CurrentlyParkedDashboard({
         {/* Latest Exits */}
         <section className="rounded-lg border border-border/80 bg-card p-4">
           <div className="flex items-center gap-2 border-b border-border/70 pb-3">
-            <ArrowUpRight className="size-4 text-sky-400" aria-hidden="true" />
+            <ArrowUpRight className="size-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-foreground">Latest Outbound Exits</h2>
           </div>
           <div className="mt-3 divide-y divide-border/60">

@@ -116,7 +116,7 @@ describe("HLS.js live player & exponential backoff reconnect", () => {
 
 describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Responsive Layouts", () => {
   it("preserves Operations Vehicle Activity search and Video Clip Analysis dialog", () => {
-    render(<OperationsDashboard />);
+    render(<OperationsDashboard initialTab="operations" />);
 
     expect(screen.getByText("Vehicle Activity List")).toBeInTheDocument();
     expect(screen.getByText("TN 09 CK 1482")).toBeInTheDocument();
@@ -135,7 +135,7 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
   });
 
   it("switches multi-camera monitoring grids (1x1, 2x2, 3x3, 4x4) and operates digital zoom, mute, and info HUD", async () => {
-    render(<OperationsDashboard />);
+    render(<OperationsDashboard initialTab="operations" />);
 
     // Open Live Camera Wall slide-over from Live Operations Panel
     fireEvent.click(screen.getByRole("button", { name: /Camera Wall/i }));
@@ -178,12 +178,14 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
   });
 
   it("supports full Camera Management CRUD: Add, Edit, Assign Zone, Enable/Disable, and Delete", async () => {
-    render(<OperationsDashboard />);
+    render(<OperationsDashboard initialTab="operations" />);
 
     // Open Camera Management via navigation drawer
     fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
     fireEvent.click(screen.getByRole("button", { name: "Camera Management" }));
-    expect(await screen.findByRole("heading", { name: "Camera Management" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Camera Management", level: 1 }),
+    ).toBeInTheDocument();
 
     // Add a new camera
     fireEvent.click(screen.getByRole("button", { name: /Add Camera/i }));
@@ -257,7 +259,7 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
   });
 
   it("triggers live dashboard offline alerts in Camera Health Monitoring and updates Notification Center", async () => {
-    render(<OperationsDashboard />);
+    render(<OperationsDashboard initialTab="operations" />);
 
     // Initially 1 unread alert (CAM-04 seed offline)
     expect(screen.getByTestId("unread-alert-badge")).toHaveTextContent("1");
@@ -291,20 +293,19 @@ describe("Phase 2 Operations Dashboard — Camera Management, Grids, Health & Re
   });
 
   it("supports mobile and tablet responsive navigation drawer", async () => {
-    render(<OperationsDashboard />);
+    render(<OperationsDashboard initialTab="operations" />);
 
     const openNavBtn = screen.getByRole("button", { name: "Open navigation" });
     fireEvent.click(openNavBtn);
 
-    const closeBackdrop = screen.getByRole("button", { name: "Close navigation" });
-    expect(closeBackdrop).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Phone menu" })).toBeInTheDocument();
 
-    // Navigate via mobile drawer to Gateway & Apps Script
-    fireEvent.click(screen.getByRole("button", { name: /Gateway & Apps Script/i }));
+    // Navigate via mobile drawer to the Google Sheets settings
+    fireEvent.click(screen.getByRole("button", { name: /Google Sheets & Video/ }));
 
     expect(
-      (await screen.findAllByRole("heading", { name: /Gateway & Apps Script Backend/i })).length,
+      (await screen.findAllByRole("heading", { name: "Google Sheets & Video" })).length,
     ).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Close navigation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Phone menu" })).not.toBeInTheDocument();
   });
 });

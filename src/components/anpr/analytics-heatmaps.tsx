@@ -247,7 +247,7 @@ export function AnalyticsHeatmapsPanel({
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 flex-1">
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 dark:border-emerald-500/30 dark:bg-emerald-500/5 px-3 py-2">
                 <p className="text-[10px] text-muted-foreground flex items-center gap-1">
-                  <ArrowDownLeft className="size-3 text-emerald-600 dark:text-emerald-400" />
+                  <ArrowDownLeft className="size-3 text-emerald-700 dark:text-emerald-400" />
                   Peak Entry Hour
                 </p>
                 <p className="mt-0.5 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
@@ -256,7 +256,7 @@ export function AnalyticsHeatmapsPanel({
               </div>
               <div className="rounded-lg border border-sky-200 bg-sky-50/70 dark:border-sky-500/30 dark:bg-sky-500/5 px-3 py-2">
                 <p className="text-[10px] text-muted-foreground flex items-center gap-1">
-                  <ArrowUpRight className="size-3 text-sky-600 dark:text-sky-400" />
+                  <ArrowUpRight className="size-3 text-sky-700 dark:text-sky-400" />
                   Peak Exit Hour
                 </p>
                 <p className="mt-0.5 font-mono text-xs font-bold text-sky-700 dark:text-sky-400">
@@ -391,7 +391,7 @@ export function AnalyticsHeatmapsPanel({
                 High-Traffic Zone: {heatmaps.cameraMovement.busiestZone}
               </Badge>
               <Badge variant="outline" className="font-mono text-[10px] gap-1">
-                <Camera className="size-3 text-sky-400" />
+                <Camera className="size-3 text-sky-700 dark:text-sky-400" />
                 Busiest Gate: {heatmaps.cameraMovement.busiestCamera}
               </Badge>
             </div>

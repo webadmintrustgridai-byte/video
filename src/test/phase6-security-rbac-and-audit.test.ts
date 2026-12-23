@@ -16,7 +16,7 @@ import { DEFAULT_SYSTEM_CONFIG, type SystemConfiguration } from "../lib/anpr/set
 describe("Phase 6 — Role-Based Access Control (RBAC) & Permissions", () => {
   it("enforces complete permissions for System Administrator", () => {
     const adminRole = ROLE_DEFINITIONS.admin;
-    expect(adminRole.title).toBe("System Administrator");
+    expect(adminRole.title).toBe("Admin");
 
     const criticalAdminPermissions: AppPermission[] = [
       "cameras:manage",
@@ -35,7 +35,7 @@ describe("Phase 6 — Role-Based Access Control (RBAC) & Permissions", () => {
 
   it("restricts Security Supervisor from user management and camera additions", () => {
     const supervisorRole = ROLE_DEFINITIONS.security_supervisor;
-    expect(supervisorRole.title).toBe("Security Supervisor");
+    expect(supervisorRole.title).toBe("Supervisor");
 
     // Allowed capabilities
     expect(supervisorRole.permissions).toContain("stream:view");
@@ -52,7 +52,7 @@ describe("Phase 6 — Role-Based Access Control (RBAC) & Permissions", () => {
 
   it("restricts Security Operator to frontline monitoring and verification only", () => {
     const operatorRole = ROLE_DEFINITIONS.security_operator;
-    expect(operatorRole.title).toBe("Security Operator");
+    expect(operatorRole.title).toBe("User (gate guard)");
 
     // Allowed capabilities
     expect(operatorRole.permissions).toContain("cameras:view");

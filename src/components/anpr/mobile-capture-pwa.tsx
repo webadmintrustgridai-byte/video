@@ -27,6 +27,15 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/anpr/auth-context";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { registerMobileMediaStream, stopMobileMediaStream } from "@/lib/anpr/live-mobile-stream";
+import { ExponentialBackoffController } from "@/lib/anpr/reconnect-backoff";
+import { useFacilities } from "@/lib/anpr/facility-context";
+import {
+  buildPhonePath,
+  publishWhip,
+  whipUrl,
+  type PublishState,
+  type WhipSession,
+} from "@/lib/anpr/whip-publisher";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
 import {
@@ -35,6 +44,49 @@ import {
   type GpsCoordinateSnapshot,
 } from "@/lib/anpr/video-evidence-types";
 
+const PHONE_ID_KEY = "gatewatch_phone_id_v1";
+
+/** Stable per device, so a phone keeps its place on the wall after a reload. */
+function readPhoneId(): string {
+  if (typeof window === "undefined") return "phone";
+  let id = window.localStorage.getItem(PHONE_ID_KEY);
+  if (!id) {
+    id = `phone-${Math.random().toString(36).slice(2, 7)}`;
+    window.localStorage.setItem(PHONE_ID_KEY, id);
+  }
+  return id;
+}
+
+/** The two address mistakes that stop a phone from ever reaching the gateway. */
+function describeGatewayProblem(gatewayUrl: string): string | null {
+  if (typeof window === "undefined") return null;
+  const isLoopback = (host: string) => host === "localhost" || host === "127.0.0.1";
+  try {
+    const gateway = new URL(gatewayUrl);
+    if (isLoopback(gateway.hostname) && !isLoopback(window.location.hostname)) {
+      return "This address points to the phone itself. Enter the gateway computer's address.";
+    }
+    if (
+      window.location.protocol === "https:" &&
+      gateway.protocol === "http:" &&
+      !isLoopback(gateway.hostname)
+    ) {
+      return "This page is secure, so the browser blocks an http:// gateway. Use an https:// address.";
+    }
+    return null;
+  } catch {
+    return "Enter a full address, such as https://gateway.example.com:8889.";
+  }
+}
+
+const PUBLISH_LABEL: Record<PublishState, string> = {
+  connecting: "Connecting to the control room…",
+  live: "Live. The control room can see this camera.",
+  interrupted: "Connection interrupted. Waiting for it to recover…",
+  failed: "Not reaching the control room.",
+  closed: "Not streaming.",
+};
+
 export function MobileCapturePWA({
   standaloneRoute = false,
   onSelectVehicle,
@@ -42,7 +94,9 @@ export function MobileCapturePWA({
   standaloneRoute?: boolean | undefined;
   onSelectVehicle?: ((plateNumber: string) => void) | undefined;
 }) {
-  const { cameras, addCamera, focusCameraInWall } = useCameraPlatform();
+  const { cameras, addCamera, focusCameraInWall, gatewayConfig, updateGatewayConfig } =
+    useCameraPlatform();
+  const { facilities, selectedFacility } = useFacilities();
   const { vehicles, barrierGates, triggerSecurityAlert } = useRegistry();
   const { currentUser } = useAuth();
   const {
@@ -69,6 +123,77 @@ export function MobileCapturePWA({
   const [recordingSec, setRecordingSec] = useState(0);
   const [isStreamingLive, setIsStreamingLive] = useState(false);
   const [liveCameraId] = useState("MOB-GUARD-01");
+  const [phoneId] = useState(readPhoneId);
+  const [siteCode, setSiteCode] = useState(
+    () =>
+      (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("site")) ||
+      selectedFacility?.facilityId ||
+      "",
+  );
+  const [gatewayUrl, setGatewayUrl] = useState(gatewayConfig.webrtcBaseUrl);
+  const [publishState, setPublishState] = useState<PublishState>("closed");
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const publishSessionRef = useRef<WhipSession | null>(null);
+  const publishAttemptRef = useRef(0);
+  const publishBackoffRef = useRef(new ExponentialBackoffController());
+
+  const gatewayHint = describeGatewayProblem(gatewayUrl);
+
+  // The saved gateway address arrives after the first render.
+  useEffect(() => setGatewayUrl(gatewayConfig.webrtcBaseUrl), [gatewayConfig.webrtcBaseUrl]);
+
+  const stopPublishing = useCallback(() => {
+    publishAttemptRef.current += 1;
+    publishBackoffRef.current.reset();
+    void publishSessionRef.current?.close();
+    publishSessionRef.current = null;
+    setPublishState("closed");
+    setPublishError(null);
+  }, []);
+
+  const startPublishing = async (stream: MediaStream) => {
+    // Anything still running for an older attempt must stop touching the state.
+    const attempt = ++publishAttemptRef.current;
+    const isCurrent = () => attempt === publishAttemptRef.current;
+    void publishSessionRef.current?.close();
+    publishSessionRef.current = null;
+
+    const retry = (message: string) => {
+      const next = publishBackoffRef.current.schedule(() => {
+        if (isCurrent()) void startPublishing(stream);
+      });
+      setPublishState("failed");
+      setPublishError(next.scheduled ? `${message} Trying again…` : message);
+    };
+
+    try {
+      const session = await publishWhip(
+        whipUrl(gatewayUrl, buildPhonePath(siteCode, phoneId)),
+        stream,
+        gatewayConfig.stunServers,
+        (state) => {
+          if (!isCurrent()) return;
+          if (state === "failed") {
+            retry("The connection dropped.");
+            return;
+          }
+          setPublishState(state);
+          if (state === "live") {
+            publishBackoffRef.current.reset();
+            setPublishError(null);
+          }
+        },
+      );
+      if (isCurrent()) publishSessionRef.current = session;
+      else void session.close();
+    } catch (error) {
+      if (isCurrent()) {
+        retry(error instanceof Error ? error.message : "Could not start the stream.");
+      }
+    }
+  };
+
+  useEffect(() => stopPublishing, [stopPublishing]);
 
   // Capture Metadata State
   const [vehicleNumber, setVehicleNumber] = useState("");
@@ -169,11 +294,12 @@ export function MobileCapturePWA({
     }
     setCameraActive(false);
     setIsRecording(false);
+    stopPublishing();
     if (isStreamingLive) {
       stopMobileMediaStream(liveCameraId);
       setIsStreamingLive(false);
     }
-  }, [isStreamingLive, liveCameraId]);
+  }, [isStreamingLive, liveCameraId, stopPublishing]);
 
   useEffect(() => {
     return () => {
@@ -389,6 +515,7 @@ export function MobileCapturePWA({
 
   const handleToggleMobileLiveStream = async () => {
     if (isStreamingLive) {
+      stopPublishing();
       stopMobileMediaStream(liveCameraId);
       setIsStreamingLive(false);
       toast.info("Stopped Mobile Live Stream broadcast.");
@@ -399,6 +526,8 @@ export function MobileCapturePWA({
     if (!stream) return;
 
     registerMobileMediaStream(liveCameraId, stream);
+    setIsStreamingLive(true);
+    void startPublishing(stream);
     const exists = cameras.some((c) => c.cameraId === liveCameraId);
     if (!exists) {
       const added = await addCamera({
@@ -438,11 +567,6 @@ export function MobileCapturePWA({
       incidentRemarks,
       operatorName: currentUser?.fullName ?? "Field Guard",
       capturedAt: liveTimestamp,
-    });
-
-    setIsStreamingLive(true);
-    toast.success("Mobile Camera Streaming LIVE to Monitoring Wall!", {
-      description: `Broadcast channel ${liveCameraId} attached to Live Monitoring Center.`,
     });
   };
 
@@ -493,11 +617,10 @@ export function MobileCapturePWA({
               </span>
               <div>
                 <h1 className="text-lg font-bold text-foreground sm:text-xl">
-                  Mobile Video Capture &amp; Field Evidence PWA
+                  Take a photo or video
                 </h1>
                 <p className="text-[11px] text-muted-foreground">
-                  Android &amp; iOS field capture · Video, Photo &amp; Live Mobile Stream with GPS
-                  &amp; offline auto-sync
+                  Saved with the gate, place and time. Works without internet and is sent later.
                 </p>
               </div>
             </div>
@@ -507,8 +630,8 @@ export function MobileCapturePWA({
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold ${
                 isOnline
-                  ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-400"
-                  : "border-amber-500/40 bg-amber-500/15 text-amber-400"
+                  ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
+                  : "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-400"
               }`}
             >
               {isOnline ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />}
@@ -569,7 +692,7 @@ export function MobileCapturePWA({
               {isStreamingLive && (
                 <Badge className="bg-emerald-600 text-white font-mono text-[10px]">
                   <Radio className="size-3 mr-1 animate-pulse" />
-                  LIVE WALL
+                  {publishState === "live" ? "LIVE" : "THIS DEVICE ONLY"}
                 </Badge>
               )}
             </div>
@@ -585,13 +708,13 @@ export function MobileCapturePWA({
             />
             {!cameraActive && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-slate-950/85">
-                <Video className="size-8 text-cyan-400 opacity-85" />
+                <Video className="size-8 text-cyan-700 dark:text-cyan-400 opacity-85" />
                 <p className="text-xs font-semibold text-white">
                   {cameraError
                     ? "Camera Hardware Fallback Mode"
                     : "Tap Enable Camera for Mobile Capture"}
                 </p>
-                <p className="max-w-xs text-[11px] text-slate-300">
+                <p className="max-w-xs text-[11px] text-slate-600 dark:text-slate-300">
                   {cameraError ??
                     "Supports Android Chrome, iOS Safari, front/rear switching, live streaming, and offline video capture."}
                 </p>
@@ -608,11 +731,65 @@ export function MobileCapturePWA({
             )}
 
             {/* Live Overlay Stamp */}
-            <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-black/65 px-2.5 py-1 font-mono text-[10px] text-white backdrop-blur-xs">
-              <span>{new Date(liveTimestamp).toLocaleString("en-IN")}</span>
-              <span>{gpsCoords ? gpsCoords.label : locationText}</span>
+            {cameraActive && (
+              <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-black/65 px-2.5 py-1 font-mono text-[10px] text-white backdrop-blur-xs">
+                <span>{new Date(liveTimestamp).toLocaleString("en-IN")}</span>
+                <span>{gpsCoords ? gpsCoords.label : locationText}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor="pwa-site">Location code</Label>
+              <Input
+                id="pwa-site"
+                list="pwa-site-options"
+                value={siteCode}
+                disabled={isStreamingLive}
+                onChange={(e) => setSiteCode(e.target.value.toUpperCase())}
+                placeholder="MDU-01"
+                className="h-11"
+              />
+              <datalist id="pwa-site-options">
+                {facilities.map((f) => (
+                  <option key={f.id} value={f.facilityId}>
+                    {f.name}
+                  </option>
+                ))}
+              </datalist>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="pwa-gateway">Video gateway address</Label>
+              <Input
+                id="pwa-gateway"
+                type="url"
+                value={gatewayUrl}
+                disabled={isStreamingLive}
+                onChange={(e) => setGatewayUrl(e.target.value)}
+                onBlur={() => {
+                  if (gatewayUrl !== gatewayConfig.webrtcBaseUrl) {
+                    updateGatewayConfig({ ...gatewayConfig, webrtcBaseUrl: gatewayUrl });
+                  }
+                }}
+                className="h-11"
+              />
             </div>
           </div>
+          {gatewayHint && <p className="text-sm text-muted-foreground">{gatewayHint}</p>}
+          {isStreamingLive && (
+            <p
+              role="status"
+              className={`rounded-md border p-3 text-sm ${
+                publishState === "live"
+                  ? "border-emerald-500/50 bg-emerald-500/10"
+                  : "border-amber-500/50 bg-amber-500/10"
+              }`}
+            >
+              {PUBLISH_LABEL[publishState]}
+              {publishError && <span className="block text-muted-foreground">{publishError}</span>}
+            </p>
+          )}
 
           {/* Primary Touch-Friendly Controls (44px+ touch targets) */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -665,7 +842,12 @@ export function MobileCapturePWA({
               onClick={() => {
                 const next = facingMode === "environment" ? "user" : "environment";
                 setFacingMode(next);
-                if (cameraActive) void startCameraHardware(next);
+                if (!cameraActive) return;
+                void startCameraHardware(next).then((stream) => {
+                  if (!stream || !isStreamingLive) return;
+                  registerMobileMediaStream(liveCameraId, stream);
+                  void startPublishing(stream);
+                });
               }}
             >
               <FlipHorizontal className="size-3.5 mr-1" />
@@ -677,7 +859,7 @@ export function MobileCapturePWA({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-9 text-xs text-rose-400"
+                className="h-9 text-xs text-rose-700 dark:text-rose-400"
                 onClick={stopCameraHardware}
               >
                 Release Camera
@@ -708,7 +890,7 @@ export function MobileCapturePWA({
               className="h-9 text-xs"
               onClick={() => videoFileInputRef.current?.click()}
             >
-              <Upload className="size-3.5 mr-1 text-cyan-400" />
+              <Upload className="size-3.5 mr-1 text-cyan-700 dark:text-cyan-400" />
               Upload Video
             </Button>
             <Button
@@ -718,7 +900,7 @@ export function MobileCapturePWA({
               className="h-9 text-xs"
               onClick={() => imageFileInputRef.current?.click()}
             >
-              <FileImage className="size-3.5 mr-1 text-emerald-400" />
+              <FileImage className="size-3.5 mr-1 text-emerald-700 dark:text-emerald-400" />
               Upload Image
             </Button>
           </div>
@@ -886,8 +1068,8 @@ export function MobileCapturePWA({
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
                     item.syncStatus === "SYNCED"
-                      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
-                      : "border-amber-500/35 bg-amber-500/10 text-amber-400"
+                      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                      : "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                   }`}
                 >
                   {item.syncStatus === "SYNCED" ? (

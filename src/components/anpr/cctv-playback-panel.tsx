@@ -218,7 +218,7 @@ export function CCTVPlaybackPanel() {
             </h1>
             <span className="inline-flex items-center gap-1.5 rounded-sm border border-primary/35 bg-primary/10 px-2 py-1 font-mono text-[9px] font-semibold uppercase text-primary">
               <span className="size-1.5 rounded-full bg-primary animate-pulse" />
-              NVR Storage Connected
+              Sample footage
             </span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
@@ -229,7 +229,7 @@ export function CCTVPlaybackPanel() {
         {/* Global Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Camera Selector */}
-          <div className="flex items-center gap-1.5 rounded-md border border-border/80 bg-card px-2.5 py-1 text-xs">
+          <div className="flex max-w-full items-center gap-1.5 rounded-md border border-border/80 bg-card px-2.5 py-1 text-xs">
             <Camera className="size-3.5 text-muted-foreground" aria-hidden="true" />
             <select
               id="cctv-camera-select"
@@ -239,7 +239,7 @@ export function CCTVPlaybackPanel() {
                 setSelectedCameraId(e.target.value);
                 setActiveSegmentIndex(0);
               }}
-              className="bg-transparent font-medium text-foreground focus:outline-none cursor-pointer"
+              className="min-w-0 flex-1 bg-transparent font-medium text-foreground focus:outline-none cursor-pointer"
             >
               {cameras.map((c) => (
                 <option key={c.id} value={c.cameraId} className="bg-popover text-popover-foreground">
@@ -264,13 +264,13 @@ export function CCTVPlaybackPanel() {
 
           <Badge variant="outline" className="h-8 gap-1 border-border/80 font-mono text-[10px] text-muted-foreground">
             <HardDrive className="size-3 text-primary" aria-hidden="true" />
-            {activeSegment?.storageBackend === "local_test_clip" ? "Local Clip" : "NVR Archive"}
+            {activeSegment?.storageBackend === "local_test_clip" ? "Local Clip" : "Sample clip"}
           </Badge>
         </div>
       </div>
 
       {/* Main Viewport & Video Player Grid */}
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left Column: Player Viewport + Timeline Scrubbing */}
         <div className="space-y-3">
           <div
@@ -341,7 +341,7 @@ export function CCTVPlaybackPanel() {
             )}
 
             {/* Bottom Floating Quick Control Bar */}
-            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/90 via-black/50 to-transparent p-3 text-white transition-opacity duration-200">
+            <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-y-1 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-3 text-white transition-opacity duration-200">
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
@@ -385,7 +385,7 @@ export function CCTVPlaybackPanel() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {/* Frame Step */}
                 <Button
                   type="button"

@@ -1,0 +1,10 @@
+{
+  "name": "gatewatch-mobile",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 8097",
+    "build": "vite build",
+    "preview": "vite preview --port 8098"
+  }
+}

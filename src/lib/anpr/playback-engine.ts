@@ -31,12 +31,16 @@ export function createDefaultRecordedSegments(
         startTime: startIso,
         endTime: endIso,
         durationSeconds: 3600,
-        videoUrl: cam.streamType === "uploaded_video" && cam.streamUrl ? cam.streamUrl : PUBLIC_SAMPLE_RECORDING_URL,
+        videoUrl:
+          cam.streamType === "uploaded_video" && cam.streamUrl
+            ? cam.streamUrl
+            : PUBLIC_SAMPLE_RECORDING_URL,
         fileSizeBytes: 245_000_000, // ~245 MB
         resolution: cam.resolution || "1920x1080",
         fps: cam.fps || 30,
         nvrChannelId: `CH-${cam.cameraId.slice(-2)}`,
-        storageBackend: cam.streamType === "uploaded_video" ? "local_test_clip" : "nvr_rtsp_archive",
+        storageBackend:
+          cam.streamType === "uploaded_video" ? "local_test_clip" : "nvr_rtsp_archive",
       });
     });
   });

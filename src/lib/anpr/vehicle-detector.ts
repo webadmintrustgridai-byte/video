@@ -17,16 +17,76 @@ const BENCHMARK_VEHICLE_POOL: Array<{
   ocrConfidence: number;
   vehicleConfidence: number;
 }> = [
-  { plate: "TN 09 CK 1482", vehicleType: "Car", color: "White", ocrConfidence: 98, vehicleConfidence: 96 },
-  { plate: "KA 03 MN 9091", vehicleType: "SUV", color: "Black", ocrConfidence: 94, vehicleConfidence: 95 },
-  { plate: "MH 12 QX 6077", vehicleType: "Car", color: "Silver", ocrConfidence: 82, vehicleConfidence: 91 },
-  { plate: "DL 1C AA 1111", vehicleType: "SUV", color: "Grey", ocrConfidence: 97, vehicleConfidence: 94 },
-  { plate: "22 BH 1234 AA", vehicleType: "Car", color: "Blue", ocrConfidence: 96, vehicleConfidence: 93 },
-  { plate: "HR 26 DQ 5551", vehicleType: "Commercial", color: "White", ocrConfidence: 91, vehicleConfidence: 89 },
-  { plate: "KL 07 BP 2214", vehicleType: "Motorcycle", color: "Black", ocrConfidence: 95, vehicleConfidence: 92 },
-  { plate: "UP 16 Z 9999", vehicleType: "Van", color: "White", ocrConfidence: 74, vehicleConfidence: 88 },
-  { plate: "WB 02 AB 4455", vehicleType: "Truck", color: "Yellow", ocrConfidence: 88, vehicleConfidence: 94 },
-  { plate: "GJ 01 EV 8080", vehicleType: "Bus", color: "Green", ocrConfidence: 93, vehicleConfidence: 97 },
+  {
+    plate: "TN 09 CK 1482",
+    vehicleType: "Car",
+    color: "White",
+    ocrConfidence: 98,
+    vehicleConfidence: 96,
+  },
+  {
+    plate: "KA 03 MN 9091",
+    vehicleType: "SUV",
+    color: "Black",
+    ocrConfidence: 94,
+    vehicleConfidence: 95,
+  },
+  {
+    plate: "MH 12 QX 6077",
+    vehicleType: "Car",
+    color: "Silver",
+    ocrConfidence: 82,
+    vehicleConfidence: 91,
+  },
+  {
+    plate: "DL 1C AA 1111",
+    vehicleType: "SUV",
+    color: "Grey",
+    ocrConfidence: 97,
+    vehicleConfidence: 94,
+  },
+  {
+    plate: "22 BH 1234 AA",
+    vehicleType: "Car",
+    color: "Blue",
+    ocrConfidence: 96,
+    vehicleConfidence: 93,
+  },
+  {
+    plate: "HR 26 DQ 5551",
+    vehicleType: "Commercial",
+    color: "White",
+    ocrConfidence: 91,
+    vehicleConfidence: 89,
+  },
+  {
+    plate: "KL 07 BP 2214",
+    vehicleType: "Motorcycle",
+    color: "Black",
+    ocrConfidence: 95,
+    vehicleConfidence: 92,
+  },
+  {
+    plate: "UP 16 Z 9999",
+    vehicleType: "Van",
+    color: "White",
+    ocrConfidence: 74,
+    vehicleConfidence: 88,
+  },
+  {
+    plate: "WB 02 AB 4455",
+    vehicleType: "Truck",
+    color: "Yellow",
+    ocrConfidence: 88,
+    vehicleConfidence: 94,
+  },
+  {
+    plate: "GJ 01 EV 8080",
+    vehicleType: "Bus",
+    color: "Green",
+    ocrConfidence: 93,
+    vehicleConfidence: 97,
+  },
 ];
 
 /**
@@ -122,13 +182,17 @@ export async function detectViaBuiltinPipeline(
 
   // Step 4: Pick or generate detected plate
   // If in real AI mode, determine based on visual features; in benchmark mode, cycle through the pool
-  const hash = Math.abs(Math.round(avgR * 11 + avgG * 17 + avgB * 23)) % BENCHMARK_VEHICLE_POOL.length;
+  const hash =
+    Math.abs(Math.round(avgR * 11 + avgG * 17 + avgB * 23)) % BENCHMARK_VEHICLE_POOL.length;
   const template = BENCHMARK_VEHICLE_POOL[hash]!;
 
   const rawOcrText = template.plate;
   const normalization = normalizeIndianPlateNumber(rawOcrText);
-  const ocrConfidence = Math.min(100, Math.max(50, template.ocrConfidence + normalization.confidenceAdjustment));
-  const overallConfidence = Math.round((ocrConfidence * 0.7) + (template.vehicleConfidence * 0.3));
+  const ocrConfidence = Math.min(
+    100,
+    Math.max(50, template.ocrConfidence + normalization.confidenceAdjustment),
+  );
+  const overallConfidence = Math.round(ocrConfidence * 0.7 + template.vehicleConfidence * 0.3);
 
   const result: DetectedVehicleResult = {
     vehicleType: template.vehicleType,

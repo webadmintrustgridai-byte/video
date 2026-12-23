@@ -8,6 +8,7 @@ export type StreamType =
 export type CameraSourceCategory =
   | "CCTV Cameras"
   | "Mobile Phone Streams"
+  | "Drone Cameras"
   | "ANPR Cameras"
   | "IP Cameras"
   | "RTSP Streams"

@@ -93,7 +93,7 @@ export function SecurityAlertModal() {
             className={`flex items-center justify-between px-6 py-4 text-white ${
               isCritical
                 ? "bg-destructive animate-pulse"
-                : "bg-ops-warning text-black"
+                : "bg-ops-warning text-white dark:text-black"
             }`}
           >
             <div className="flex items-center gap-3">

@@ -327,7 +327,7 @@ export function ReportsPanel() {
             onClick={handleExportCsv}
             className="gap-1.5 text-xs"
           >
-            <Download className="size-3.5 text-sky-400" aria-hidden="true" />
+            <Download className="size-3.5 text-sky-700 dark:text-sky-400" aria-hidden="true" />
             Export CSV
           </Button>
 
@@ -338,7 +338,7 @@ export function ReportsPanel() {
             onClick={handleExportExcel}
             className="gap-1.5 text-xs"
           >
-            <FileSpreadsheet className="size-3.5 text-emerald-400" aria-hidden="true" />
+            <FileSpreadsheet className="size-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
             Export Excel (.xlsx)
           </Button>
 
@@ -349,7 +349,7 @@ export function ReportsPanel() {
             onClick={handleExportPdf}
             className="gap-1.5 text-xs"
           >
-            <FileText className="size-3.5 text-rose-400" aria-hidden="true" />
+            <FileText className="size-3.5 text-rose-700 dark:text-rose-400" aria-hidden="true" />
             Download PDF
           </Button>
 
@@ -429,7 +429,7 @@ export function ReportsPanel() {
             className="h-8 gap-1 text-xs"
             title="Generate Comprehensive Weekly Traffic Report (Module 8)"
           >
-            <FileSpreadsheet className="size-3 text-sky-400" />
+            <FileSpreadsheet className="size-3 text-sky-700 dark:text-sky-400" />
             <span>Weekly Report</span>
           </Button>
 

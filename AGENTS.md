@@ -7,7 +7,6 @@
 >
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
-
 ## What Lovable manages
 
 Rules outside this block are the project's own. Change the pieces below in

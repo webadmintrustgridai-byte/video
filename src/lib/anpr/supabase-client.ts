@@ -9,10 +9,15 @@ export interface SupabaseConfig {
 const STORAGE_BUCKET = "vehicle-snapshots";
 
 export function getEnvSupabaseConfig(): SupabaseConfig {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+  // Named one by one: reading the whole object copies every setting in .env into the public build.
   return {
-    url: (env["VITE_SUPABASE_URL"] ?? "").trim(),
-    anonKey: (env["VITE_SUPABASE_ANON_KEY"] ?? "").trim(),
+    url: (import.meta.env.VITE_SUPABASE_URL ?? "").trim(),
+    // Lovable uses the newer name for the same public key.
+    anonKey: (
+      import.meta.env.VITE_SUPABASE_ANON_KEY ||
+      import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      ""
+    ).trim(),
   };
 }
 
@@ -91,9 +96,7 @@ export async function uploadSnapshotToSupabase(
       return dataUrl;
     }
 
-    const { data: publicUrlData } = client.storage
-      .from(STORAGE_BUCKET)
-      .getPublicUrl(filename);
+    const { data: publicUrlData } = client.storage.from(STORAGE_BUCKET).getPublicUrl(filename);
 
     return publicUrlData.publicUrl || dataUrl;
   } catch (_e) {

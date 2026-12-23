@@ -1,5 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 
+import { AppLoading } from "@/components/anpr/app-loading";
 import { MobileCapturePWA } from "@/components/anpr/mobile-capture-pwa";
 import { PlatformProviders } from "@/components/anpr/platform-providers";
 
@@ -19,12 +20,14 @@ export const Route = createFileRoute("/capture")({
 
 function CapturePwaRoutePage() {
   return (
-    <PlatformProviders>
-      <div className="min-h-screen bg-background px-3 py-4 text-foreground sm:px-6">
-        <div className="mx-auto max-w-5xl">
-          <MobileCapturePWA standaloneRoute />
+    <ClientOnly fallback={<AppLoading />}>
+      <PlatformProviders>
+        <div className="min-h-screen bg-background px-3 py-4 text-foreground sm:px-6">
+          <div className="mx-auto max-w-5xl">
+            <MobileCapturePWA standaloneRoute />
+          </div>
         </div>
-      </div>
-    </PlatformProviders>
+      </PlatformProviders>
+    </ClientOnly>
   );
 }

@@ -38,36 +38,36 @@ import { useRegistry } from "@/lib/anpr/registry-context";
 import type { AuditActionType } from "@/lib/anpr/registry-types";
 
 const ACTION_LABELS: Record<string, { label: string; color: string }> = {
-  LOGIN: { label: "User Login", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" },
+  LOGIN: { label: "User Login", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
   LOGOUT: { label: "User Logout", color: "border-muted/60 bg-muted/20 text-muted-foreground" },
   CAMERA_CREATE: { label: "Camera Added", color: "border-primary/50 bg-primary/10 text-primary" },
-  CAMERA_UPDATE: { label: "Camera Modified", color: "border-sky-500/40 bg-sky-500/10 text-sky-400" },
+  CAMERA_UPDATE: { label: "Camera Modified", color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400" },
   CAMERA_DELETE: { label: "Camera Deleted", color: "border-destructive/60 bg-destructive/15 text-destructive" },
-  CAMERA_TOGGLE: { label: "Camera Toggled", color: "border-amber-500/40 bg-amber-500/10 text-amber-400" },
-  VEHICLE_CREATE: { label: "Vehicle Registered", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" },
-  VEHICLE_UPDATE: { label: "Vehicle Updated", color: "border-sky-500/40 bg-sky-500/10 text-sky-400" },
+  CAMERA_TOGGLE: { label: "Camera Toggled", color: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400" },
+  VEHICLE_CREATE: { label: "Vehicle Registered", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  VEHICLE_UPDATE: { label: "Vehicle Updated", color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400" },
   VEHICLE_DELETE: { label: "Vehicle Deleted", color: "border-destructive/40 bg-destructive/10 text-destructive" },
-  PLATE_CORRECTION: { label: "Plate OCR Corrected", color: "border-purple-500/40 bg-purple-500/10 text-purple-400" },
+  PLATE_CORRECTION: { label: "Plate OCR Corrected", color: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400" },
   BLACKLIST_ADD: { label: "Blacklist Added", color: "border-destructive/60 bg-destructive/15 text-destructive" },
-  BLACKLIST_REMOVE: { label: "Blacklist Removed", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" },
-  ALERT_ACKNOWLEDGE: { label: "Alert Acknowledged", color: "border-amber-500/40 bg-amber-500/10 text-amber-400" },
-  ALERT_RESOLVE: { label: "Alert Resolved", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" },
-  GATE_OVERRIDE: { label: "Gate Override", color: "border-purple-500/40 bg-purple-500/10 text-purple-400" },
-  USER_CREATE: { label: "User Created", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" },
-  USER_UPDATE: { label: "User Updated", color: "border-sky-500/40 bg-sky-500/10 text-sky-400" },
-  USER_PERMISSION_CHANGE: { label: "Permissions Changed", color: "border-amber-500/50 bg-amber-500/10 text-amber-400" },
+  BLACKLIST_REMOVE: { label: "Blacklist Removed", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  ALERT_ACKNOWLEDGE: { label: "Alert Acknowledged", color: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400" },
+  ALERT_RESOLVE: { label: "Alert Resolved", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  GATE_OVERRIDE: { label: "Gate Override", color: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400" },
+  USER_CREATE: { label: "User Created", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  USER_UPDATE: { label: "User Updated", color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400" },
+  USER_PERMISSION_CHANGE: { label: "Permissions Changed", color: "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-400" },
   USER_STATUS_CHANGE: { label: "User Status Changed", color: "border-destructive/50 bg-destructive/10 text-destructive" },
   SETTINGS_UPDATE: { label: "Settings Updated", color: "border-primary/40 bg-primary/10 text-primary" },
   // Historical backwards compatibility labels
-  manual_plate_correction: { label: "Plate Correction", color: "border-sky-500/40 bg-sky-500/10 text-sky-400" },
+  manual_plate_correction: { label: "Plate Correction", color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400" },
   blacklist_add: { label: "Blacklist Add", color: "border-destructive/60 bg-destructive/15 text-destructive" },
-  blacklist_remove: { label: "Blacklist Remove", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" },
-  alert_ack: { label: "Alert Acknowledged", color: "border-amber-500/40 bg-amber-500/10 text-amber-400" },
-  alert_resolve: { label: "Alert Resolved", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" },
-  gate_command: { label: "Barrier Command", color: "border-purple-500/40 bg-purple-500/10 text-purple-400" },
+  blacklist_remove: { label: "Blacklist Remove", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  alert_ack: { label: "Alert Acknowledged", color: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400" },
+  alert_resolve: { label: "Alert Resolved", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  gate_command: { label: "Barrier Command", color: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400" },
   manual_entry_exit_modification: { label: "Movement Modification", color: "border-primary/40 bg-primary/10 text-primary" },
-  vehicle_created: { label: "Vehicle Registered", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" },
-  vehicle_updated: { label: "Vehicle Updated", color: "border-sky-500/40 bg-sky-500/10 text-sky-400" },
+  vehicle_created: { label: "Vehicle Registered", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  vehicle_updated: { label: "Vehicle Updated", color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400" },
   vehicle_deleted: { label: "Vehicle Deleted", color: "border-destructive/40 bg-destructive/10 text-destructive" },
 };
 
@@ -214,7 +214,7 @@ export function SecurityAuditPanel() {
             Database triggers and RLS strictly prevent modification or deletion of existing audit records.
           </span>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-400">
+        <span className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
           <span className="size-1.5 rounded-full bg-emerald-400" />
           INTEGRITY VERIFIED
         </span>
@@ -377,7 +377,7 @@ export function SecurityAuditPanel() {
                 <span className="font-semibold text-muted-foreground text-[11px] uppercase tracking-wide">
                   Previous Value (Before Action)
                 </span>
-                <pre className="mt-2 max-h-48 overflow-y-auto font-mono text-[11px] text-amber-300">
+                <pre className="mt-2 max-h-48 overflow-y-auto font-mono text-[11px] text-amber-700 dark:text-amber-300">
                   {activeLog.previousValue
                     ? JSON.stringify(activeLog.previousValue, null, 2)
                     : "<null / created new>"}
@@ -388,7 +388,7 @@ export function SecurityAuditPanel() {
                 <span className="font-semibold text-muted-foreground text-[11px] uppercase tracking-wide">
                   New Value (After Action)
                 </span>
-                <pre className="mt-2 max-h-48 overflow-y-auto font-mono text-[11px] text-emerald-400">
+                <pre className="mt-2 max-h-48 overflow-y-auto font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
                   {activeLog.newValue
                     ? JSON.stringify(activeLog.newValue, null, 2)
                     : "<null / deleted>"}

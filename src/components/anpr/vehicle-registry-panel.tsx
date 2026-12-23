@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/select";
 import type { VehicleColor, VehicleType } from "@/lib/anpr/anpr-types";
 import { normalizeIndianPlateNumber } from "@/lib/anpr/indian-plate-normalizer";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { VehicleCategory, VehicleRecord, VehicleStatus } from "@/lib/anpr/registry-types";
 import {
@@ -97,6 +98,7 @@ export function VehicleRegistryPanel({
     deleteVehicle,
     toggleVehicleStatus,
   } = useRegistry();
+  const canManage = useAuth().hasPermission("registry:manage");
 
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
@@ -292,14 +294,16 @@ export function VehicleRegistryPanel({
             vehicles
           </p>
         </div>
-        <Button
-          type="button"
-          onClick={handleOpenAddDialog}
-          className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          Register Vehicle
-        </Button>
+        {canManage && (
+          <Button
+            type="button"
+            onClick={handleOpenAddDialog}
+            className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            Register Vehicle
+          </Button>
+        )}
       </div>
 
       {/* KPI Cards */}
@@ -448,11 +452,11 @@ export function VehicleRegistryPanel({
                         variant="outline"
                         className={
                           v.vehicleCategory === "Resident"
-                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                             : v.vehicleCategory === "Employee"
-                              ? "border-sky-500/40 bg-sky-500/10 text-sky-400"
+                              ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400"
                               : v.vehicleCategory === "VIP"
-                                ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
+                                ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                                 : v.vehicleCategory === "Blacklisted"
                                   ? "border-destructive/60 bg-destructive/15 text-destructive font-bold"
                                   : "border-border bg-ops-panel text-muted-foreground"
@@ -490,37 +494,39 @@ export function VehicleRegistryPanel({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/40">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 gap-1 text-xs"
-                      onClick={() => handleOpenTagModal(v)}
-                    >
-                      <Tag className="size-3 text-primary" />
-                      Tags
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 gap-1 text-xs"
-                      onClick={() => handleOpenEditDialog(v)}
-                    >
-                      <Edit2 className="size-3" />
-                      Edit
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 gap-1 text-xs text-destructive hover:bg-destructive/10"
-                      onClick={() => deleteVehicle(v.id)}
-                    >
-                      <Trash2 className="size-3" />
-                    </Button>
-                  </div>
+                  {canManage && (
+                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/40">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1 text-xs"
+                        onClick={() => handleOpenTagModal(v)}
+                      >
+                        <Tag className="size-3 text-primary" />
+                        Tags
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1 text-xs"
+                        onClick={() => handleOpenEditDialog(v)}
+                      >
+                        <Edit2 className="size-3" />
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 gap-1 text-xs text-destructive hover:bg-destructive/10"
+                        onClick={() => deleteVehicle(v.id)}
+                      >
+                        <Trash2 className="size-3" />
+                      </Button>
+                    </div>
+                  )}
                 </article>
               );
             })
@@ -540,7 +546,7 @@ export function VehicleRegistryPanel({
                 <th className="px-3 py-3">Status</th>
                 <th className="px-3 py-3">Intelligent Tags</th>
                 <th className="px-3 py-3">Registered Date</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-3 text-right">{canManage && "Actions"}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -597,11 +603,11 @@ export function VehicleRegistryPanel({
                           variant="outline"
                           className={
                             v.vehicleCategory === "Resident"
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                               : v.vehicleCategory === "Employee"
-                                ? "border-sky-500/40 bg-sky-500/10 text-sky-400"
+                                ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400"
                                 : v.vehicleCategory === "VIP"
-                                  ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
+                                  ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                                   : v.vehicleCategory === "Blacklisted"
                                     ? "border-destructive/60 bg-destructive/15 text-destructive font-bold"
                                     : "border-border bg-ops-panel text-muted-foreground"
@@ -641,38 +647,40 @@ export function VehicleRegistryPanel({
                         {v.registrationDate}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 text-muted-foreground hover:text-primary"
-                            title="Manage intelligent tags"
-                            onClick={() => handleOpenTagModal(v)}
-                          >
-                            <Tag className="size-3.5" aria-hidden="true" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 text-muted-foreground hover:text-foreground"
-                            title="Edit vehicle"
-                            onClick={() => handleOpenEditDialog(v)}
-                          >
-                            <Edit2 className="size-3.5" aria-hidden="true" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 text-muted-foreground hover:text-destructive"
-                            title="Delete vehicle"
-                            onClick={() => deleteVehicle(v.id)}
-                          >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
-                          </Button>
-                        </div>
+                        {canManage && (
+                          <div className="inline-flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 text-muted-foreground hover:text-primary"
+                              title="Manage intelligent tags"
+                              onClick={() => handleOpenTagModal(v)}
+                            >
+                              <Tag className="size-3.5" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 text-muted-foreground hover:text-foreground"
+                              title="Edit vehicle"
+                              onClick={() => handleOpenEditDialog(v)}
+                            >
+                              <Edit2 className="size-3.5" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 text-muted-foreground hover:text-destructive"
+                              title="Delete vehicle"
+                              onClick={() => deleteVehicle(v.id)}
+                            >
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                            </Button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

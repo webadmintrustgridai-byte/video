@@ -43,22 +43,22 @@ const GATE_STATUS_COLORS: Record<
   Open: {
     stroke: "#10b981",
     fill: "rgba(16, 185, 129, 0.16)",
-    badge: "border-emerald-500/35 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+    badge: "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   },
   Busy: {
     stroke: "#f59e0b",
     fill: "rgba(245, 158, 11, 0.18)",
-    badge: "border-amber-500/35 bg-amber-500/15 text-amber-600 dark:text-amber-300",
+    badge: "border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-300",
   },
   Maintenance: {
     stroke: "#38bdf8",
     fill: "rgba(56, 189, 248, 0.16)",
-    badge: "border-sky-500/35 bg-sky-500/15 text-sky-600 dark:text-sky-300",
+    badge: "border-sky-500/35 bg-sky-500/15 text-sky-700 dark:text-sky-300",
   },
   Closed: {
     stroke: "#f43f5e",
     fill: "rgba(244, 63, 94, 0.16)",
-    badge: "border-rose-500/35 bg-rose-500/15 text-rose-600 dark:text-rose-300",
+    badge: "border-rose-500/35 bg-rose-500/15 text-rose-700 dark:text-rose-300",
   },
 };
 
@@ -224,7 +224,7 @@ export function OccupancyRadialGauge({
           </div>
           <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
             <p className="text-[9px] uppercase text-muted-foreground">Available</p>
-            <p className="font-mono text-sm font-bold text-emerald-500 tabular-nums">
+            <p className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
               {parking.isCapacityConfigured ? parking.availableCapacity : "—"}
             </p>
           </div>
@@ -536,16 +536,16 @@ export function InteractiveGateMap({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 font-mono text-[9px]">
-          <span className="inline-flex items-center gap-1 text-emerald-500">
+          <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
             <span className="size-1.5 rounded-full bg-emerald-400" /> Open
           </span>
-          <span className="inline-flex items-center gap-1 text-amber-500">
+          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
             <span className="size-1.5 rounded-full bg-amber-400" /> Busy
           </span>
-          <span className="inline-flex items-center gap-1 text-sky-400">
+          <span className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-400">
             <span className="size-1.5 rounded-full bg-sky-400" /> Maint
           </span>
-          <span className="inline-flex items-center gap-1 text-rose-500">
+          <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-400">
             <span className="size-1.5 rounded-full bg-rose-500" /> Closed
           </span>
         </div>
@@ -785,10 +785,10 @@ export function OperationalScorecardsStrip({
       {scorecards.map((sc, idx) => {
         const badgeClass =
           sc.status === "Optimal"
-            ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"
+            ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
             : sc.status === "Attention"
-              ? "border-amber-500/35 bg-amber-500/12 text-amber-600 dark:text-amber-300"
-              : "border-rose-500/35 bg-rose-500/12 text-rose-600 dark:text-rose-300";
+              ? "border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+              : "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300";
         const barColor =
           sc.status === "Optimal"
             ? "bg-emerald-400"
@@ -849,7 +849,7 @@ export function RealTimeActivityFeedWidget({
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-500">
+        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
           <Radio className="size-3 animate-pulse" />
           {cameraCountOnline}/{cameraCountTotal} Streams
         </span>
@@ -866,7 +866,7 @@ export function RealTimeActivityFeedWidget({
                 <div className="flex items-center gap-1.5">
                   <ShieldAlert
                     className={`size-3.5 shrink-0 ${
-                      item.severity === "critical" ? "text-rose-500" : "text-amber-500"
+                      item.severity === "critical" ? "text-rose-700 dark:text-rose-400" : "text-amber-700 dark:text-amber-400"
                     }`}
                   />
                   <span className="font-mono text-[10px] font-bold uppercase text-foreground">

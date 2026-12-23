@@ -6,6 +6,8 @@ import type {
   CameraStatus,
 } from "./types";
 
+import { noteSheetRefusal, readSheetSession } from "./sheet-session";
+
 export interface AppsScriptEnvelope<T> {
   ok: boolean;
   data?: T;
@@ -48,14 +50,36 @@ export interface AppsScriptHealthResponse {
 export const DEFAULT_APPS_SCRIPT_URL = "";
 
 export function getEnvAppsScriptConfig(): AppsScriptConfig {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-  const isTestEnvironment = env["MODE"] === "test";
+  // Named one by one: reading the whole object copies every setting in .env into the public build.
+  const isTestEnvironment = import.meta.env.MODE === "test";
   return {
     webAppUrl: isTestEnvironment
       ? ""
-      : (env["VITE_APPS_SCRIPT_URL"] ?? DEFAULT_APPS_SCRIPT_URL).trim(),
-    apiKey: isTestEnvironment ? "" : (env["VITE_APPS_SCRIPT_API_KEY"] ?? "").trim(),
+      : (import.meta.env.VITE_APPS_SCRIPT_URL ?? DEFAULT_APPS_SCRIPT_URL).trim(),
+    apiKey: isTestEnvironment ? "" : (import.meta.env.VITE_APPS_SCRIPT_API_KEY ?? "").trim(),
   };
+}
+
+export const APPS_SCRIPT_STORAGE_KEY = "gatewatch_p2_apps_script_v1";
+/** Sent when the saved address changes, so sign-in can be checked for the new sheet. */
+export const APPS_SCRIPT_CHANGED = "gatewatch-apps-script-changed";
+
+export function readSavedAppsScriptConfig(): { webAppUrl: string; apiKey: string } {
+  const envCfg = getEnvAppsScriptConfig();
+  if (typeof window === "undefined") return envCfg;
+  try {
+    const raw = window.localStorage.getItem(APPS_SCRIPT_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { webAppUrl?: string; apiKey?: string };
+      return {
+        webAppUrl: (parsed.webAppUrl || envCfg.webAppUrl).trim(),
+        apiKey: (parsed.apiKey ?? envCfg.apiKey).trim(),
+      };
+    }
+  } catch {
+    // Ignore storage read failure
+  }
+  return envCfg;
 }
 
 export function isValidAppsScriptUrl(url: string): boolean {
@@ -95,6 +119,9 @@ export class AppsScriptClient {
     if (!this.isConfigured) {
       throw new Error("Google Apps Script Web App URL is not configured.");
     }
+
+    // A session must never appear in an address, so signed-in reads are sent as POST.
+    if (readSheetSession(this.config.webAppUrl)) return this.requestPost<T>(action, params);
 
     const url = new URL(this.config.webAppUrl);
     url.searchParams.set("action", action);
@@ -139,6 +166,7 @@ export class AppsScriptClient {
       throw new Error("Google Apps Script Web App URL is not configured.");
     }
 
+    const session = readSheetSession(this.config.webAppUrl)?.session;
     const controller = new AbortController();
     const timer = globalThis.setTimeout(() => controller.abort(), this.timeoutMs);
 
@@ -153,6 +181,7 @@ export class AppsScriptClient {
         body: JSON.stringify({
           action,
           ...(this.config.apiKey ? { apiKey: this.config.apiKey } : {}),
+          ...(session ? { session } : {}),
           ...body,
         }),
         signal: controller.signal,
@@ -164,12 +193,18 @@ export class AppsScriptClient {
 
       const payload = (await response.json()) as AppsScriptEnvelope<T>;
       if (!payload.ok) {
+        noteSheetRefusal(payload.error);
         throw new Error(payload.error || `Apps Script action '${action}' failed`);
       }
       return payload;
     } finally {
       globalThis.clearTimeout(timer);
     }
+  }
+
+  /** Shared locations, crowd counts and visitors. Always sent as POST, so nothing is in the URL. */
+  records<T>(action: string, body: Record<string, unknown>): Promise<AppsScriptEnvelope<T>> {
+    return this.requestPost<T>(action, body);
   }
 
   async checkHealth(): Promise<AppsScriptHealthResponse> {

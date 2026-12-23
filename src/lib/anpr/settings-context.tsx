@@ -3,20 +3,10 @@
 // Phase 6: System Configuration Context & Storage Sync
 // ============================================================================
 
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { getSupabaseClient } from "./supabase-client";
 import { auditService } from "./audit-service";
-import {
-  DEFAULT_SYSTEM_CONFIG,
-  type SystemConfiguration,
-} from "./settings-types";
+import { DEFAULT_SYSTEM_CONFIG, type SystemConfiguration } from "./settings-types";
 
 const SETTINGS_STORAGE_KEY = "gatewatch_system_settings_v6";
 
@@ -26,9 +16,7 @@ export interface SettingsContextType {
     updates: Partial<SystemConfiguration>,
     actor?: { userId: string; userName: string; userRole: any },
   ) => Promise<{ success: boolean; error?: string }>;
-  resetToDefaults: (
-    actor?: { userId: string; userName: string; userRole: any },
-  ) => Promise<void>;
+  resetToDefaults: (actor?: { userId: string; userName: string; userRole: any }) => Promise<void>;
   exportSettingsJson: () => string;
   importSettingsJson: (
     jsonStr: string,

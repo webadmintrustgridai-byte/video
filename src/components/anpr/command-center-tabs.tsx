@@ -114,7 +114,7 @@ export function TrafficAnalyticsTab({
             <span className="text-[11px] font-medium text-muted-foreground">
               Peak Hour Detection
             </span>
-            <Flame className="size-4 text-amber-400" />
+            <Flame className="size-4 text-amber-700 dark:text-amber-400" />
           </div>
           <p className="mt-2 font-mono text-xl font-bold text-foreground">
             {trafficAnalytics.peakHourSummary.hour}
@@ -130,7 +130,7 @@ export function TrafficAnalyticsTab({
             <span className="text-[11px] font-medium text-muted-foreground">
               Peak Day Detection
             </span>
-            <TrendingUp className="size-4 text-cyan-400" />
+            <TrendingUp className="size-4 text-cyan-700 dark:text-cyan-400" />
           </div>
           <p className="mt-2 font-mono text-xl font-bold text-foreground">
             {trafficAnalytics.peakDaySummary.day}
@@ -146,7 +146,7 @@ export function TrafficAnalyticsTab({
             <span className="text-[11px] font-medium text-muted-foreground">
               Avg Dwell &amp; Turnaround
             </span>
-            <Clock className="size-4 text-emerald-400" />
+            <Clock className="size-4 text-emerald-700 dark:text-emerald-400" />
           </div>
           <p className="mt-2 font-mono text-xl font-bold text-foreground">
             {analytics.stayDuration.averageFormatted}
@@ -468,7 +468,7 @@ export function VehicleCategoriesTab({
         <article className="ops-glass-card rounded-xl border border-border/80 p-4">
           <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-2.5">
             <div className="flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-lg border border-emerald-500/35 bg-emerald-500/12 text-emerald-400">
+              <span className="flex size-8 items-center justify-center rounded-lg border border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
                 <Truck className="size-4" />
               </span>
               <div>
@@ -493,7 +493,7 @@ export function VehicleCategoriesTab({
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/60 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Avg Process</p>
-              <p className="font-mono text-lg font-bold text-emerald-400">
+              <p className="font-mono text-lg font-bold text-emerald-700 dark:text-emerald-400">
                 {commercial.avgProcessingSeconds}s
               </p>
             </div>
@@ -519,7 +519,7 @@ export function VehicleCategoriesTab({
         <article className="ops-glass-card rounded-xl border border-border/80 p-4">
           <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-2.5">
             <div className="flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-lg border border-amber-500/35 bg-amber-500/12 text-amber-400">
+              <span className="flex size-8 items-center justify-center rounded-lg border border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-400">
                 <Bus className="size-4" />
               </span>
               <div>
@@ -540,7 +540,7 @@ export function VehicleCategoriesTab({
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/60 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Turnaround Time</p>
-              <p className="font-mono text-lg font-bold text-amber-400">
+              <p className="font-mono text-lg font-bold text-amber-700 dark:text-amber-400">
                 {heavy.avgTurnaroundFormatted}
               </p>
             </div>
@@ -565,7 +565,7 @@ export function VehicleCategoriesTab({
         <article className="ops-glass-card rounded-xl border border-border/80 p-4">
           <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-2.5">
             <div className="flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-lg border border-cyan-500/35 bg-cyan-500/12 text-cyan-400">
+              <span className="flex size-8 items-center justify-center rounded-lg border border-cyan-500/35 bg-cyan-500/12 text-cyan-700 dark:text-cyan-400">
                 <Bike className="size-4" />
               </span>
               <div>
@@ -586,7 +586,7 @@ export function VehicleCategoriesTab({
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/60 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Peak Usage Hour</p>
-              <p className="font-mono text-lg font-bold text-cyan-400">{twoWheelers.peakHour}</p>
+              <p className="font-mono text-lg font-bold text-cyan-700 dark:text-cyan-400">{twoWheelers.peakHour}</p>
             </div>
           </div>
           <div className="mt-3 h-36 w-full min-w-0">
@@ -796,7 +796,7 @@ export function GatePerformanceTab({
       <article className="ops-glass-card rounded-xl border border-border/80 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/12 text-emerald-400">
+            <span className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
               <Award className="size-5" />
             </span>
             <div>
@@ -810,7 +810,7 @@ export function GatePerformanceTab({
             </div>
           </div>
           <div className="text-right">
-            <p className="font-mono text-2xl font-bold text-emerald-400 tabular-nums">
+            <p className="font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
               {overallSlaPercent}%
             </p>
             <p className="font-mono text-[10px] uppercase text-muted-foreground">
@@ -864,12 +864,12 @@ export function GatePerformanceTab({
               {gates.map((gate) => {
                 const statusBadge =
                   gate.status === "Open"
-                    ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-400"
+                    ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
                     : gate.status === "Busy"
-                      ? "border-amber-500/35 bg-amber-500/12 text-amber-400"
+                      ? "border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-400"
                       : gate.status === "Maintenance"
-                        ? "border-sky-500/35 bg-sky-500/12 text-sky-400"
-                        : "border-rose-500/35 bg-rose-500/12 text-rose-400";
+                        ? "border-sky-500/35 bg-sky-500/12 text-sky-700 dark:text-sky-400"
+                        : "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-400";
                 return (
                   <tr
                     key={gate.cameraId}
@@ -887,10 +887,10 @@ export function GatePerformanceTab({
                         {gate.cameraId} · {gate.zone}
                       </p>
                     </td>
-                    <td className="px-2 py-2.5 text-right font-mono font-semibold text-cyan-400">
+                    <td className="px-2 py-2.5 text-right font-mono font-semibold text-cyan-700 dark:text-cyan-400">
                       {gate.inCount}
                     </td>
-                    <td className="px-2 py-2.5 text-right font-mono font-semibold text-emerald-400">
+                    <td className="px-2 py-2.5 text-right font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                       {gate.outCount}
                     </td>
                     <td className="px-2 py-2.5 text-right font-mono text-foreground">
@@ -905,7 +905,7 @@ export function GatePerformanceTab({
                     <td className="px-2 py-2.5 text-right font-mono text-foreground">
                       {gate.utilizationPercent}%
                     </td>
-                    <td className="px-2 py-2.5 text-right font-mono text-amber-400">
+                    <td className="px-2 py-2.5 text-right font-mono text-amber-700 dark:text-amber-400">
                       {gate.congestionScore}/100
                     </td>
                     <td className="pl-2 py-2.5 text-right">
@@ -1029,14 +1029,14 @@ export function SecurityComplianceTab({ commandData }: { commandData: CommandCen
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <article className="ops-glass-card rounded-xl border border-border/80 p-3.5">
           <p className="text-[10px] uppercase text-muted-foreground">Compliance Scorecard</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-emerald-400">
+          <p className="mt-1 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-400">
             {sc.complianceScore}%
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">Weighted security audit</p>
         </article>
         <article className="ops-glass-card rounded-xl border border-border/80 p-3.5">
           <p className="text-[10px] uppercase text-muted-foreground">Permit Verification</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-cyan-400">
+          <p className="mt-1 font-mono text-2xl font-bold text-cyan-700 dark:text-cyan-400">
             {sc.permitVerificationRate}%
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">Active registry credentials</p>
@@ -1057,7 +1057,7 @@ export function SecurityComplianceTab({ commandData }: { commandData: CommandCen
         </article>
         <article className="ops-glass-card rounded-xl border border-border/80 p-3.5">
           <p className="text-[10px] uppercase text-muted-foreground">ANPR Accuracy</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-emerald-400">
+          <p className="mt-1 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-400">
             {sc.anprRecognitionAccuracy}%
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">Optical OCR mean confidence</p>
@@ -1073,26 +1073,26 @@ export function SecurityComplianceTab({ commandData }: { commandData: CommandCen
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5">
-              <p className="font-mono text-xl font-bold text-emerald-400">{sc.checksCompleted}</p>
+              <p className="font-mono text-xl font-bold text-emerald-700 dark:text-emerald-400">{sc.checksCompleted}</p>
               <p className="text-[10px] text-muted-foreground">Completed</p>
             </div>
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5">
-              <p className="font-mono text-xl font-bold text-amber-400">{sc.checksPending}</p>
+              <p className="font-mono text-xl font-bold text-amber-700 dark:text-amber-400">{sc.checksPending}</p>
               <p className="text-[10px] text-muted-foreground">Pending</p>
             </div>
             <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5">
-              <p className="font-mono text-xl font-bold text-rose-400">{sc.checksFailed}</p>
+              <p className="font-mono text-xl font-bold text-rose-700 dark:text-rose-400">{sc.checksFailed}</p>
               <p className="text-[10px] text-muted-foreground">Failed</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 pt-1">
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2.5">
               <p className="text-[10px] text-muted-foreground">Blacklist Matches</p>
-              <p className="font-mono text-lg font-bold text-rose-400">{sc.blacklistMatches}</p>
+              <p className="font-mono text-lg font-bold text-rose-700 dark:text-rose-400">{sc.blacklistMatches}</p>
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2.5">
               <p className="text-[10px] text-muted-foreground">Unauthorized Attempts</p>
-              <p className="font-mono text-lg font-bold text-amber-400">
+              <p className="font-mono text-lg font-bold text-amber-700 dark:text-amber-400">
                 {sc.unauthorizedAttempts}
               </p>
             </div>
@@ -1141,7 +1141,7 @@ export function SecurityComplianceTab({ commandData }: { commandData: CommandCen
       <article className="ops-glass-card rounded-xl border border-border/80 p-4">
         <div className="mb-3 flex items-center justify-between border-b border-border/60 pb-2">
           <div className="flex items-center gap-2">
-            <ShieldAlert className="size-4 text-rose-400" />
+            <ShieldAlert className="size-4 text-rose-700 dark:text-rose-400" />
             <h3 className="text-xs font-semibold text-foreground">Security Incident Timeline</h3>
           </div>
           <Badge variant="outline" className="font-mono text-[10px]">
@@ -1187,7 +1187,7 @@ export function SecurityComplianceTab({ commandData }: { commandData: CommandCen
               </div>
             ))
           ) : (
-            <div className="flex items-center justify-center gap-2 py-6 text-xs text-emerald-400">
+            <div className="flex items-center justify-center gap-2 py-6 text-xs text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 className="size-4" />
               <span>Zero compliance violations or blacklist security events logged.</span>
             </div>
@@ -1221,7 +1221,7 @@ export function ANPRIntelligenceTab({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <article className="ops-glass-card rounded-xl border border-border/80 p-3.5">
           <p className="text-[10px] uppercase text-muted-foreground">Matched Entry-Exit Rate</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-emerald-400">
+          <p className="mt-1 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-400">
             {intel.entryExitCorrelation.matchedRatePercent}%
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">
@@ -1230,7 +1230,7 @@ export function ANPRIntelligenceTab({
         </article>
         <article className="ops-glass-card rounded-xl border border-border/80 p-3.5">
           <p className="text-[10px] uppercase text-muted-foreground">Same-Gate Return Route</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-cyan-400">
+          <p className="mt-1 font-mono text-2xl font-bold text-cyan-700 dark:text-cyan-400">
             {intel.entryExitCorrelation.sameGateReturnPercent}%
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">
@@ -1248,7 +1248,7 @@ export function ANPRIntelligenceTab({
         </article>
         <article className="ops-glass-card rounded-xl border border-border/80 p-3.5">
           <p className="text-[10px] uppercase text-muted-foreground">Suspicious Patterns</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-amber-400">
+          <p className="mt-1 font-mono text-2xl font-bold text-amber-700 dark:text-amber-400">
             {intel.suspiciousPatterns.length}
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">Tailgating / Unmatched / BOLO</p>
@@ -1288,10 +1288,10 @@ export function ANPRIntelligenceTab({
                     <td className="px-1.5 py-2 text-right font-mono font-semibold text-foreground">
                       {cp.totalReads}
                     </td>
-                    <td className="px-1.5 py-2 text-right font-mono text-cyan-400">
+                    <td className="px-1.5 py-2 text-right font-mono text-cyan-700 dark:text-cyan-400">
                       {cp.avgConfidence}%
                     </td>
-                    <td className="px-1.5 py-2 text-right font-mono text-emerald-400">
+                    <td className="px-1.5 py-2 text-right font-mono text-emerald-700 dark:text-emerald-400">
                       {cp.verifiedRate}%
                     </td>
                     <td className="pl-1.5 py-2 text-right font-mono text-muted-foreground">
@@ -1332,7 +1332,7 @@ export function ANPRIntelligenceTab({
                         {rv.vehicleType} · {rv.category}
                       </td>
                       <td className="px-1.5 py-2 text-muted-foreground">{rv.primaryGate}</td>
-                      <td className="pl-1.5 py-2 text-right font-mono text-cyan-400">
+                      <td className="pl-1.5 py-2 text-right font-mono text-cyan-700 dark:text-cyan-400">
                         {rv.visitCount}× · {rv.avgStayFormatted}
                       </td>
                     </tr>
@@ -1369,7 +1369,7 @@ export function ANPRIntelligenceTab({
                     {j.entryGate} → {j.internalZone} → {j.exitGate}
                   </span>
                 </div>
-                <span className="font-mono text-[10px] text-cyan-400">
+                <span className="font-mono text-[10px] text-cyan-700 dark:text-cyan-400">
                   {j.status} · {j.stayFormatted}
                 </span>
               </div>
@@ -1379,7 +1379,7 @@ export function ANPRIntelligenceTab({
 
         <article className="ops-glass-card rounded-xl border border-border/80 p-4">
           <div className="mb-2.5 flex items-center gap-2">
-            <Eye className="size-4 text-amber-400" />
+            <Eye className="size-4 text-amber-700 dark:text-amber-400" />
             <h3 className="text-xs font-semibold text-foreground">
               Vehicle Pattern &amp; Suspicious Activity Detection
             </h3>
@@ -1392,7 +1392,7 @@ export function ANPRIntelligenceTab({
                   className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px]"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-bold uppercase text-amber-400">
+                    <span className="font-mono text-[10px] font-bold uppercase text-amber-700 dark:text-amber-400">
                       {p.patternType}
                     </span>
                     <span className="font-mono text-[10px] text-muted-foreground">
@@ -1434,7 +1434,7 @@ export function OperationalInsightsTab({ commandData }: { commandData: CommandCe
       <article className="ops-glass-card rounded-xl border border-border/80 p-4">
         <div className="mb-3 flex items-center justify-between border-b border-border/60 pb-2">
           <div className="flex items-center gap-2">
-            <Brain className="size-4 text-cyan-400" />
+            <Brain className="size-4 text-cyan-700 dark:text-cyan-400" />
             <div>
               <h3 className="text-xs font-semibold text-foreground">
                 AI Operational Intelligence Insights
@@ -1447,7 +1447,7 @@ export function OperationalInsightsTab({ commandData }: { commandData: CommandCe
           </div>
           <Badge
             variant="outline"
-            className="font-mono text-[9px] text-cyan-400 border-cyan-500/40"
+            className="font-mono text-[9px] text-cyan-700 dark:text-cyan-400 border-cyan-500/40"
           >
             REAL TELEMETRY
           </Badge>
@@ -1498,7 +1498,7 @@ export function OperationalInsightsTab({ commandData }: { commandData: CommandCe
                   <span className="font-mono font-bold text-foreground">
                     #{i + 1} {g.gateCode} · {g.name}
                   </span>
-                  <span className="font-mono text-[11px] text-amber-400">
+                  <span className="font-mono text-[11px] text-amber-700 dark:text-amber-400">
                     Score {g.congestionScore} · Util {g.utilizationPercent}%
                   </span>
                 </div>
@@ -1533,7 +1533,7 @@ export function OperationalInsightsTab({ commandData }: { commandData: CommandCe
                   </span>
                 </div>
                 <div className="flex items-center gap-2 font-mono">
-                  <span className="font-semibold text-amber-400">{v.waitOrStayFormatted}</span>
+                  <span className="font-semibold text-amber-700 dark:text-amber-400">{v.waitOrStayFormatted}</span>
                   <span className="rounded border border-border px-1.5 py-0.5 text-[9px] text-muted-foreground">
                     {v.isInside ? "INSIDE" : "EXITED"}
                   </span>
@@ -1548,7 +1548,7 @@ export function OperationalInsightsTab({ commandData }: { commandData: CommandCe
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <article className="ops-glass-card rounded-xl border border-border/80 p-4 space-y-3">
           <div className="flex items-center gap-2 border-b border-border/60 pb-2">
-            <Lightbulb className="size-4 text-amber-400" />
+            <Lightbulb className="size-4 text-amber-700 dark:text-amber-400" />
             <h3 className="text-xs font-semibold text-foreground">
               Bottleneck Detection &amp; Operational Recommendations
             </h3>
@@ -1558,7 +1558,7 @@ export function OperationalInsightsTab({ commandData }: { commandData: CommandCe
               key={b.gateCode}
               className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px]"
             >
-              <div className="flex items-center justify-between font-mono font-bold text-amber-400">
+              <div className="flex items-center justify-between font-mono font-bold text-amber-700 dark:text-amber-400">
                 <span className="inline-flex items-center gap-1">
                   <AlertTriangle className="size-3.5" />
                   {b.gateCode} ({b.gateName})
@@ -1581,7 +1581,7 @@ export function OperationalInsightsTab({ commandData }: { commandData: CommandCe
                   </Badge>
                 </div>
                 <p className="mt-1 text-muted-foreground">{rec.action}</p>
-                <p className="mt-1 font-mono text-[10px] text-emerald-400">Impact: {rec.impact}</p>
+                <p className="mt-1 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">Impact: {rec.impact}</p>
               </div>
             ))}
           </div>

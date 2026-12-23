@@ -1,0 +1,356 @@
+import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useAuth } from "@/lib/anpr/auth-context";
+
+import { AppLoading } from "./app-loading";
+
+/**
+ * With a shared database, nothing below this is mounted until an active member of staff has signed
+ * in. Changing user starts again with empty screens, so no one sees the last person's records.
+ */
+export function AccountGate({ children }: { children: ReactNode }) {
+  const { mode, status, needsPassword, currentUser, demoRole } = useAuth();
+
+  if (mode === "local") {
+    return <div key={demoRole}>{children}</div>;
+  }
+  if (status === "loading") return <AppLoading />;
+  if (status === "signed_out") return <SignInForm />;
+  if (needsPassword) return <NewPasswordForm />;
+  if (status === "unavailable") return <Unavailable />;
+  if (status === "no_access" || !currentUser) return <NoAccess />;
+  return <div key={currentUser.id}>{children}</div>;
+}
+
+function Frame({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
+      <div className="w-full max-w-sm rounded-lg border border-border bg-card p-6">
+        <div className="inline-flex rounded-md border border-border bg-white px-2 py-1">
+          <img src="/trustgrid-logo.png" alt="TrustGrid.ai" className="h-7 w-auto object-contain" />
+        </div>
+        <h1 className="mt-4 text-xl font-semibold tracking-tight">{title}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+        <div className="mt-5">{children}</div>
+      </div>
+    </main>
+  );
+}
+
+function SignInForm() {
+  const { login, requestPasswordReset, linkError } = useAuth();
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(
+    linkError ? { error: true, text: linkError } : null,
+  );
+  const [busy, setBusy] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const password = String(new FormData(event.currentTarget).get("password") ?? "");
+    setBusy(true);
+    setMessage(null);
+    const result = await login(email, password);
+    setBusy(false);
+    if (!result.success) setMessage({ error: true, text: result.error ?? "Could not sign in" });
+  }
+
+  async function handleReset() {
+    if (!email.trim()) {
+      setMessage({ error: true, text: "Enter your email address first" });
+      return;
+    }
+    setBusy(true);
+    const result = await requestPasswordReset(email);
+    setBusy(false);
+    setMessage({ error: !result.success, text: result.message });
+  }
+
+  return (
+    <Frame title="Sign in to Gatewatch" text="Use the account your administrator gave you.">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="sign-in-email">Email</Label>
+          <Input
+            id="sign-in-email"
+            type="email"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="sign-in-password">Password</Label>
+          <Input
+            id="sign-in-password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+        </div>
+        {message && (
+          <p
+            role={message.error ? "alert" : "status"}
+            className={`text-sm ${message.error ? "text-destructive" : ""}`}
+          >
+            {message.text}
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={busy}>
+          {busy ? "Please wait…" : "Sign in"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className="w-full"
+          disabled={busy}
+          onClick={() => void handleReset()}
+        >
+          Forgot password
+        </Button>
+      </form>
+    </Frame>
+  );
+}
+
+type SheetForm = "password" | "code" | "ask";
+
+const SHEET_FORMS: Record<SheetForm, { title: string; text: string; button: string }> = {
+  password: {
+    title: "Sign in to Gatewatch",
+    text: "Use your own email and password.",
+    button: "Sign in",
+  },
+  code: {
+    title: "Use your one-time code",
+    text: "Enter the code from your administrator and choose your own password.",
+    button: "Save password and sign in",
+  },
+  ask: {
+    title: "Ask for access",
+    text: "Your administrator approves you and gives you a one-time code.",
+    button: "Send request",
+  },
+};
+
+/** Sign-in for staff kept in the Google Sheet, shown in a dialog. */
+export function SheetSignIn() {
+  const { login, signInWithCode, askForAccess } = useAuth();
+  const [form, setForm] = useState<SheetForm>("password");
+  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { title, text, button } = SHEET_FORMS[form];
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const value = (name: string) => String(data.get(name) ?? "");
+    if (form === "code" && value("password") !== value("repeat")) {
+      setMessage({ error: true, text: "The two passwords are different" });
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    const result =
+      form === "password"
+        ? await login(value("email"), value("password"))
+        : form === "code"
+          ? await signInWithCode?.(value("email"), value("code"), value("password"))
+          : await askForAccess?.(value("email"), value("name"));
+    setBusy(false);
+    if (!result?.success) {
+      setMessage({ error: true, text: result?.error ?? "That did not work. Try again" });
+    } else if (form === "ask") {
+      setForm("password");
+      setMessage({ error: false, text: "Request sent. Your administrator will give you a code." });
+    }
+  }
+
+  const field = (name: string, label: string, props: ComponentProps<typeof Input> = {}) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`sign-in-${name}`}>{label}</Label>
+      <Input id={`sign-in-${name}`} name={name} required {...props} />
+    </div>
+  );
+  const newPassword = { type: "password", autoComplete: "new-password", minLength: 12 };
+
+  return (
+    <div>
+      <DialogHeader className="mb-5">
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{text}</DialogDescription>
+      </DialogHeader>
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        {form === "ask" && field("name", "Your name", { autoComplete: "name", minLength: 2 })}
+        {field("email", "Email", { type: "email", autoComplete: "username" })}
+        {form === "password" &&
+          field("password", "Password", { type: "password", autoComplete: "current-password" })}
+        {form === "code" && (
+          <>
+            {field("code", "One-time code", { autoComplete: "one-time-code" })}
+            {field("password", "New password (12 characters or more)", newPassword)}
+            {field("repeat", "Repeat password", newPassword)}
+          </>
+        )}
+        {message && (
+          <p
+            role={message.error ? "alert" : "status"}
+            className={`text-sm ${message.error ? "text-destructive" : ""}`}
+          >
+            {message.text}
+          </p>
+        )}
+        <Button type="submit" className="h-11 w-full" disabled={busy}>
+          {busy ? "Please wait…" : button}
+        </Button>
+      </form>
+      <div className="mt-3 grid gap-2 border-t border-border pt-3">
+        {(
+          [
+            ["password", "Sign in with a password"],
+            ["code", "I have a code"],
+            ["ask", "Ask for access"],
+          ] as const
+        )
+          .filter(([id]) => id !== form)
+          .map(([id, label]) => (
+            <Button
+              key={id}
+              type="button"
+              variant="ghost"
+              className="h-11 w-full"
+              disabled={busy}
+              onClick={() => {
+                setForm(id);
+                setMessage(null);
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+      </div>
+      {form === "password" && (
+        <p className="mt-2 text-center text-sm text-muted-foreground">
+          Forgot your password? Ask your administrator for a new code.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NewPasswordForm() {
+  const { setPassword } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const password = String(data.get("new-password") ?? "");
+    if (password !== String(data.get("repeat-password") ?? "")) {
+      setError("The two passwords are different");
+      return;
+    }
+    setBusy(true);
+    const result = await setPassword(password);
+    setBusy(false);
+    if (!result.success) setError(result.error ?? "Could not save the password");
+  }
+
+  return (
+    <Frame title="Choose a password" text="Use at least 12 characters.">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        {[
+          ["new-password", "New password"],
+          ["repeat-password", "Repeat password"],
+        ].map(([name, label]) => (
+          <div key={name} className="space-y-1.5">
+            <Label htmlFor={name}>{label}</Label>
+            <Input
+              id={name}
+              name={name}
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              required
+            />
+          </div>
+        ))}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={busy}>
+          {busy ? "Saving…" : "Save password"}
+        </Button>
+      </form>
+    </Frame>
+  );
+}
+
+function NoAccess() {
+  return (
+    <Frame
+      title="Access is not switched on"
+      text="Your account exists, but an administrator still needs to switch it on and choose your locations."
+    >
+      <div className="space-y-2">
+        <Button type="button" className="w-full" onClick={() => window.location.reload()}>
+          Check again
+        </Button>
+        <SignOutButton />
+      </div>
+    </Frame>
+  );
+}
+
+function Unavailable() {
+  // Comes back on its own once the connection does.
+  const { retry } = useAuth();
+  useEffect(() => {
+    const timer = setInterval(() => void retry(), 15_000);
+    return () => clearInterval(timer);
+  }, [retry]);
+  return (
+    <Frame
+      title="Cannot reach the shared database"
+      text="Your access could not be checked. Trying again every 15 seconds."
+    >
+      <div className="space-y-2">
+        <Button type="button" className="w-full" onClick={() => void retry()}>
+          Try now
+        </Button>
+        <SignOutButton />
+      </div>
+    </Frame>
+  );
+}
+
+export function SignOutButton() {
+  const { logout } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        onClick={() => void logout().catch((e: Error) => setError(e.message))}
+      >
+        Sign out
+      </Button>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}

@@ -30,7 +30,7 @@ const STATUS_STYLE_MAP: Record<
     badge: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
     stroke: "#10b981",
     fillStart: "rgba(16, 185, 129, 0.28)",
-    iconBox: "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    iconBox: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
   },
   nominal: {
     dot: "bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.65)]",
@@ -44,14 +44,14 @@ const STATUS_STYLE_MAP: Record<
     badge: "border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300",
     stroke: "#f59e0b",
     fillStart: "rgba(245, 158, 11, 0.28)",
-    iconBox: "border-amber-500/35 bg-amber-500/12 text-amber-600 dark:text-amber-400",
+    iconBox: "border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-400",
   },
   critical: {
     dot: "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.75)]",
     badge: "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300",
     stroke: "#f43f5e",
     fillStart: "rgba(244, 63, 94, 0.28)",
-    iconBox: "border-rose-500/35 bg-rose-500/12 text-rose-600 dark:text-rose-400",
+    iconBox: "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-400",
   },
 };
 
@@ -180,18 +180,21 @@ export function CommandCenterKpiGrid({
 
               {/* Clear Trend & Comparison Row (No clipping) */}
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px]">
-                <span
-                  className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 font-mono font-semibold ${
-                    kpi.trendDirection === "up"
-                      ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
-                      : kpi.trendDirection === "down"
-                        ? "bg-cyan-500/12 text-cyan-700 dark:text-cyan-400"
-                        : "bg-secondary text-muted-foreground"
-                  }`}
-                >
-                  <TrendIcon className="size-3" aria-hidden="true" />
-                  {kpi.trendPercent > 0 ? `+${kpi.trendPercent}%` : `${kpi.trendPercent}%`}
-                </span>
+                {/* Only shown when there is a real earlier period to compare with. */}
+                {kpi.trendDirection !== "flat" && (
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 font-mono font-semibold ${
+                      kpi.trendDirection === "up"
+                        ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
+                        : kpi.trendDirection === "down"
+                          ? "bg-cyan-500/12 text-cyan-700 dark:text-cyan-400"
+                          : "bg-secondary text-muted-foreground"
+                    }`}
+                  >
+                    <TrendIcon className="size-3" aria-hidden="true" />
+                    {kpi.trendPercent > 0 ? `+${kpi.trendPercent}%` : `${kpi.trendPercent}%`}
+                  </span>
+                )}
                 <span className="leading-tight text-muted-foreground">{kpi.vsYesterdayText}</span>
               </div>
 

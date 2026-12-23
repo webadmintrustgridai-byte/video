@@ -198,8 +198,7 @@ export function processMovementEvent(
   // 3. Resolve Camera Direction (Entry, Exit, or Bidirectional)
   const existingActiveVisit = activeVisits.find(
     (v) =>
-      v.normalizedPlate === targetPlate ||
-      v.plateNumber.replace(/\s+/g, "") === targetPlateCompact,
+      v.normalizedPlate === targetPlate || v.plateNumber.replace(/\s+/g, "") === targetPlateCompact,
   );
 
   let resolvedDirection: "Entry" | "Exit" = "Entry";
@@ -212,12 +211,21 @@ export function processMovementEvent(
     resolvedDirection = existingActiveVisit ? "Exit" : "Entry";
   }
 
+  // A held vehicle has not crossed the gate in either direction. Record the attempt through the
+  // alert only: no visit is opened, and a vehicle already inside stays inside.
+  if (blacklisted) {
+    return {
+      barrierAction: "HOLD_CLOSED",
+      actionReason: `Blacklisted vehicle detected (${blacklisted.threatLevel}): Barrier Held Closed`,
+      securityAlert,
+    };
+  }
+
   // Debounce duplicate events within 45 seconds at the same gate
   const visitsToCheck = [...allVisits, ...activeVisits];
   const recentMatchingVisit = visitsToCheck.find((v) => {
     const isSamePlate =
-      v.normalizedPlate === targetPlate ||
-      v.plateNumber.replace(/\s+/g, "") === targetPlateCompact;
+      v.normalizedPlate === targetPlate || v.plateNumber.replace(/\s+/g, "") === targetPlateCompact;
     if (!isSamePlate) return false;
 
     const checkTimestamp = resolvedDirection === "Entry" ? v.entryTimestamp : v.exitTimestamp;
@@ -228,9 +236,8 @@ export function processMovementEvent(
 
   if (recentMatchingVisit) {
     return {
-      barrierAction: blacklisted ? "HOLD_CLOSED" : "NONE",
+      barrierAction: "NONE",
       actionReason: "Duplicate detection debounced (<45s cooldown)",
-      securityAlert,
     };
   }
 
@@ -250,7 +257,7 @@ export function processMovementEvent(
 
       return {
         updatedVisit: updated,
-        barrierAction: blacklisted ? "HOLD_CLOSED" : "OPEN",
+        barrierAction: "OPEN",
         actionReason: "Existing active visit updated with re-entry timestamp",
         securityAlert,
       };
@@ -281,7 +288,7 @@ export function processMovementEvent(
       parkingCharge: 0,
       isOverstay: false,
       missingEntry: false,
-      barrierAction: blacklisted ? "HELD" : "ALLOWED",
+      barrierAction: "ALLOWED",
       notes: registeredVehicle
         ? `Registered ${registeredVehicle.vehicleCategory} entry.`
         : "Unregistered visitor entry.",
@@ -291,10 +298,8 @@ export function processMovementEvent(
 
     return {
       newVisit,
-      barrierAction: blacklisted ? "HOLD_CLOSED" : "OPEN",
-      actionReason: blacklisted
-        ? `Blacklisted vehicle detected (${blacklisted.threatLevel}): Barrier Held Closed`
-        : `Vehicle Entry authorized for ${targetPlate}`,
+      barrierAction: "OPEN",
+      actionReason: `Vehicle Entry authorized for ${targetPlate}`,
       securityAlert,
     };
   }
@@ -306,7 +311,11 @@ export function processMovementEvent(
         existingActiveVisit.entryTimestamp,
         now,
       );
-      const charge = computeParkingFee(existingActiveVisit.vehicleCategory, durationMinutes, feeConfig);
+      const charge = computeParkingFee(
+        existingActiveVisit.vehicleCategory,
+        durationMinutes,
+        feeConfig,
+      );
       const isOverstay = checkIsOverstay(existingActiveVisit.vehicleCategory, durationMinutes);
 
       const completedVisit: VehicleMovementRecord = {
@@ -325,7 +334,7 @@ export function processMovementEvent(
 
       return {
         updatedVisit: completedVisit,
-        barrierAction: blacklisted ? "HOLD_CLOSED" : "OPEN",
+        barrierAction: "OPEN",
         actionReason: `Vehicle Exit completed: ${durationFormatted} parking (Fee: ₹${charge})`,
         securityAlert,
       };
@@ -356,7 +365,7 @@ export function processMovementEvent(
       parkingCharge: 0,
       isOverstay: false,
       missingEntry: true,
-      barrierAction: blacklisted ? "HELD" : "ALLOWED",
+      barrierAction: "ALLOWED",
       notes: "Exit detected without matching entry visit; automatically reconciled.",
       createdAt: now,
       updatedAt: now,
@@ -364,7 +373,7 @@ export function processMovementEvent(
 
     return {
       newVisit: missingEntryVisit,
-      barrierAction: blacklisted ? "HOLD_CLOSED" : "OPEN",
+      barrierAction: "OPEN",
       actionReason: "Exit completed with reconciled missing entry record",
       securityAlert,
     };
@@ -390,10 +399,17 @@ export function computeCurrentlyParkedSummary(
   const nowMs = Date.now();
 
   for (const v of activeVisits) {
-    const elapsedMinutes = Math.max(0, Math.round((nowMs - new Date(v.entryTimestamp).getTime()) / (1000 * 60)));
+    const elapsedMinutes = Math.max(
+      0,
+      Math.round((nowMs - new Date(v.entryTimestamp).getTime()) / (1000 * 60)),
+    );
     totalMinutes += elapsedMinutes;
 
-    if (v.vehicleCategory === "Resident" || v.vehicleCategory === "Employee" || v.vehicleCategory === "VIP") {
+    if (
+      v.vehicleCategory === "Resident" ||
+      v.vehicleCategory === "Employee" ||
+      v.vehicleCategory === "VIP"
+    ) {
       registeredCount += 1;
     } else if (v.vehicleCategory === "Visitor") {
       visitorCount += 1;

@@ -551,12 +551,12 @@ const SPOTLIGHT_META: Record<
   OVERSTAYED: {
     title: "Overstayed Vehicles",
     subtitle: "Vehicles exceeding allowed parking dwell duration threshold",
-    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-600 dark:text-rose-400",
+    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-400",
   },
   BLOCKED: {
     title: "Blocked / Blacklisted Vehicles",
     subtitle: "Restricted plates flagged under BOLO or access hold",
-    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-600 dark:text-rose-400",
+    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-400",
   },
   COMMERCIAL: {
     title: "Commercial Fleet & Delivery Vehicles",
@@ -1010,25 +1010,25 @@ export function InsideOutsideTrackingBoard({
         <div className="grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-3 lg:grid-cols-6">
           <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
             <DoorOpen
-              className="size-3.5 text-emerald-600 dark:text-emerald-400"
+              className="size-3.5 text-emerald-700 dark:text-emerald-400"
               aria-hidden="true"
             />
             <span className="text-muted-foreground">Inside:</span>
             <span className="font-mono font-bold text-foreground">{summaryCounts.inside}</span>
           </div>
           <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
-            <DoorClosed className="size-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+            <DoorClosed className="size-3.5 text-sky-700 dark:text-sky-400" aria-hidden="true" />
             <span className="text-muted-foreground">Outside:</span>
             <span className="font-mono font-bold text-foreground">{summaryCounts.outside}</span>
           </div>
           <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
-            <Timer className="size-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <Timer className="size-3.5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
             <span className="text-muted-foreground">Overstayed:</span>
             <span className="font-mono font-bold text-foreground">{summaryCounts.overstayed}</span>
           </div>
           <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5">
             <AlertTriangle
-              className="size-3.5 text-rose-600 dark:text-rose-400"
+              className="size-3.5 text-rose-700 dark:text-rose-400"
               aria-hidden="true"
             />
             <span className="text-muted-foreground">Blocked:</span>

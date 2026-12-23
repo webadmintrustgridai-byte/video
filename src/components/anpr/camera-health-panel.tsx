@@ -516,7 +516,7 @@ export function CameraHealthPanel({
                     <td className="px-3 py-3 font-mono tabular-nums">
                       <span className="text-foreground">{h?.connectionFailures ?? 0}</span>
                       <span className="mx-1 text-muted-foreground">/</span>
-                      <span className="text-sky-300">{h?.reconnectionCount ?? 0}</span>
+                      <span className="text-sky-700 dark:text-sky-300">{h?.reconnectionCount ?? 0}</span>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex flex-wrap justify-end gap-1">

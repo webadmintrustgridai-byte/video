@@ -22,21 +22,42 @@ import type { VideoEvidenceRecord } from "./video-evidence-types";
 // ============================================================================
 
 export type SocPrimaryTab =
-  "operations" | "vehicles" | "incidents" | "analytics" | "timeline" | "rules" | "reports" |
-  "calendar" | "heatmap" | "facilities" | "master";
+  | "command"
+  | "locations"
+  | "sensors"
+  | "crowd"
+  | "visitors"
+  | "kyc"
+  | "operations"
+  | "vehicles"
+  | "incidents"
+  | "analytics"
+  | "timeline"
+  | "rules"
+  | "reports"
+  | "calendar"
+  | "heatmap"
+  | "facilities"
+  | "master";
 
 export const SOC_PRIMARY_TABS: Array<{
   id: SocPrimaryTab;
   label: string;
   tagline: string;
 }> = [
-  { id: "operations", label: "Operations", tagline: "Monitor" },
+  { id: "command", label: "Command Center", tagline: "Monitor" },
+  { id: "operations", label: "Vehicle Operations", tagline: "Monitor" },
   { id: "vehicles", label: "Vehicles", tagline: "Investigate" },
   { id: "incidents", label: "Incidents", tagline: "Manage Issues" },
   { id: "analytics", label: "Analytics", tagline: "Data Insights" },
   { id: "timeline", label: "Timeline", tagline: "Historical Events" },
   { id: "rules", label: "Rules & Policies", tagline: "Governance" },
   { id: "reports", label: "Reports", tagline: "Exports" },
+  { id: "locations", label: "Locations", tagline: "Sites" },
+  { id: "sensors", label: "IoT & Sensors", tagline: "Safety" },
+  { id: "crowd", label: "Crowd Analytics", tagline: "People" },
+  { id: "visitors", label: "Visitor Tracking", tagline: "People" },
+  { id: "kyc", label: "KYC Verification", tagline: "People" },
   { id: "calendar", label: "Calendar", tagline: "Weekly Activity" },
   { id: "heatmap", label: "Yearly Heatmap", tagline: "24/7 Activity" },
   { id: "facilities", label: "Facilities & Map", tagline: "Locations" },
@@ -383,6 +404,7 @@ export const INCIDENT_CLASSIFICATION = {
     "Suspicious Vehicle",
     "Blacklisted Vehicle",
     "Security Verification Failed",
+    "Visitor overstay",
   ],
   "Operational Incidents": [
     "Gate Congestion",
@@ -404,6 +426,17 @@ export const INCIDENT_CLASSIFICATION = {
     "Breakdown",
     "Accident",
   ],
+  "Safety & IoT Incidents": [
+    "High temperature",
+    "Possible tampering",
+    "Smoke detected",
+    "Unexpected movement",
+    "Unauthorized door opening",
+    "Water leak",
+    "Abnormal gas level",
+    "Gate not in expected position",
+    "Crowd over capacity",
+  ],
   "Custom Incidents": ["User Defined"],
 } as const;
 
@@ -413,6 +446,8 @@ export type IncidentStatus = "Open" | "In Progress" | "Resolved";
 
 export interface EnterpriseIncidentRecord {
   id: string;
+  /** Set when the source knows its location directly instead of through a camera. */
+  facilityId?: string;
   classification: IncidentClassificationGroup;
   category: string;
   severity: IncidentSeverity;

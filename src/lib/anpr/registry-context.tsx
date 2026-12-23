@@ -22,6 +22,7 @@ import {
   toggleGateOperationalMode,
 } from "./barrier-controller";
 import { computeCurrentlyParkedSummary, processMovementEvent } from "./movement-engine";
+import { isBlockedAttemptVisit, isRepeatBlockedAlert } from "./gate-counts";
 import { googleSheetsSync } from "./google-sheets-sync-service";
 import type {
   AlertStatus,
@@ -600,7 +601,10 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   }, [auditLogs]);
 
   // Derived Parking State
-  const activeVisits = useMemo(() => visits.filter((v) => v.status === "ACTIVE"), [visits]);
+  const activeVisits = useMemo(
+    () => visits.filter((v) => v.status === "ACTIVE" && !isBlockedAttemptVisit(v)),
+    [visits],
+  );
   const completedVisits = useMemo(() => visits.filter((v) => v.status === "COMPLETED"), [visits]);
   const currentlyParkedSummary = useMemo(
     () => computeCurrentlyParkedSummary(activeVisits),
@@ -1064,7 +1068,10 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       );
 
       if (result.securityAlert) {
+        // The camera re-reads a waiting vehicle continuously; that is still one attempt.
+        if (isRepeatBlockedAlert(result.securityAlert, securityAlerts)) return;
         triggerSecurityAlert(result.securityAlert);
+        googleSheetsSync.syncDetection(detection);
       }
 
       if (result.newVisit) {
@@ -1116,6 +1123,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       activeVisits,
       visits,
       feeConfig,
+      securityAlerts,
       triggerSecurityAlert,
       barrierGates,
       operateGate,
@@ -1166,7 +1174,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
 
       toast.success("Vehicle checked out successfully");
     },
-    [logAudit],
+    [activeVisits, logAudit],
   );
 
   const manualEditVisit = useCallback(

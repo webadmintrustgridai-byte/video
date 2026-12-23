@@ -32,8 +32,8 @@ const STATUS_STYLES: Record<
   CONNECTING: {
     label: "CONNECTING",
     dot: "bg-sky-400",
-    badge: "border-sky-400/40 bg-sky-400/10 text-sky-300",
-    text: "text-sky-300",
+    badge: "border-sky-400/40 bg-sky-400/10 text-sky-700 dark:text-sky-300",
+    text: "text-sky-700 dark:text-sky-300",
     icon: Loader2,
   },
   LAGGING: {
@@ -114,11 +114,11 @@ const STREAM_BADGE_MAP: Record<StreamType, { short: string; className: string }>
   },
   webrtc: {
     short: "WebRTC",
-    className: "border-sky-400/35 bg-sky-400/10 text-sky-300",
+    className: "border-sky-400/35 bg-sky-400/10 text-sky-700 dark:text-sky-300",
   },
   rtsp_gateway: {
     short: "RTSP→GW",
-    className: "border-violet-400/35 bg-violet-400/10 text-violet-300",
+    className: "border-violet-400/35 bg-violet-400/10 text-violet-700 dark:text-violet-300",
   },
   simulated: {
     short: "SIM",
@@ -130,7 +130,7 @@ const STREAM_BADGE_MAP: Record<StreamType, { short: string; className: string }>
   },
   mobile_stream: {
     short: "MOBILE LIVE",
-    className: "border-emerald-400/35 bg-emerald-400/10 text-emerald-300",
+    className: "border-emerald-400/35 bg-emerald-400/10 text-emerald-700 dark:text-emerald-300",
   },
 };
 

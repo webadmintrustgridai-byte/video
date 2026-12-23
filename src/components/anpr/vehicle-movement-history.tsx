@@ -292,7 +292,7 @@ export function VehicleMovementHistory({
                             </span>
                           </button>
                           <div>
-                            <div className="flex items-center gap-1 text-emerald-400">
+                            <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
                               <ArrowDownRight className="size-3" />
                               <span className="font-medium text-foreground">
                                 {v.entryCameraName}
@@ -334,7 +334,7 @@ export function VehicleMovementHistory({
                               </button>
                             )}
                             <div>
-                              <div className="flex items-center gap-1 text-sky-400">
+                              <div className="flex items-center gap-1 text-sky-700 dark:text-sky-400">
                                 <ArrowUpRight className="size-3" />
                                 <span className="font-medium text-foreground">
                                   {v.exitCameraName}
@@ -386,7 +386,7 @@ export function VehicleMovementHistory({
                           variant="outline"
                           className={
                             isActive
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-semibold"
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold"
                               : "border-border bg-ops-panel text-muted-foreground"
                           }
                         >

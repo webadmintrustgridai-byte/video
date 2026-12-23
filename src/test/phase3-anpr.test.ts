@@ -8,10 +8,7 @@ import {
   INDIAN_STATE_CODES,
   normalizeIndianPlateNumber,
 } from "@/lib/anpr/indian-plate-normalizer";
-import {
-  insertDetectionToSupabase,
-  uploadSnapshotToSupabase,
-} from "@/lib/anpr/supabase-client";
+import { insertDetectionToSupabase, uploadSnapshotToSupabase } from "@/lib/anpr/supabase-client";
 import { detectVehicleAndPlate } from "@/lib/anpr/vehicle-detector";
 
 describe("Phase 3 ANPR — Indian Plate Normalization & Positional Disambiguation", () => {
@@ -141,15 +138,11 @@ describe("Phase 3 ANPR — Vehicle Detection & Recognition Pipeline", () => {
 
   it("detects vehicle types, colors, plate bounding boxes, and OCR text", async () => {
     const frame = createVehicleFrame();
-    const results = await detectVehicleAndPlate(
-      frame,
-      DEFAULT_PIPELINE_CONFIG,
-      {
-        cameraId: "CAM-01",
-        location: "Building A",
-        zone: "North Gate",
-      },
-    );
+    const results = await detectVehicleAndPlate(frame, DEFAULT_PIPELINE_CONFIG, {
+      cameraId: "CAM-01",
+      location: "Building A",
+      zone: "North Gate",
+    });
 
     expect(Array.isArray(results)).toBe(true);
     expect(results.length).toBeGreaterThanOrEqual(1);
@@ -267,10 +260,7 @@ describe("Phase 3 ANPR — Queue, Motion Differencing & Duplicate Prevention", (
     }
 
     // Immediate duplicate detection within 10s cooldown -> should be suppressed
-    const wasDuplicateSuppressed = queue.isDuplicateSuppressed(
-      first.plateNumber,
-      first.cameraId,
-    );
+    const wasDuplicateSuppressed = queue.isDuplicateSuppressed(first.plateNumber, first.cameraId);
     expect(wasDuplicateSuppressed).toBe(true);
   });
 });
@@ -333,7 +323,9 @@ describe("Phase 3 ANPR — Operator Manual Correction & Supabase Archival", () =
       mockClient,
     );
     expect(mockStorageUpload).toHaveBeenCalled();
-    expect(uploadedUrl).toContain("https://xyz.supabase.co/storage/v1/object/public/vehicle-snapshots");
+    expect(uploadedUrl).toContain(
+      "https://xyz.supabase.co/storage/v1/object/public/vehicle-snapshots",
+    );
 
     // Test detection insert
     const insertSuccess = await insertDetectionToSupabase(

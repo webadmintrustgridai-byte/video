@@ -41,6 +41,7 @@ import {
 import { useOptionalANPR } from "@/lib/anpr/anpr-context";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { formatRelativeHeartbeat } from "@/lib/anpr/camera-health-engine";
+import { inScope, type CameraScope } from "@/lib/anpr/location-scope";
 import { listActiveMobileStreamIds } from "@/lib/anpr/live-mobile-stream";
 import {
   GRID_SLOT_COUNTS,
@@ -65,6 +66,7 @@ const GRID_CAMERA_COUNT_LABEL: Record<GridLayout, string> = {
 const SOURCE_FILTER_OPTIONS: CameraSourceCategory[] = [
   "CCTV Cameras",
   "Mobile Phone Streams",
+  "Drone Cameras",
   "ANPR Cameras",
   "IP Cameras",
   "RTSP Streams",
@@ -80,6 +82,8 @@ function matchesSourceCategory(
   switch (filter) {
     case "Mobile Phone Streams":
       return camera.streamType === "mobile_stream";
+    case "Drone Cameras":
+      return /drone|uav/i.test(camera.name);
     case "RTSP Streams":
       return camera.streamType === "rtsp_gateway";
     case "WebRTC Streams":
@@ -335,7 +339,8 @@ function CameraMonitorTile({
 
         {/* Top HUD Strip */}
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+          {/* A solid backing keeps the labels readable on any picture. */}
+          <div className="flex flex-wrap items-center gap-1.5 [&>span]:bg-background/90">
             <CameraStatusBadge status={status} enabled={camera.enabled} compact={compact} />
             <StreamProtocolBadge
               streamType={camera.streamType}
@@ -344,12 +349,12 @@ function CameraMonitorTile({
             <span
               className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
                 isRecording
-                  ? "border-rose-500/40 bg-rose-500/15 text-rose-500"
+                  ? "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-400"
                   : "border-border/60 bg-background/85 text-muted-foreground"
               }`}
             >
               <Circle
-                className={`size-2 ${isRecording ? "animate-pulse fill-rose-500 text-rose-500" : "fill-muted-foreground/40 text-muted-foreground"}`}
+                className={`size-2 ${isRecording ? "animate-pulse fill-rose-500 text-rose-700 dark:text-rose-400" : "fill-muted-foreground/40 text-muted-foreground"}`}
                 aria-hidden="true"
               />
               {isRecording ? "REC" : "IDLE"}
@@ -576,7 +581,7 @@ function CameraMonitorTile({
             onClick={handleToggleRecording}
           >
             <Circle
-              className={`size-3 ${isRecording ? "fill-rose-500 text-rose-500" : "text-muted-foreground"}`}
+              className={`size-3 ${isRecording ? "fill-rose-500 text-rose-700 dark:text-rose-400" : "text-muted-foreground"}`}
               aria-hidden="true"
             />
           </Button>
@@ -657,6 +662,7 @@ function CameraMonitorTile({
 interface MultiCameraWallProps {
   clock: string;
   compactHeader?: boolean;
+  cameraScope?: CameraScope;
   onAddCamera?: (() => void) | undefined;
   onInspectCamera?: ((camera: CameraRecord) => void) | undefined;
   onSelectGate?: ((camera: CameraRecord) => void) | undefined;
@@ -666,13 +672,26 @@ interface MultiCameraWallProps {
 export function MultiCameraWall({
   clock,
   compactHeader = false,
+  cameraScope = null,
   onAddCamera,
   onInspectCamera,
   onSelectGate,
   onOpenMobileCapture,
 }: MultiCameraWallProps) {
-  const { cameras, zones, snapshots, gridLayout, slotAssignments, setGridLayout, setSlotCamera } =
-    useCameraPlatform();
+  const {
+    cameras: allCameras,
+    zones: allZones,
+    snapshots,
+    gridLayout,
+    slotAssignments,
+    setGridLayout,
+    setSlotCamera,
+  } = useCameraPlatform();
+  const cameras = useMemo(
+    () => allCameras.filter((c) => inScope(cameraScope, c.cameraId)),
+    [allCameras, cameraScope],
+  );
+  const zones = cameraScope ? [...new Set(cameras.map((c) => c.zone))] : allZones;
 
   const [zoneFilter, setZoneFilter] = useState<string>("ALL");
   const [sourceFilter, setSourceFilter] = useState<"ALL" | CameraSourceCategory>("ALL");
@@ -750,7 +769,7 @@ export function MultiCameraWall({
               {GRID_CAMERA_COUNT_LABEL[gridLayout]}
             </span>
             {activeMobileStreams.length > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-sm border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-500">
+              <span className="inline-flex items-center gap-1 rounded-sm border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
                 <Smartphone className="size-3" aria-hidden="true" />
                 {activeMobileStreams.length} Live Phone Stream
               </span>

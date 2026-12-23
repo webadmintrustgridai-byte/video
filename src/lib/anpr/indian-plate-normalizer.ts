@@ -2,10 +2,43 @@ import type { PlateNormalizationResult } from "./anpr-types";
 
 // Official 2-letter state / union territory codes of India
 export const INDIAN_STATE_CODES = new Set([
-  "AN", "AP", "AR", "AS", "BR", "CH", "CG", "DD", "DL", "DN",
-  "GA", "GJ", "HP", "HR", "JH", "JK", "KA", "KL", "LA", "LD",
-  "MH", "ML", "MN", "MP", "MZ", "NL", "OD", "PB", "PY", "RJ",
-  "SK", "TN", "TR", "TS", "UK", "UP", "WB",
+  "AN",
+  "AP",
+  "AR",
+  "AS",
+  "BR",
+  "CH",
+  "CG",
+  "DD",
+  "DL",
+  "DN",
+  "GA",
+  "GJ",
+  "HP",
+  "HR",
+  "JH",
+  "JK",
+  "KA",
+  "KL",
+  "LA",
+  "LD",
+  "MH",
+  "ML",
+  "MN",
+  "MP",
+  "MZ",
+  "NL",
+  "OD",
+  "PB",
+  "PY",
+  "RJ",
+  "SK",
+  "TN",
+  "TR",
+  "TS",
+  "UK",
+  "UP",
+  "WB",
 ]);
 
 /**
@@ -159,7 +192,9 @@ export function normalizeIndianPlateNumber(rawOcr: string): PlateNormalizationRe
         .join("");
 
       const middleLetters = repairedRest.slice(2, -4);
-      const testMatch = `${r0}${r1}${middleLetters}${repairedTail}`.match(/^(\d{2})([A-Z]{1,3})(\d{4})$/);
+      const testMatch = `${r0}${r1}${middleLetters}${repairedTail}`.match(
+        /^(\d{2})([A-Z]{1,3})(\d{4})$/,
+      );
       if (testMatch) {
         const rto = testMatch[1]!;
         const series = testMatch[2]!;

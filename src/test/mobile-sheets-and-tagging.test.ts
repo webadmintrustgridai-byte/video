@@ -6,10 +6,7 @@ import {
   generateComprehensiveWeeklyReport,
   type ReportDataSources,
 } from "../lib/anpr/export-service";
-import {
-  GoogleSheetsSyncService,
-  googleSheetsSync,
-} from "../lib/anpr/google-sheets-sync-service";
+import { GoogleSheetsSyncService, googleSheetsSync } from "../lib/anpr/google-sheets-sync-service";
 import {
   computeParkingDuration,
   getStayDurationTier,
@@ -193,7 +190,9 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
     });
 
     it("retains failed sync items in queue with retry backoff when offline or network fails", async () => {
-      const mockFetch = vi.fn().mockRejectedValue(new Error("Network timeout: 504 Gateway Timeout"));
+      const mockFetch = vi
+        .fn()
+        .mockRejectedValue(new Error("Network timeout: 504 Gateway Timeout"));
       vi.stubGlobal("fetch", mockFetch);
 
       const service = new GoogleSheetsSyncService();
@@ -683,7 +682,9 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
 
       // Verify multi-tag filter matching
       expect(vehicleTaggingEngine.matchesTags(profile, ["VIP Resident", "Resident"])).toBe(true);
-      expect(vehicleTaggingEngine.matchesTags(profile, ["VIP Resident", "Blacklisted"])).toBe(false);
+      expect(vehicleTaggingEngine.matchesTags(profile, ["VIP Resident", "Blacklisted"])).toBe(
+        false,
+      );
     });
   });
 

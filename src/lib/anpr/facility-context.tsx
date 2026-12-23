@@ -1,26 +1,55 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 
-import { getSupabaseClient } from "./supabase-client";
+import { isDemoSite, withDemoSites, withoutClaimedCameras } from "./demo-sites";
+import { ALL_LOCATIONS, assignCamera } from "./location-scope";
+import { useRecordsDb, type RecordsDb } from "./records-db";
+import { useSharedRefresh } from "./use-shared-refresh";
 import type { ManufacturingFacility } from "./facility-types";
+import type { CameraRecord } from "./types";
 
-const STORAGE_KEY = "gatewatch_manufacturing_facilities_v1";
+export const LOCAL_FACILITIES_KEY = "gatewatch_manufacturing_facilities_v1";
+const SELECTED_KEY = "gatewatch_selected_location_v1";
 
 interface FacilityContextValue {
   facilities: ManufacturingFacility[];
   loading: boolean;
-  createFacility: (facility: ManufacturingFacility) => Promise<void>;
+  /** Null while "All locations" is selected. */
+  selectedFacility: ManufacturingFacility | null;
+  selectFacility: (id: string) => void;
+  assignCameraToFacility: (
+    camera: CameraRecord,
+    facilityId: string | null,
+    zoneId?: string,
+  ) => Promise<void>;
+  /** Resolves to false when the ID or name is already taken. */
+  createFacility: (facility: ManufacturingFacility) => Promise<boolean>;
   updateFacility: (facility: ManufacturingFacility) => Promise<void>;
   deleteFacility: (id: string) => Promise<void>;
+  /** Sample sites stay in this browser. Returns their IDs. */
+  addDemoSites: (cameras: CameraRecord[]) => string[];
+  removeDemoSites: () => void;
   refresh: () => Promise<void>;
 }
+
+const TABLES = ["manufacturing_facilities"] as const;
 
 const FacilityContext = createContext<FacilityContextValue | null>(null);
 
 function readLocal(): ManufacturingFacility[] {
   if (typeof window === "undefined") return [];
   try {
-    return JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "[]") as ManufacturingFacility[];
+    return JSON.parse(
+      window.localStorage.getItem(LOCAL_FACILITIES_KEY) || "[]",
+    ) as ManufacturingFacility[];
   } catch {
     return [];
   }
@@ -28,7 +57,7 @@ function readLocal(): ManufacturingFacility[] {
 
 function writeLocal(facilities: ManufacturingFacility[]) {
   if (typeof window !== "undefined") {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(facilities));
+    window.localStorage.setItem(LOCAL_FACILITIES_KEY, JSON.stringify(facilities));
   }
 }
 
@@ -51,65 +80,103 @@ function rowToFacility(row: Record<string, unknown>): ManufacturingFacility {
     latitude: typeof row.latitude === "number" ? row.latitude : null,
     longitude: typeof row.longitude === "number" ? row.longitude : null,
     locationType: (row.location_type as ManufacturingFacility["locationType"]) ?? "Both",
-    locations: Array.isArray(row.locations) ? (row.locations as ManufacturingFacility["locations"]) : [],
-    videoSources: Array.isArray(row.video_sources) ? (row.video_sources as ManufacturingFacility["videoSources"]) : [],
+    locations: Array.isArray(row.locations)
+      ? (row.locations as ManufacturingFacility["locations"])
+      : [],
+    videoSources: Array.isArray(row.video_sources)
+      ? (row.video_sources as ManufacturingFacility["videoSources"])
+      : [],
     createdAt: String(row.created_at ?? new Date().toISOString()),
     updatedAt: String(row.updated_at ?? new Date().toISOString()),
   };
 }
 
-export function FacilityProvider({ children }: { children: ReactNode }) {
-  const [facilities, setFacilities] = useState<ManufacturingFacility[]>(readLocal);
-  const [loading, setLoading] = useState(false);
+export const facilityToRow = (facility: ManufacturingFacility) => ({
+  id: facility.id,
+  facility_id: facility.facilityId,
+  name: facility.name,
+  company_name: facility.companyName,
+  category: facility.category,
+  description: facility.description,
+  status: facility.status,
+  contact_name: facility.contactName,
+  contact_email: facility.contactEmail,
+  contact_phone: facility.contactPhone,
+  country: facility.country,
+  state: facility.state,
+  city: facility.city,
+  address: facility.address,
+  latitude: facility.latitude,
+  longitude: facility.longitude,
+  location_type: facility.locationType,
+  locations: facility.locations,
+  video_sources: facility.videoSources,
+  created_at: facility.createdAt,
+  updated_at: facility.updatedAt,
+});
 
-  const refresh = async () => {
-    const client = getSupabaseClient();
-    if (!client) return;
+export function FacilityProvider({ children }: { children: ReactNode }) {
+  const db = useRecordsDb();
+  const [facilities, setFacilities] = useState<ManufacturingFacility[]>(() =>
+    // With a database, nothing about a site is kept in the browser.
+    db ? [] : readLocal(),
+  );
+  const [loading, setLoading] = useState(false);
+  const [selectedId, setSelectedId] = useState(() =>
+    typeof window === "undefined"
+      ? ALL_LOCATIONS
+      : (window.localStorage.getItem(SELECTED_KEY) ?? ALL_LOCATIONS),
+  );
+  // Falls back to all locations if the selected one was deleted.
+  const selectedFacility = facilities.find((f) => f.id === selectedId) ?? null;
+
+  const selectFacility = (id: string) => {
+    setSelectedId(id);
+    window.localStorage.setItem(SELECTED_KEY, id);
+  };
+
+  const refresh = useCallback(async () => {
+    if (!db) return;
     setLoading(true);
     try {
-      const { data, error } = await client
-        .from("manufacturing_facilities")
-        .select("*")
-        .order("name");
-      if (!error && data) {
-        setFacilities((data as Record<string, unknown>[]).map(rowToFacility));
-      }
+      const rows = await db.loadFacilities();
+      const real = rows.map(rowToFacility);
+      setFacilities((current) => [
+        ...real,
+        ...withoutClaimedCameras(current.filter(isDemoSite), real),
+      ]);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Try again";
+      toast.error(`Locations could not be loaded. ${reason}`, { id: "facilities" });
     } finally {
       setLoading(false);
     }
+  }, [db]);
+  useSharedRefresh(db, TABLES, refresh);
+
+  useEffect(() => {
+    if (!db) writeLocal(facilities);
+  }, [db, facilities]);
+
+  /** Runs one database change. Without a database, or for a demo site, there is nothing to do. */
+  const save = async (
+    facility: { id: string },
+    run: (db: RecordsDb) => Promise<string | null>,
+  ): Promise<boolean> => {
+    const problem = db && !isDemoSite(facility) ? await run(db) : null;
+    if (problem) toast.error(problem);
+    return !problem;
   };
 
-  useEffect(() => {
-    void refresh();
-  }, []);
-
-  useEffect(() => {
-    writeLocal(facilities);
-  }, [facilities]);
-
-  const persistRow = (facility: ManufacturingFacility) => ({
-    id: facility.id,
-    facility_id: facility.facilityId,
-    name: facility.name,
-    company_name: facility.companyName,
-    category: facility.category,
-    description: facility.description,
-    status: facility.status,
-    contact_name: facility.contactName,
-    contact_email: facility.contactEmail,
-    contact_phone: facility.contactPhone,
-    country: facility.country,
-    state: facility.state,
-    city: facility.city,
-    address: facility.address,
-    latitude: facility.latitude,
-    longitude: facility.longitude,
-    location_type: facility.locationType,
-    locations: facility.locations,
-    video_sources: facility.videoSources,
-    created_at: facility.createdAt,
-    updated_at: facility.updatedAt,
-  });
+  const addDemoSites = (cameras: CameraRecord[]) => {
+    const next = withDemoSites(facilities, cameras);
+    setFacilities(next);
+    return next.filter(isDemoSite).map((f) => f.id);
+  };
+  const removeDemoSites = () => {
+    if (isDemoSite({ id: selectedId })) selectFacility(ALL_LOCATIONS);
+    setFacilities((items) => items.filter((f) => !isDemoSite(f)));
+  };
 
   const createFacility = async (facility: ManufacturingFacility) => {
     const exists = facilities.some(
@@ -119,18 +186,33 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     );
     if (exists) {
       toast.error("A facility with this ID or name already exists");
-      return;
+      return false;
     }
-    const next = [...facilities, facility];
+    const saved = await save(facility, (to) => to.insert(TABLES[0], facilityToRow(facility)));
+    if (!saved) return false;
+    setFacilities((items) => [...items.filter((f) => f.id !== facility.id), facility]);
+    toast.success("Facility created");
+    return true;
+  };
+
+  const updateRow = (facility: ManufacturingFacility) =>
+    save(facility, (to) => to.updateFacility(facilityToRow(facility)));
+
+  const assignCameraToFacility = async (
+    camera: CameraRecord,
+    facilityId: string | null,
+    zoneId = "",
+  ) => {
+    const next = assignCamera(facilities, camera, facilityId, zoneId);
+    const changed = next.filter((f, i) => f !== facilities[i]);
+    // Remove from the old site before adding to the new one, so a camera is never at two.
+    for (const f of changed.sort((a) => (a.id === facilityId ? 1 : -1))) {
+      if (!(await updateRow(f))) {
+        void refresh();
+        return;
+      }
+    }
     setFacilities(next);
-    const client = getSupabaseClient();
-    if (client) {
-      const { error } = await client.from("manufacturing_facilities").insert(persistRow(facility));
-      if (error) toast.error("Saved locally, but Supabase synchronization failed");
-      else toast.success("Facility created");
-    } else {
-      toast.success("Facility created");
-    }
   };
 
   const updateFacility = async (facility: ManufacturingFacility) => {
@@ -144,35 +226,33 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       toast.error("A facility with this ID or name already exists");
       return;
     }
+    if (!(await updateRow(facility))) return;
     setFacilities((items) => items.map((item) => (item.id === facility.id ? facility : item)));
-    const client = getSupabaseClient();
-    if (client) {
-      const { error } = await client
-        .from("manufacturing_facilities")
-        .update(persistRow(facility))
-        .eq("id", facility.id);
-      if (error) toast.error("Updated locally, but Supabase synchronization failed");
-      else toast.success("Facility updated");
-    } else {
-      toast.success("Facility updated");
-    }
+    toast.success("Facility updated");
   };
 
   const deleteFacility = async (id: string) => {
+    const saved = await save({ id }, (to) => to.remove(TABLES[0], id));
+    if (!saved) return;
     setFacilities((items) => items.filter((item) => item.id !== id));
-    const client = getSupabaseClient();
-    if (client) {
-      const { error } = await client.from("manufacturing_facilities").delete().eq("id", id);
-      if (error) toast.error("Deleted locally, but Supabase synchronization failed");
-      else toast.success("Facility deleted");
-    } else {
-      toast.success("Facility deleted");
-    }
+    toast.success("Facility deleted");
   };
 
   const value = useMemo(
-    () => ({ facilities, loading, createFacility, updateFacility, deleteFacility, refresh }),
-    [facilities, loading],
+    () => ({
+      facilities,
+      loading,
+      selectedFacility,
+      selectFacility,
+      assignCameraToFacility,
+      createFacility,
+      updateFacility,
+      deleteFacility,
+      addDemoSites,
+      removeDemoSites,
+      refresh,
+    }),
+    [facilities, loading, selectedFacility],
   );
 
   return <FacilityContext.Provider value={value}>{children}</FacilityContext.Provider>;

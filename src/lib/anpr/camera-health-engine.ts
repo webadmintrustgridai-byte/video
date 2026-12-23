@@ -318,6 +318,15 @@ export function detectStatusTransitionAlert(
   return null;
 }
 
+/**
+ * A camera that keeps failing to reconnect drops offline on every retry. While its last alert is
+ * still waiting for someone, repeating it adds nothing; once acknowledged, a new drop alerts again.
+ */
+export function isRepeatCameraAlert(next: CameraAlert, existing: CameraAlert[]): boolean {
+  const last = existing.find((a) => a.cameraId === next.cameraId);
+  return Boolean(last && last.eventType === next.eventType && !last.acknowledged);
+}
+
 export function formatUptimeDuration(seconds: number): string {
   if (seconds <= 0) return "0m";
   const days = Math.floor(seconds / 86400);

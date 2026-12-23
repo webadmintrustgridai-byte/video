@@ -71,10 +71,8 @@ export function SocAnalyticsTab({
       {/* Sub-Navigation Bar (5 Clean Analytics Sub-Tabs — Strictly Data Insights Only) */}
       <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-lg font-bold text-foreground">Data &amp; Intelligence Analytics</h1>
-          <p className="text-xs text-muted-foreground">
-            Dedicated analytical visualizations isolated by domain — zero operational table mixing
-          </p>
+          <h1 className="text-lg font-bold text-foreground">Analytics</h1>
+          <p className="text-xs text-muted-foreground">Choose what to look at.</p>
         </div>
 
         <nav
@@ -393,7 +391,7 @@ export function SocAnalyticsTab({
             </article>
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
               <p className="text-xs text-muted-foreground">Resolution Rate</p>
-              <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+              <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-400">
                 {incidentAnalytics.resolutionRatePercent}%
               </p>
             </article>
@@ -405,7 +403,7 @@ export function SocAnalyticsTab({
             </article>
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
               <p className="text-xs text-muted-foreground">Unresolved Backlog</p>
-              <p className="mt-1.5 font-mono text-2xl font-bold text-rose-600 dark:text-rose-400">
+              <p className="mt-1.5 font-mono text-2xl font-bold text-rose-700 dark:text-rose-400">
                 {incidentAnalytics.openCount + incidentAnalytics.inProgressCount}
               </p>
             </article>
@@ -491,7 +489,7 @@ export function SocAnalyticsTab({
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <Flame className="size-4 text-rose-500" aria-hidden="true" />
+                  <Flame className="size-4 text-rose-700 dark:text-rose-400" aria-hidden="true" />
                   Incident Heatmap 1: Days vs Hours (00 – 23)
                 </h2>
                 <span className="font-mono text-[10px] text-muted-foreground">
@@ -671,7 +669,7 @@ export function SocAnalyticsTab({
             </article>
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
               <p className="text-xs text-muted-foreground">Synced Evidence</p>
-              <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+              <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-400">
                 {videoAnalytics.syncedCount}
               </p>
             </article>

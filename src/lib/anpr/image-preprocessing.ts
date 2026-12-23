@@ -54,9 +54,15 @@ export function preprocessFrame(
     const gamma = options.gammaCorrection ?? (isLowLight ? 1.6 : 1.2);
     const gammaInv = 1.0 / gamma;
     for (let i = 0; i < data.length; i += 4) {
-      data[i] = Math.min(255, Math.pow((data[i]! / 255), gammaInv) * 255 + (isLowLight ? 18 : 6));
-      data[i + 1] = Math.min(255, Math.pow((data[i + 1]! / 255), gammaInv) * 255 + (isLowLight ? 18 : 6));
-      data[i + 2] = Math.min(255, Math.pow((data[i + 2]! / 255), gammaInv) * 255 + (isLowLight ? 18 : 6));
+      data[i] = Math.min(255, Math.pow(data[i]! / 255, gammaInv) * 255 + (isLowLight ? 18 : 6));
+      data[i + 1] = Math.min(
+        255,
+        Math.pow(data[i + 1]! / 255, gammaInv) * 255 + (isLowLight ? 18 : 6),
+      );
+      data[i + 2] = Math.min(
+        255,
+        Math.pow(data[i + 2]! / 255, gammaInv) * 255 + (isLowLight ? 18 : 6),
+      );
     }
   }
 
@@ -112,9 +118,32 @@ export function preprocessFrame(
         const left = y * stride + (x - 1) * 4;
         const right = y * stride + (x + 1) * 4;
 
-        data[idx] = Math.max(0, Math.min(255, 5 * copy[idx]! - copy[up]! - copy[down]! - copy[left]! - copy[right]!));
-        data[idx + 1] = Math.max(0, Math.min(255, 5 * copy[idx + 1]! - copy[up + 1]! - copy[down + 1]! - copy[left + 1]! - copy[right + 1]!));
-        data[idx + 2] = Math.max(0, Math.min(255, 5 * copy[idx + 2]! - copy[up + 2]! - copy[down + 2]! - copy[left + 2]! - copy[right + 2]!));
+        data[idx] = Math.max(
+          0,
+          Math.min(255, 5 * copy[idx]! - copy[up]! - copy[down]! - copy[left]! - copy[right]!),
+        );
+        data[idx + 1] = Math.max(
+          0,
+          Math.min(
+            255,
+            5 * copy[idx + 1]! -
+              copy[up + 1]! -
+              copy[down + 1]! -
+              copy[left + 1]! -
+              copy[right + 1]!,
+          ),
+        );
+        data[idx + 2] = Math.max(
+          0,
+          Math.min(
+            255,
+            5 * copy[idx + 2]! -
+              copy[up + 2]! -
+              copy[down + 2]! -
+              copy[left + 2]! -
+              copy[right + 2]!,
+          ),
+        );
       }
     }
   }
@@ -129,8 +158,14 @@ export function preprocessFrame(
   // Convert bounding box to pixel coordinates
   const pxX = Math.max(0, Math.round(plateBBox.x <= 1 ? plateBBox.x * resizeWidth : plateBBox.x));
   const pxY = Math.max(0, Math.round(plateBBox.y <= 1 ? plateBBox.y * resizeHeight : plateBBox.y));
-  const pxW = Math.max(16, Math.round(plateBBox.width <= 1 ? plateBBox.width * resizeWidth : plateBBox.width));
-  const pxH = Math.max(8, Math.round(plateBBox.height <= 1 ? plateBBox.height * resizeHeight : plateBBox.height));
+  const pxW = Math.max(
+    16,
+    Math.round(plateBBox.width <= 1 ? plateBBox.width * resizeWidth : plateBBox.width),
+  );
+  const pxH = Math.max(
+    8,
+    Math.round(plateBBox.height <= 1 ? plateBBox.height * resizeHeight : plateBBox.height),
+  );
 
   const plateCanvas = document.createElement("canvas");
   // Standardize cropped plate dimensions (e.g. 240x80) with high crispness

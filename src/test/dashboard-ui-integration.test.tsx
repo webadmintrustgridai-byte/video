@@ -31,7 +31,7 @@ beforeEach(() => {
 
 describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
   it("renders the reference-style command center with filters, quick actions, KPI cards, and live operations", async () => {
-    const { container } = render(<OperationsDashboard />);
+    const { container } = render(<OperationsDashboard initialTab="operations" />);
 
     expect(JSON.parse(window.localStorage.getItem("gatewatch_users_v6") || "[]")).toHaveLength(1);
     expect(screen.queryByText(/single operator|full access/i)).not.toBeInTheDocument();
@@ -40,7 +40,7 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     expect(logoImages.length).toBeGreaterThanOrEqual(1);
     expect(logoImages[0]).toHaveAttribute("src", "/trustgrid-logo.png");
 
-    // Default Clean Light Theme
+    // Light is the default
     expect(document.documentElement.classList.contains("light")).toBe(true);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
@@ -50,7 +50,7 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     expect(
       within(sidebar).getByRole("navigation", { name: "Live operations navigation" }),
     ).toBeInTheDocument();
-    expect(within(sidebar).getByRole("button", { name: "Overview" })).toHaveAttribute(
+    expect(within(sidebar).getByRole("button", { name: "Vehicle Operations" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -192,7 +192,7 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     });
 
     // Tab 4: Analytics -> 5 Sub Tabs + 4 Incident Heatmaps
-    fireEvent.click(within(primaryNav).getByRole("tab", { name: /Analytics/i }));
+    fireEvent.click(within(primaryNav).getByRole("tab", { name: /^Analytics/i }));
     const analyticsNav = await screen.findByRole("tablist", { name: "Analytics Sub Tabs" });
     expect(screen.getByText(/Hourly Entry Trend & Hourly Exit Trend/i)).toBeInTheDocument();
     expect(screen.getByText(/Vehicle Stay Duration Distribution/i)).toBeInTheDocument();

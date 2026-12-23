@@ -7,7 +7,7 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#ffffff",
-  "theme_color": "#f8fafc",
+  "theme_color": "#00008b",
   "categories": ["security", "utilities", "productivity"],
   "icons": [
     {
@@ -40,7 +40,7 @@
       "name": "ANPR Detections",
       "short_name": "Detections",
       "description": "Live vehicle detection feed",
-      "url": "/?section=live-detections",
+      "url": "/?section=operations",
       "icons": [
         {
           "src": "/icons/icon-192.png",
@@ -52,7 +52,7 @@
       "name": "Currently Parked",
       "short_name": "Parked",
       "description": "Vehicles currently inside premises",
-      "url": "/?section=currently-parked",
+      "url": "/?section=vehicles",
       "icons": [
         {
           "src": "/icons/icon-192.png",

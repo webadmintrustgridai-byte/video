@@ -36,9 +36,16 @@ interface NotificationContextValue {
   ) => WebhookEndpoint;
   updateWebhookEndpoint: (id: string, patch: Partial<WebhookEndpoint>) => void;
   deleteWebhookEndpoint: (id: string) => void;
-  testPingWebhook: (id: string) => Promise<{ success: boolean; statusCode: number; message: string }>;
+  testPingWebhook: (
+    id: string,
+  ) => Promise<{ success: boolean; statusCode: number; message: string }>;
   updateEmailSettings: (
-    patch: Partial<{ enabled: boolean; recipientEmail: string; sendOnCritical: boolean; sendOnWarning: boolean }>,
+    patch: Partial<{
+      enabled: boolean;
+      recipientEmail: string;
+      sendOnCritical: boolean;
+      sendOnWarning: boolean;
+    }>,
   ) => void;
 }
 
@@ -78,7 +85,8 @@ function createSeedNotifications(): NotificationItem[] {
     {
       id: "NOTIF-001",
       title: "SECURITY ALERT: Critical Blacklist BOLO Match",
-      message: "Target plate MH 12 QX 6077 detected at West Gate Lane. Police FIR #402/2026 active. Barrier held closed.",
+      message:
+        "Target plate MH 12 QX 6077 detected at West Gate Lane. Police FIR #402/2026 active. Barrier held closed.",
       category: "Critical",
       channel: "in_app",
       isRead: false,
@@ -94,7 +102,8 @@ function createSeedNotifications(): NotificationItem[] {
     {
       id: "NOTIF-002",
       title: "PARKING ALERT: Visitor Vehicle Overstay (> 4 Hours)",
-      message: "Vehicle HR 26 DA 3322 parked in East Wing Deck for 4h 15m. Dwell threshold exceeded.",
+      message:
+        "Vehicle HR 26 DA 3322 parked in East Wing Deck for 4h 15m. Dwell threshold exceeded.",
       category: "Warning",
       channel: "in_app",
       isRead: false,
@@ -109,7 +118,8 @@ function createSeedNotifications(): NotificationItem[] {
     {
       id: "NOTIF-003",
       title: "GATEWAY: Automated Webhook Dispatch Succeeded",
-      message: "Dispatch to Central Security Operations SIEM (event: blacklist_alert) delivered with HTTP 200 OK.",
+      message:
+        "Dispatch to Central Security Operations SIEM (event: blacklist_alert) delivered with HTTP 200 OK.",
       category: "Informational",
       channel: "webhook",
       isRead: true,
@@ -119,7 +129,8 @@ function createSeedNotifications(): NotificationItem[] {
     {
       id: "NOTIF-004",
       title: "SYSTEM: Camera Health & ANPR Sweep Completed",
-      message: "All 4 primary gate cameras checked: 100% online, stream latency 42ms, average frame rate 29.8 fps.",
+      message:
+        "All 4 primary gate cameras checked: 100% online, stream latency 42ms, average frame rate 29.8 fps.",
       category: "Informational",
       channel: "in_app",
       isRead: true,
@@ -196,7 +207,9 @@ function createSeedWebhookLogs(): WebhookDeliveryLog[] {
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
-    return safeReadJson<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS) || createSeedNotifications();
+    return (
+      safeReadJson<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS) || createSeedNotifications()
+    );
   });
 
   const [webhookEndpoints, setWebhookEndpoints] = useState<WebhookEndpoint[]>(() => {
@@ -233,7 +246,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const unreadCount = useMemo(() => notifications.filter((n) => !n.isRead).length, [notifications]);
   const criticalCount = useMemo(
-    () => notifications.filter((n) => n.category === "Critical" && n.status === "UNACKNOWLEDGED").length,
+    () =>
+      notifications.filter((n) => n.category === "Critical" && n.status === "UNACKNOWLEDGED")
+        .length,
     [notifications],
   );
 
@@ -363,7 +378,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     toast.info("Webhook endpoint removed");
   }
 
-  async function testPingWebhook(id: string): Promise<{ success: boolean; statusCode: number; message: string }> {
+  async function testPingWebhook(
+    id: string,
+  ): Promise<{ success: boolean; statusCode: number; message: string }> {
     const hook = webhookEndpoints.find((w) => w.id === id);
     if (!hook) return { success: false, statusCode: 404, message: "Webhook not found" };
 
@@ -393,7 +410,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }
 
   function updateEmailSettings(
-    patch: Partial<{ enabled: boolean; recipientEmail: string; sendOnCritical: boolean; sendOnWarning: boolean }>,
+    patch: Partial<{
+      enabled: boolean;
+      recipientEmail: string;
+      sendOnCritical: boolean;
+      sendOnWarning: boolean;
+    }>,
   ) {
     setEmailSettings((prev) => ({ ...prev, ...patch }));
     toast.success("Email notification preferences updated");

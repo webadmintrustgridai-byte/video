@@ -3,18 +3,20 @@
 // Phase 6: PWA Service Worker with Explicit Security Isolation
 // ============================================================================
 
-const CACHE_NAME = "gatewatch-shell-v8";
+const CACHE_NAME = "gatewatch-shell-v9";
 
-// Static App Shell assets for offline UI navigation
-const STATIC_APP_SHELL = [
-  "/",
-  "/capture",
+// Screens that open without internet
+const SCREENS = ["/", "/capture"];
+
+const STATIC_FILES = [
   "/manifest.webmanifest",
   "/favicon.ico",
   "/trustgrid-logo.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];
+
+const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 // Sensitive endpoints & streams that MUST NEVER be stored in client CacheStorage
 const SENSITIVE_PATTERNS = [
@@ -31,17 +33,49 @@ function isSensitiveRequest(url) {
   return SENSITIVE_PATTERNS.some((pattern) => pattern.test(url));
 }
 
-// Installation: Pre-cache core shell
+/**
+ * Saves a screen together with every built file it can load, then the screen itself.
+ * The screen goes last, so a saved screen never points at files that are missing.
+ */
+async function saveScreen(path, response) {
+  const cache = await caches.open(CACHE_NAME);
+  const found = new Set();
+  const collect = (text) => {
+    const names = text.match(/assets\/[\w.-]+\.(?:js|css|jpg|png|svg|woff2)/g) || [];
+    return names.map((name) => "/" + name).filter((file) => !found.has(file));
+  };
+
+  let next = collect(await response.clone().text());
+  while (next.length > 0) {
+    next.forEach((file) => found.add(file));
+    const texts = await Promise.all(
+      [...new Set(next)].map(async (file) => {
+        let saved = await cache.match(file);
+        if (!saved) {
+          saved = await fetch(file);
+          if (!saved.ok) throw new Error(`Could not save ${file}`);
+          await cache.put(file, saved.clone());
+        }
+        return file.endsWith(".js") ? saved.text() : "";
+      }),
+    );
+    next = [...new Set(texts.flatMap(collect))];
+  }
+  await cache.put(path, response);
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => {
-        return cache.addAll(STATIC_APP_SHELL).catch((err) => {
-          console.warn("PWA Shell pre-cache warning:", err);
-        });
-      })
-      .then(() => self.skipWaiting()),
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.addAll(STATIC_FILES);
+      for (const path of SCREENS) {
+        const response = await fetch(path, { cache: "no-store" });
+        if (!response.ok) throw new Error(`Could not save ${path}`);
+        await saveScreen(path, response);
+      }
+      await self.skipWaiting();
+    })(),
   );
 });
 
@@ -59,68 +93,65 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Fetch handling: Enforce zero-cache on sensitive security feeds and ANPR records
-self.addEventListener("fetch", (event) => {
-  const request = event.request;
-  const url = request.url;
+function offlineAnswer(message) {
+  return new Response(JSON.stringify({ error: "Offline", message }), {
+    status: 503,
+    headers: { "Content-Type": "application/json" },
+  });
+}
 
-  // Non-GET requests bypass cache
-  if (request.method !== "GET") {
-    return;
-  }
-
-  // 1. HARDENED SECURITY RULE: Do NOT cache live CCTV streams, sensitive ANPR snapshots, or database records
-  if (isSensitiveRequest(url)) {
-    event.respondWith(
-      fetch(request).catch(() => {
-        return new Response(
-          JSON.stringify({
-            error: "Offline",
-            message:
-              "Live stream and sensitive ANPR telemetry require an active network connection.",
-          }),
-          {
-            status: 503,
-            headers: { "Content-Type": "application/json" },
-          },
-        );
-      }),
+/** Newest version when online, saved version when not. */
+async function openScreen(event, path) {
+  try {
+    const response = await fetch(event.request);
+    if (response.ok && SCREENS.includes(path)) {
+      event.waitUntil(saveScreen(path, response.clone()).catch(() => undefined));
+    }
+    return response;
+  } catch {
+    return (
+      (await caches.match(path)) ||
+      (await caches.match("/")) ||
+      offlineAnswer("Open Gatewatch once with internet first.")
     );
+  }
+}
+
+/** Built files never change under the same name, so the saved copy is used first. */
+async function openFile(request) {
+  const saved = await caches.match(request);
+  if (saved) return saved;
+  try {
+    const response = await fetch(request);
+    if (response.ok || response.type === "opaque") {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(request, response.clone());
+    }
+    return response;
+  } catch {
+    return offlineAnswer("This file needs a network connection.");
+  }
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+
+  // Google Sheets, camera streams and every other site go straight to the network, never saved
+  if (url.origin !== self.location.origin) {
+    if (FONT_HOSTS.includes(url.hostname)) event.respondWith(openFile(request));
     return;
   }
 
-  // 2. Static Assets & App Shell: Network-first with cache fallback
-  event.respondWith(
-    fetch(request)
-      .then((networkResponse) => {
-        if (
-          networkResponse &&
-          networkResponse.status === 200 &&
-          (url.startsWith(self.location.origin) || url.includes("fonts.googleapis.com"))
-        ) {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(request, responseToCache);
-          });
-        }
-        return networkResponse;
-      })
-      .catch(async () => {
-        const cachedResponse = await caches.match(request);
-        if (cachedResponse) {
-          return cachedResponse;
-        }
-        // Fallback for HTML navigation requests
-        if (request.mode === "navigate") {
-          const rootCached = await caches.match("/");
-          if (rootCached) return rootCached;
-        }
-        return new Response("Offline · Gatewatch Security Terminal Disconnected", {
-          status: 503,
-          headers: { "Content-Type": "text/plain" },
-        });
-      }),
-  );
+  // Camera video, snapshots and records are never saved, even from this address
+  if (isSensitiveRequest(request.url)) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(openScreen(event, url.pathname));
+  } else if (url.pathname.startsWith("/assets/") || STATIC_FILES.includes(url.pathname)) {
+    event.respondWith(openFile(request));
+  }
 });
 
 // Push notification listener

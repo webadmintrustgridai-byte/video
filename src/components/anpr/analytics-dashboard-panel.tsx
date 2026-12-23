@@ -553,7 +553,7 @@ export function AnalyticsDashboardPanel() {
                       onClick={() => handleQuickExport("pdf")}
                       className="h-8 gap-1 text-[11px]"
                     >
-                      <FileText className="size-3 text-rose-600 dark:text-rose-400" />
+                      <FileText className="size-3 text-rose-700 dark:text-rose-400" />
                       PDF
                     </Button>
                     <Button
@@ -563,7 +563,7 @@ export function AnalyticsDashboardPanel() {
                       onClick={() => handleQuickExport("excel")}
                       className="h-8 gap-1 text-[11px]"
                     >
-                      <FileSpreadsheet className="size-3 text-emerald-600 dark:text-emerald-400" />
+                      <FileSpreadsheet className="size-3 text-emerald-700 dark:text-emerald-400" />
                       Excel
                     </Button>
                     <Button
@@ -573,7 +573,7 @@ export function AnalyticsDashboardPanel() {
                       onClick={() => handleQuickExport("csv")}
                       className="h-8 gap-1 text-[11px]"
                     >
-                      <Download className="size-3 text-sky-600 dark:text-sky-400" />
+                      <Download className="size-3 text-sky-700 dark:text-sky-400" />
                       CSV
                     </Button>
                   </div>
@@ -1748,7 +1748,7 @@ export function AnalyticsDashboardPanel() {
             <div className="flex flex-col gap-2 border-b border-border/70 pb-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                  <Clock className="size-4 text-amber-600 dark:text-amber-400" />
+                  <Clock className="size-4 text-amber-700 dark:text-amber-400" />
                   Vehicle Stay Duration Analytics
                 </h3>
                 <p className="text-[11px] text-muted-foreground">
@@ -1824,7 +1824,7 @@ export function AnalyticsDashboardPanel() {
             <div className="flex flex-col gap-2 border-b border-border/70 pb-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                  <Activity className="size-4 text-sky-600 dark:text-sky-400" />
+                  <Activity className="size-4 text-sky-700 dark:text-sky-400" />
                   Traffic Flow & Imbalance Analytics
                 </h3>
                 <p className="text-[11px] text-muted-foreground">

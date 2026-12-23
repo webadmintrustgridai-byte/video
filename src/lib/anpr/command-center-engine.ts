@@ -34,6 +34,7 @@ import type {
   VehicleMovementRecord,
   VehicleRecord,
 } from "./registry-types";
+import { countBlockedAttempts, isBlockedAttemptVisit } from "./gate-counts";
 import type { CameraAlert, CameraHealthMetrics, CameraRecord } from "./types";
 
 const GATE_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"] as const;
@@ -382,6 +383,8 @@ export function computeCommandCenterData(params: {
   filters: AnalyticsGlobalFilters;
   timezone: string;
   cameras: CameraRecord[];
+  /** Every camera, when `cameras` is filtered, so a gate keeps its letter under any filter. */
+  allCameras?: CameraRecord[] | undefined;
   healthById: Record<string, CameraHealthMetrics>;
   cameraAlerts: CameraAlert[];
   detections: DetectionRecord[];
@@ -401,6 +404,7 @@ export function computeCommandCenterData(params: {
     filters,
     timezone,
     cameras,
+    allCameras = cameras,
     healthById,
     cameraAlerts,
     detections,
@@ -430,7 +434,11 @@ export function computeCommandCenterData(params: {
   );
 
   // Build Gate Channels cleanly from real cameras + barrier gates
-  const gateChannels: CommandCenterGateMetric[] = cameras.map((cam, index) => {
+  // A camera ID listed twice in the source sheet is still one gate.
+  const gateCameras = [...new Map(cameras.map((c) => [c.cameraId, c])).values()];
+  const gateOrder = [...new Set(allCameras.map((c) => c.cameraId))];
+  const gateChannels: CommandCenterGateMetric[] = gateCameras.map((cam) => {
+    const index = gateOrder.indexOf(cam.cameraId);
     const gateCode = `Gate ${GATE_LETTERS[index] ?? String(index + 1)}`;
     const matchingBarriers = barrierGates.filter((b) => b.cameraId === cam.cameraId);
     const primaryBarrier = matchingBarriers[0];
@@ -458,7 +466,7 @@ export function computeCommandCenterData(params: {
         : pendingDetections + heldVisits + lockedCount + (activeOnLane >= 3 ? 1 : 0);
 
     const inCount = Math.max(
-      camVisitsIn.length,
+      camVisitsIn.filter((v) => !isBlockedAttemptVisit(v)).length,
       cam.direction === "Exit" ? 0 : camDetections.length,
     );
     const outCount = camVisitsOut.length;
@@ -573,17 +581,20 @@ export function computeCommandCenterData(params: {
   const rejectedDetections = filteredDetections.filter(
     (d) => d.verificationStatus === "rejected",
   ).length;
-  const heldBarrierVisits = filteredVisits.filter((v) => v.barrierAction === "HELD").length;
   const activeBlacklistIds = new Set(
     blacklist.filter((b) => b.status === "ACTIVE").map((b) => normalizePlateKey(b.vehicleNumber)),
   );
   const blacklistMatches = filteredDetections.filter((d) =>
     activeBlacklistIds.has(normalizePlateKey(d.plateNumber)),
   ).length;
-  const unauthorizedAttempts =
-    rejectedDetections +
-    heldBarrierVisits +
-    securityAlerts.filter((a) => a.status !== "RESOLVED").length;
+  const alertsInRange = securityAlerts.filter(
+    (a) =>
+      timeRange !== "today" ||
+      getDateStrInTimezone(a.detectionTimestamp, timezone) ===
+        getDateStrInTimezone(new Date().toISOString(), timezone),
+  );
+  const blockedAttempts = countBlockedAttempts(filteredVisits, alertsInRange);
+  const unauthorizedAttempts = rejectedDetections + blockedAttempts;
 
   const failedVerification = rejectedDetections + failureLogs.length;
   const totalCheckBasis = Math.max(1, checksCompleted + checksPending + failedVerification);
@@ -689,8 +700,8 @@ export function computeCommandCenterData(params: {
       label: "Current On-Site Vehicles",
       value: String(analytics.kpis.currentlyInside),
       rawValue: analytics.kpis.currentlyInside,
-      trendPercent: analytics.parking.occupancyPercentage,
-      trendDirection: analytics.kpis.currentlyInside > 0 ? "up" : "flat",
+      trendPercent: 0,
+      trendDirection: "flat",
       vsYesterdayText: analytics.parking.isCapacityConfigured
         ? `${analytics.parking.occupancyPercentage}% of ${analytics.parking.configuredCapacity} bays`
         : "Capacity open",
@@ -704,8 +715,8 @@ export function computeCommandCenterData(params: {
       label: "Average Waiting Time",
       value: formatSecondsShort(avgWaitSeconds),
       rawValue: avgWaitSeconds,
-      trendPercent: avgWaitSeconds <= 35 ? -6.4 : 8.2,
-      trendDirection: avgWaitSeconds <= 35 ? "down" : "up",
+      trendPercent: 0,
+      trendDirection: "flat",
       vsYesterdayText: "Target < 60s SLA",
       status: avgWaitSeconds > 55 ? "critical" : avgWaitSeconds > 35 ? "warning" : "positive",
       statusLabel: avgWaitSeconds <= 60 ? "SLA MET" : "QUEUE DELAY",
@@ -730,25 +741,25 @@ export function computeCommandCenterData(params: {
       label: "Rejected / Denied Vehicles",
       value: String(unauthorizedAttempts),
       rawValue: unauthorizedAttempts,
-      trendPercent: unauthorizedAttempts > 0 ? 4.5 : 0,
-      trendDirection: unauthorizedAttempts > 0 ? "up" : "flat",
+      trendPercent: 0,
+      trendDirection: "flat",
       vsYesterdayText: `${blacklistMatches} BOLO match${blacklistMatches === 1 ? "" : "es"}`,
       status: unauthorizedAttempts > 0 ? "critical" : "positive",
       statusLabel: unauthorizedAttempts > 0 ? "HOLD ACTIVE" : "CLEAR",
       sparkline: [
-        { label: "Held", value: heldBarrierVisits },
+        { label: "Held", value: blockedAttempts },
         { label: "Rejected", value: rejectedDetections },
         { label: "Alerts", value: securityAlerts.length },
       ],
-      detail: `${heldBarrierVisits} barrier holds`,
+      detail: `${blockedAttempts} barrier holds`,
     },
     {
       id: "security_compliance",
       label: "Security Compliance %",
       value: `${complianceRatePercent}%`,
       rawValue: complianceRatePercent,
-      trendPercent: complianceRatePercent >= 90 ? 2.4 : -3.1,
-      trendDirection: complianceRatePercent >= 90 ? "up" : "down",
+      trendPercent: 0,
+      trendDirection: "flat",
       vsYesterdayText: `${checksCompleted}/${totalCheckBasis} verified`,
       status:
         complianceRatePercent >= 90

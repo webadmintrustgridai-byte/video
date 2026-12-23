@@ -36,6 +36,7 @@ import type {
   WeeklyHourlyHeatmapCell,
   WeeklyTrafficDataPoint,
 } from "./analytics-types";
+import { isBlockedAttemptVisit } from "./gate-counts";
 import type { SecurityAlert, VehicleMovementRecord, VehicleRecord } from "./registry-types";
 import type { CameraRecord } from "./types";
 
@@ -738,7 +739,7 @@ export function computeOperationalAnalyticsSync(params: {
     customEnd,
     filters = {},
     timezone = "UTC",
-    localVisits: visits,
+    localVisits,
     localDetections: detections,
     localVehicles: vehicles,
     localAlerts: alerts,
@@ -746,6 +747,8 @@ export function computeOperationalAnalyticsSync(params: {
     parkingCapacity = null,
     zoneCapacities = {},
   } = params;
+  // Held vehicles never entered, so they must not count as entries or occupancy.
+  const visits = localVisits.filter((v) => !isBlockedAttemptVisit(v));
 
   const bounds = resolveDateRangeBounds(timeRange, customStart, customEnd);
   const prevBounds = resolvePreviousPeriodBounds(bounds);
@@ -958,7 +961,16 @@ export function computeOperationalAnalyticsSync(params: {
     (v) => v.exitTimestamp !== null && !v.missingEntry,
   ).length;
   const unmatchedExits = scopedVisits.filter((v) => v.missingEntry).length;
-  const totalExits = scopedVisits.filter((v) => v.exitTimestamp !== null).length;
+  // Count exits by when they happened, so vehicles that entered on an earlier day are included.
+  const countExitsBetween = (from: number, to: number, range: DateRangeBounds) =>
+    visits.filter(
+      (v) =>
+        v.exitTimestamp !== null &&
+        matchesGlobalFiltersVisit(v, filters) &&
+        isTimestampInRange(v.exitTimestamp, from, to, range) &&
+        isTimestampInTimeWindow(v.exitTimestamp, timezone, activeTimeWin),
+    ).length;
+  const totalExits = countExitsBetween(startMs, endMs, bounds);
 
   const currentlyParked =
     filters.inOutStatus === "OUT" || filters.inOutStatus === "UNMATCHED_EXIT"
@@ -1200,7 +1212,7 @@ export function computeOperationalAnalyticsSync(params: {
 
   // 6. Ingress vs Egress Summary (Side-by-Side)
   const prevTotalEntries = prevScopedVisits.filter((v) => !v.missingEntry).length;
-  const prevTotalExits = prevScopedVisits.filter((v) => v.exitTimestamp !== null).length;
+  const prevTotalExits = countExitsBetween(prevStartMs, prevEndMs, prevBounds);
   const inTrend = computeDelta(totalEntries, prevTotalEntries);
   const outTrend = computeDelta(totalExits, prevTotalExits);
 

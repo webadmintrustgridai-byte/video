@@ -282,7 +282,7 @@ describe("Enterprise Video Analytics Ecosystem", () => {
       </PlatformProviders>,
     );
 
-    expect(screen.getByText(/Mobile Video Capture & Field Evidence PWA/i)).toBeInTheDocument();
+    expect(screen.getByText("Take a photo or video")).toBeInTheDocument();
 
     const plateInput = screen.getByLabelText("Vehicle Number");
     fireEvent.change(plateInput, { target: { value: "DL 8C AB 4321" } });
@@ -297,7 +297,7 @@ describe("Enterprise Video Analytics Ecosystem", () => {
   });
 
   it("supports Operations Quick Filters, 7-Tab Vehicle Detail Dossier, and Full Screen Camera Wall", async () => {
-    render(<OperationsDashboard />);
+    render(<OperationsDashboard initialTab="operations" />);
 
     // Quick Action Toggles exist in Operations Tab
     const quickBar = screen.getByRole("region", { name: "Quick Action Toggles" });
@@ -442,7 +442,7 @@ describe("Enterprise Video Analytics Ecosystem", () => {
     vi.unstubAllGlobals();
   });
 
-  it("executes Code.gs v5.0 in VM: migrates & deletes unwanted tabs while preserving all 16 datasets across 5 tabs + .gs storage", () => {
+  it("runs Code.gs: adds its tabs and saves everything the app sends", () => {
     class MockSheet {
       name: string;
       rows: unknown[][];
@@ -519,75 +519,7 @@ describe("Enterprise Video Analytics Ecosystem", () => {
       }
     }
 
-    const sheets: MockSheet[] = [
-      new MockSheet("Sheet1", []),
-      new MockSheet("VEHICLE_MASTER", [
-        ["Vehicle_ID", "Registration_Number", "Owner_Name", "Vehicle_Category"],
-        ["V-10", "TN 07 AB 5555", "R. Kumar", "Resident"],
-      ]),
-      new MockSheet("VEHICLE_TAGS", [
-        ["Vehicle_Number", "Frequency_Of_Visits", "Assigned_Tags"],
-        ["TN 07 AB 5555", 6, "Resident, Frequent"],
-      ]),
-      new MockSheet("BLACKLIST", [
-        ["Blacklist_ID", "Vehicle_Number", "Threat_Level", "Reason", "Status"],
-        ["BL-99", "DL 09 XX 9999", "Critical", "Unauthorized Entry", "ACTIVE"],
-      ]),
-      new MockSheet("DAILY_REPORT", [
-        ["Report_Date", "Total_Entries", "Total_Exits"],
-        ["2026-12-04", 25, 20],
-      ]),
-      new MockSheet("Cameras", [
-        ["id", "cameraId", "name", "streamType", "status", "enabled"],
-        ["cam-1", "CAM-01", "Main Gate Cam", "hls", "ONLINE", true],
-      ]),
-      new MockSheet("CameraAlerts", [
-        [
-          "id",
-          "cameraId",
-          "cameraName",
-          "severity",
-          "eventType",
-          "message",
-          "acknowledged",
-          "createdAt",
-        ],
-        [
-          "ALT-1",
-          "CAM-01",
-          "Main Gate Cam",
-          "critical",
-          "offline",
-          "Stream lost",
-          false,
-          "2026-12-04T10:00:00Z",
-        ],
-      ]),
-      new MockSheet("SYSTEM_LOGS", [
-        ["Log_ID", "Timestamp", "Event_Type", "Source", "Status", "Error_Message"],
-        ["L-1", "2026-12-04T09:00:00Z", "INFO", "Init", "OK", "Legacy init"],
-      ]),
-      new MockSheet("DB_1_Candidates", [
-        ["Candidate_ID", "Name"],
-        ["C-01", "Sample Candidate"],
-      ]),
-      new MockSheet("DB_2_Academic_Profile", [
-        ["Candidate_ID", "Degree"],
-        ["C-01", "B.Tech"],
-      ]),
-      new MockSheet("DB_3_Candidate_Activities", [
-        ["Activity_ID", "Title"],
-        ["A-01", "Hackathon"],
-      ]),
-      new MockSheet("DB_4_Entrance_Exams", [
-        ["Exam_ID", "Score"],
-        ["E-01", 95],
-      ]),
-      new MockSheet("DB_5_Assessment_Master", [
-        ["Assessment_ID", "Result"],
-        ["AS-01", "Pass"],
-      ]),
-    ];
+    const sheets: MockSheet[] = [new MockSheet("Sheet1", [])];
 
     const propMap = new Map<string, string>();
     const mockSs = {
@@ -622,6 +554,7 @@ describe("Enterprise Video Analytics Ecosystem", () => {
       Array,
       Object,
       Error,
+      console,
       SpreadsheetApp: { getActiveSpreadsheet: () => mockSs },
       PropertiesService: {
         getScriptProperties: () => ({
@@ -659,7 +592,7 @@ describe("Enterprise Video Analytics Ecosystem", () => {
     vm.createContext(sandbox);
     vm.runInContext(codeGsSource, sandbox);
 
-    const initFn = sandbox["initializeDatabase"] as () => Record<string, unknown>;
+    const initFn = sandbox["initializeDatabase"] as () => void;
     const doGetFn = sandbox["doGet"] as (e: { parameter: Record<string, string> }) => {
       getContent: () => string;
     };
@@ -667,37 +600,85 @@ describe("Enterprise Video Analytics Ecosystem", () => {
       getContent: () => string;
     };
 
-    const initResult = initFn();
-    expect(initResult["ok"]).toBe(true);
-
-    // Only the 5 clean consolidated tabs remain; Sheet1 and all legacy tabs are deleted
+    initFn();
     expect(sheets.map((s) => s.name)).toEqual([
+      "Sheet1",
       "VEHICLES",
       "VEHICLE_MOVEMENTS",
       "VIDEO_EVIDENCE",
       "CAMERAS_AND_GATES",
       "SECURITY_AND_ALERTS",
+      "LOCATIONS",
+      "CROWD_ZONES",
+      "CROWD_COUNTS",
+      "VISITORS",
+      "STAFF",
     ]);
 
-    // Migrated Master + Tags merged on same vehicle row, Blacklist preserved, Daily Report in .gs store
-    const masterRes = JSON.parse(
-      doGetFn({ parameter: { action: "getVehicleMaster" } }).getContent(),
-    );
-    const migratedVeh = (masterRes.data as Record<string, unknown>[]).find(
-      (v) => v["Registration_Number"] === "TN 07 AB 5555",
-    );
-    expect(migratedVeh?.["Owner_Name"]).toBe("R. Kumar");
-    expect(migratedVeh?.["Assigned_Tags"]).toBe("Resident, Frequent");
+    const post = (body: Record<string, unknown>) =>
+      JSON.parse(doPostFn({ postData: { contents: JSON.stringify(body) } }).getContent());
+    const rowsOf = (tab: string) => sheets.find((s) => s.name === tab)!.rows.slice(1);
+    // No sample rows are added
+    expect(rowsOf("VEHICLES")).toHaveLength(0);
 
-    const blRes = JSON.parse(doGetFn({ parameter: { action: "getBlacklist" } }).getContent());
-    expect(blRes.data).toHaveLength(1);
-    expect(blRes.data[0].Vehicle_Number).toBe("DL 09 XX 9999");
+    // Every action the sync service and the camera client can send is understood
+    const plate = "TN 07 AB 5555";
+    const sent: Record<string, unknown>[] = [
+      {
+        action: "syncVehicleMaster",
+        vehicle: { vehicleId: "V-10", registrationNumber: plate, ownerName: "Test Owner" },
+      },
+      {
+        action: "syncVehicleTags",
+        tagRecord: { vehicleNumber: plate, assignedTags: ["Resident", "Frequent"] },
+      },
+      {
+        action: "syncBlacklist",
+        blacklist: {
+          id: "BL-99",
+          vehicleNumber: "DL 09 XX 9999",
+          reason: "Test",
+          status: "ACTIVE",
+        },
+      },
+      { action: "syncMovement", movement: { id: "MOV-1", plateNumber: plate, entryTime: "10:00" } },
+      { action: "syncDetection", detection: { id: "DET-1", plateNumber: plate, confidence: 90 } },
+      {
+        action: "syncCurrentlyParked",
+        parkedVehicles: [{ plateNumber: plate, totalStayDuration: "5m" }],
+      },
+      { action: "syncDailyReport", report: { reportDate: "2026-12-04" } },
+      { action: "syncWeeklyReport", report: { weekStartDate: "2026-11-30" } },
+      {
+        action: "syncSecurityAlert",
+        securityAlert: { id: "SEC-1", vehicleNumber: "DL 09 XX 9999" },
+      },
+      { action: "syncBarrierGate", gate: { gateId: "GATE-1", status: "CLOSED" } },
+      { action: "syncSecurityAudit", audit: { id: "AUD-1", action: "TEST" } },
+      { action: "createCamera", data: { id: "cam-1", cameraId: "CAM-01", name: "Main Gate Cam" } },
+      { action: "updateCamera", id: "cam-1", data: { name: "Main Gate" } },
+      { action: "toggleCamera", id: "cam-1", enabled: true },
+      { action: "assignZone", id: "cam-1", location: "Chennai", zone: "Gate" },
+      { action: "seedDefaults", cameras: [] },
+      { action: "recordAlert", data: { id: "ALT-1", cameraId: "CAM-01", message: "Stream lost" } },
+    ];
+    sent.forEach((body) => {
+      expect(post(body), String(body["action"])).toMatchObject({ ok: true });
+    });
 
-    const dailyRes = JSON.parse(doGetFn({ parameter: { action: "getDailyReport" } }).getContent());
-    expect(dailyRes.data).toHaveLength(1);
-    expect(dailyRes.data[0].Total_Entries).toBe(25);
+    const vehicles = rowsOf("VEHICLES");
+    expect(vehicles).toHaveLength(2);
+    expect(vehicles[0]![3]).toBe("Test Owner");
+    expect(vehicles[0]![14]).toBe("Resident, Frequent");
+    expect(vehicles[1]![16]).toBe("ACTIVE");
+    expect(rowsOf("VEHICLE_MOVEMENTS").map((r) => r[0])).toEqual(["MOV-1", "DET-1"]);
+    expect(rowsOf("SECURITY_AND_ALERTS").map((r) => r[0])).toEqual(["SEC-1", "AUD-1", "ALT-1"]);
+    const cameras = JSON.parse(doGetFn({ parameter: { action: "listCameras" } }).getContent());
+    expect(cameras.data).toHaveLength(1);
+    expect(cameras.data[0].name).toBe("Main Gate");
+    expect(post({ action: "bulkSync" }).ok).toBe(false);
 
-    // Camera heartbeat updates in-place on CAMERAS_AND_GATES + saves history in .gs store
+    // Camera heartbeat updates in place on CAMERAS_AND_GATES
     const hbRes = JSON.parse(
       doPostFn({
         postData: {
@@ -713,7 +694,7 @@ describe("Enterprise Video Analytics Ecosystem", () => {
     expect(hbRes.ok).toBe(true);
     expect(hbRes.recorded).toBe(1);
 
-    // Acknowledge migrated camera alert inside SECURITY_AND_ALERTS
+    // Acknowledge the camera alert inside SECURITY_AND_ALERTS
     const ackRes = JSON.parse(
       doPostFn({
         postData: { contents: JSON.stringify({ action: "acknowledgeAlert", id: "ALT-1" }) },
@@ -742,5 +723,6 @@ describe("Enterprise Video Analytics Ecosystem", () => {
       }).getContent(),
     );
     expect(evPost.driveFileId).toBe("DRIVE-FILE-001");
+    expect(post({ action: "deleteCamera", id: "cam-1" }).ok).toBe(true);
   });
 });

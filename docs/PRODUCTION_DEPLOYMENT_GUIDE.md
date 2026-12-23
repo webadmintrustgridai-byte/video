@@ -1,4 +1,5 @@
 # Gatewatch ANPR & Video Intelligence Platform
+
 ## Phase 6 Enterprise Production Deployment Guide
 
 This document provides complete, production-grade instructions for provisioning, configuring, hardening, deploying, and maintaining the Gatewatch ANPR & Video Intelligence Platform across on-premise CCTV environments, hybrid cloud edge clusters, and enterprise infrastructure.
@@ -50,6 +51,7 @@ This document provides complete, production-grade instructions for provisioning,
 ## 2. Environment Variables & Production Secrets
 
 ### Frontend Client Configuration (`.env.production`)
+
 Create `.env.production` in the project root:
 
 ```ini
@@ -91,6 +93,7 @@ SMTP_PASSWORD=your_sendgrid_api_key
 ## 3. Supabase Setup & Migration Pipeline
 
 ### 3.1 Link and Push Migrations
+
 ```bash
 # Authenticate CLI
 supabase login
@@ -107,16 +110,18 @@ supabase db push
 ```
 
 ### 3.2 Verify Table Integrity & Immutability Trigger
+
 Run in Supabase SQL Editor:
+
 ```sql
 -- Verify table presence
-SELECT table_name FROM information_schema.tables 
-WHERE table_schema = 'public' 
+SELECT table_name FROM information_schema.tables
+WHERE table_schema = 'public'
 ORDER BY table_name;
 
 -- Verify Audit Log Immutability: Attempting update must FAIL
-UPDATE public.security_audit_logs 
-SET summary = 'Tampered' 
+UPDATE public.security_audit_logs
+SET summary = 'Tampered'
 WHERE id = (SELECT id FROM public.security_audit_logs LIMIT 1);
 -- Expected result: ERROR: SECURITY ERROR: Audit log records are cryptographically immutable...
 ```
@@ -156,8 +161,9 @@ VALUES (
 MediaMTX bridges camera RTSP streams to browser-compatible HLS and low-latency WebRTC (WHEP).
 
 ### `docker-compose.yml`
+
 ```yaml
-version: '3.8'
+version: "3.8"
 
 services:
   mediamtx:
@@ -165,10 +171,10 @@ services:
     container_name: gatewatch-mediamtx
     restart: unless-stopped
     ports:
-      - "8554:8554"   # RTSP ingress
-      - "8888:8888"   # HLS HTTP
-      - "8889:8889"   # WebRTC WHEP HTTP
-      - "9997:9997"   # Control API
+      - "8554:8554" # RTSP ingress
+      - "8888:8888" # HLS HTTP
+      - "8889:8889" # WebRTC WHEP HTTP
+      - "9997:9997" # Control API
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro
     environment:
@@ -182,6 +188,7 @@ networks:
 ```
 
 ### `mediamtx.yml`
+
 ```yaml
 api: yes
 apiAddress: :9997
@@ -216,6 +223,7 @@ paths:
 ## 6. AI Inference Microservice Deployment
 
 ### `Dockerfile`
+
 ```dockerfile
 FROM nvidia/cuda:12.2.0-runtime-ubuntu22.04
 
@@ -233,6 +241,7 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--worker
 ```
 
 ### `requirements.txt`
+
 ```text
 fastapi>=0.110.0
 uvicorn>=0.28.0
@@ -259,6 +268,7 @@ docker run -d --name gatewatch-worker \
 ```
 
 ### Key Queue Parameters:
+
 - **Concurrency**: 8 concurrent video frame tasks per GPU.
 - **Duplicate Cooldown**: 60 seconds per normalized plate number.
 - **Plate Normalization**: Removes spaces, punctuation, standardizes state codes (`MH12QX6077`).
@@ -269,6 +279,7 @@ docker run -d --name gatewatch-worker \
 ## 8. Backup, Disaster Recovery & High Availability
 
 ### 8.1 Automated Nightly Database Backups
+
 ```bash
 #!/bin/bash
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
@@ -285,6 +296,7 @@ find "$BACKUP_DIR" -type f -name "*.dump" -mtime +30 -delete
 ```
 
 ### 8.2 Failover Checklist
+
 1. **Camera Loss**: Automatic heartbeat engine alerts operator within 15 seconds if any camera stops responding; multi-camera wall shows status tag `OFFLINE` with exponential reconnect retry.
 2. **MediaMTX Gateway Restart**: System automatically reconnects via WHEP/HLS exponential backoff without requiring browser reload.
 3. **Database Network Disruption**: Frontend queues plate movements in local indexed storage; synchronizes on reconnect.
@@ -294,7 +306,9 @@ find "$BACKUP_DIR" -type f -name "*.dump" -mtime +30 -delete
 ## 9. Monitoring, Metrics & Alerting
 
 ### Prometheus Metrics Configuration
+
 Expose the following telemetry endpoints:
+
 - `gatewatch_camera_online_count`: Number of active CCTV camera feeds.
 - `gatewatch_camera_fps_average`: Real-time streaming FPS across all active decoders.
 - `gatewatch_anpr_detections_total`: Cumulative plate recognition events.

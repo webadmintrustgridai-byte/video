@@ -112,7 +112,7 @@ export class DetectionProcessingQueue {
     const key = `${cameraId}:${plateNumber}`;
     const lastSeen = this.recentDetections.get(key);
     if (!lastSeen) return false;
-    return (Date.now() - lastSeen) < (this.config.duplicateCooldownSec * 1000);
+    return Date.now() - lastSeen < this.config.duplicateCooldownSec * 1000;
   }
 
   enqueue(job: Omit<QueueJob, "id" | "attempt">): boolean {
@@ -163,7 +163,7 @@ export class DetectionProcessingQueue {
       for (const res of results) {
         const dupKey = `${job.cameraId}:${res.plateNumber}`;
         const lastSeen = this.recentDetections.get(dupKey);
-        const isDuplicate = lastSeen !== undefined && (now - lastSeen) < cooldownMs;
+        const isDuplicate = lastSeen !== undefined && now - lastSeen < cooldownMs;
 
         // Update last seen
         this.recentDetections.set(dupKey, now);
@@ -217,10 +217,13 @@ export class DetectionProcessingQueue {
       if (job.attempt < this.config.maxRetryAttempts) {
         job.attempt += 1;
         // Re-enqueue with slight delay
-        setTimeout(() => {
-          this.queue.push(job);
-          void this.processNext();
-        }, Math.min(5000, 1000 * Math.pow(2, job.attempt)));
+        setTimeout(
+          () => {
+            this.queue.push(job);
+            void this.processNext();
+          },
+          Math.min(5000, 1000 * Math.pow(2, job.attempt)),
+        );
       } else {
         const failureLog: ProcessingFailureLog = {
           id: `fail-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,

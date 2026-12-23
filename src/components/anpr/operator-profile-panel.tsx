@@ -78,7 +78,7 @@ export function OperatorProfilePanel() {
               Access role
             </p>
             <p className="mt-1 text-sm font-semibold text-foreground">
-              {ROLE_DEFINITIONS.admin.title}
+              {ROLE_DEFINITIONS[currentUser.role].title}
             </p>
           </div>
           <div className="rounded-lg border border-border/70 bg-ops-panel/50 p-3">

@@ -552,8 +552,7 @@ export function CommandCenterWorkspace({
               </span>
             </div>
             <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
-              Enterprise Gate Command Center · ANPR telemetry, perimeter compliance &amp; real-time
-              lane intelligence
+              Vehicles that need attention, and everything at the gates now.
             </p>
           </div>
 
@@ -596,7 +595,7 @@ export function CommandCenterWorkspace({
               title="Toggle 15s automatic command center refresh"
             >
               <Radio
-                className={`size-3.5 ${isAutoRefresh ? "text-emerald-400" : "text-muted-foreground"}`}
+                className={`size-3.5 ${isAutoRefresh ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}
               />
               <span className="hidden md:inline">{isAutoRefresh ? "Auto 15s" : "Paused"}</span>
             </Button>
@@ -619,7 +618,7 @@ export function CommandCenterWorkspace({
               className="h-8 gap-1 text-[11px]"
               onClick={() => handleExportCommandReport("xlsx")}
             >
-              <FileSpreadsheet className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+              <FileSpreadsheet className="size-3.5 text-emerald-700 dark:text-emerald-400" />
               <span>Excel</span>
             </Button>
 
@@ -666,7 +665,7 @@ export function CommandCenterWorkspace({
               {isLightMode ? (
                 <Moon className="size-3.5 text-indigo-500" />
               ) : (
-                <Sun className="size-3.5 text-amber-400" />
+                <Sun className="size-3.5 text-amber-700 dark:text-amber-400" />
               )}
             </Button>
           </div>
@@ -703,14 +702,14 @@ export function CommandCenterWorkspace({
                   onClick={() => handleApplyView(sv)}
                   className="inline-flex items-center gap-1 font-medium text-foreground hover:text-primary"
                 >
-                  <BookmarkCheck className="size-3 text-cyan-400" />
+                  <BookmarkCheck className="size-3 text-cyan-700 dark:text-cyan-400" />
                   {sv.name}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDeleteView(sv.id)}
                   aria-label={`Delete saved view ${sv.name}`}
-                  className="text-muted-foreground hover:text-rose-400"
+                  className="text-muted-foreground hover:text-rose-700 dark:hover:text-rose-400"
                 >
                   <Trash2 className="size-3" />
                 </button>

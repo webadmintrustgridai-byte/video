@@ -6,31 +6,13 @@
 import type { DetectionRecord } from "./anpr-types";
 import { auditService } from "./audit-service";
 import { googleSheetsSync } from "./google-sheets-sync-service";
-import type {
-  BlacklistRecord,
-  VehicleMovementRecord,
-  VehicleRecord,
-} from "./registry-types";
+import type { BlacklistRecord, VehicleMovementRecord, VehicleRecord } from "./registry-types";
 
 export type VehicleTypeTag =
-  | "Sedan"
-  | "SUV"
-  | "Hatchback"
-  | "Truck"
-  | "Bus"
-  | "Motorcycle"
-  | "Van"
-  | "Commercial Vehicle";
+  "Sedan" | "SUV" | "Hatchback" | "Truck" | "Bus" | "Motorcycle" | "Van" | "Commercial Vehicle";
 
 export type VehicleColorTag =
-  | "White"
-  | "Black"
-  | "Silver"
-  | "Grey"
-  | "Red"
-  | "Blue"
-  | "Green"
-  | "Other";
+  "White" | "Black" | "Silver" | "Grey" | "Red" | "Blue" | "Green" | "Other";
 
 export type VehicleCategoryTag =
   | "Registered"
@@ -55,19 +37,10 @@ export type VehicleActivityTag =
   | "Inactive Vehicle";
 
 export type SecurityTag =
-  | "Authorized"
-  | "Unauthorized"
-  | "Under Review"
-  | "Blacklisted"
-  | "Security Alert";
+  "Authorized" | "Unauthorized" | "Under Review" | "Blacklisted" | "Security Alert";
 
 export type IntelligentTag =
-  | VehicleTypeTag
-  | VehicleColorTag
-  | VehicleCategoryTag
-  | VehicleActivityTag
-  | SecurityTag
-  | string;
+  VehicleTypeTag | VehicleColorTag | VehicleCategoryTag | VehicleActivityTag | SecurityTag | string;
 
 export interface VehicleIntelligenceProfile {
   plateNumber: string;
@@ -169,7 +142,10 @@ export class VehicleTaggingEngine {
 
     // 1. Vehicle Type & Color Resolution
     const vehicleType =
-      registryRecord?.vehicleType || latestDetection?.vehicleType || visits[0]?.vehicleType || "Car";
+      registryRecord?.vehicleType ||
+      latestDetection?.vehicleType ||
+      visits[0]?.vehicleType ||
+      "Car";
     const vehicleColor =
       registryRecord?.vehicleColor ||
       latestDetection?.vehicleColor ||
@@ -254,9 +230,15 @@ export class VehicleTaggingEngine {
     }
 
     // Check Dwell Times
-    if (averageStayDurationMinutes > 720 || vehicleVisits.some((v) => (v.durationMinutes || 0) > 720)) {
+    if (
+      averageStayDurationMinutes > 720 ||
+      vehicleVisits.some((v) => (v.durationMinutes || 0) > 720)
+    ) {
       tags.add("Overstay Vehicle");
-    } else if (averageStayDurationMinutes > 300 || vehicleVisits.some((v) => (v.durationMinutes || 0) > 300)) {
+    } else if (
+      averageStayDurationMinutes > 300 ||
+      vehicleVisits.some((v) => (v.durationMinutes || 0) > 300)
+    ) {
       tags.add("Long-Stay Vehicle");
     }
 

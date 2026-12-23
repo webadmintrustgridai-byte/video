@@ -14,7 +14,11 @@ import {
   findSegmentForTime,
   formatPlaybackTime,
 } from "@/lib/anpr/playback-engine";
-import type { SecurityAlert, VehicleMovementRecord, VehicleRecord } from "@/lib/anpr/registry-types";
+import type {
+  SecurityAlert,
+  VehicleMovementRecord,
+  VehicleRecord,
+} from "@/lib/anpr/registry-types";
 import type { CameraRecord } from "@/lib/anpr/types";
 
 describe("Phase 5: Operational Analytics, CCTV Playback, Reports & Notifications", () => {

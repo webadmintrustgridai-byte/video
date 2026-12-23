@@ -49,7 +49,7 @@ export const ROLE_DEFINITIONS: Record<
   }
 > = {
   admin: {
-    title: "System Administrator",
+    title: "Admin",
     description:
       "Full administrative authority for cameras, the operator profile, system settings, vehicle registry, blacklists, operational reports, and gate controls.",
     badgeColor: "border-primary/50 bg-primary/10 text-primary",
@@ -77,7 +77,7 @@ export const ROLE_DEFINITIONS: Record<
     ],
   },
   security_supervisor: {
-    title: "Security Supervisor",
+    title: "Supervisor",
     description:
       "Operational leadership. Live camera monitoring, vehicle registry, blacklist governance, incident management, alert resolution, audit review, and authorized gate overrides.",
     badgeColor: "border-sky-500/50 bg-sky-500/10 text-sky-400",
@@ -103,7 +103,7 @@ export const ROLE_DEFINITIONS: Record<
     ],
   },
   security_operator: {
-    title: "Security Operator",
+    title: "User (gate guard)",
     description:
       "Frontline security control. Live CCTV monitoring, vehicle registry search, detection verification, manual entry approval, and preliminary alert acknowledgement.",
     badgeColor: "border-amber-500/50 bg-amber-500/10 text-amber-400",
@@ -117,6 +117,32 @@ export const ROLE_DEFINITIONS: Record<
       "playback:view",
       "analytics:view",
     ],
+  },
+};
+
+/** For trying each role before real staff sign-in is on. The admin is the user below. */
+export const DEMO_STAFF: Record<Exclude<AppRole, "admin">, AppUser> = {
+  security_supervisor: {
+    id: "demo-supervisor",
+    email: "supervisor@gatewatch.demo",
+    fullName: "Demo Supervisor",
+    role: "security_supervisor",
+    badgeNumber: "DEMO-2",
+    department: "Security",
+    isActive: true,
+    lastLoginAt: null,
+    createdAt: "2026-01-01T00:00:00Z",
+  },
+  security_operator: {
+    id: "demo-guard",
+    email: "guard@gatewatch.demo",
+    fullName: "Demo Guard",
+    role: "security_operator",
+    badgeNumber: "DEMO-3",
+    department: "Security",
+    isActive: true,
+    lastLoginAt: null,
+    createdAt: "2026-01-01T00:00:00Z",
   },
 };
 

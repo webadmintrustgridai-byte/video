@@ -200,10 +200,10 @@ export function BlacklistPanel() {
 
         <article className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-3.5">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold text-sky-400">Informational</p>
-            <Info className="size-4 text-sky-400" aria-hidden="true" />
+            <p className="text-[11px] font-semibold text-sky-700 dark:text-sky-400">Informational</p>
+            <Info className="size-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
           </div>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-sky-400">
+          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-sky-700 dark:text-sky-400">
             {stats.informational}
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">Logged & monitored</p>
@@ -297,7 +297,7 @@ export function BlacklistPanel() {
                               ? "border-destructive/80 bg-destructive/20 text-destructive font-bold animate-pulse"
                               : isWarning
                                 ? "border-ops-warning/60 bg-ops-warning/15 text-ops-warning font-semibold"
-                                : "border-sky-500/40 bg-sky-500/10 text-sky-400"
+                                : "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400"
                           }
                         >
                           {item.threatLevel}
@@ -321,7 +321,7 @@ export function BlacklistPanel() {
                           className={
                             item.status === "ACTIVE"
                               ? "border-destructive/40 bg-destructive/10 text-destructive"
-                              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                           }
                         >
                           {item.status}
@@ -334,7 +334,7 @@ export function BlacklistPanel() {
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="h-6 px-2 text-[10px] border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10"
+                              className="h-6 px-2 text-[10px] border-emerald-500/50 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10"
                               onClick={() => {
                                 setResolveTarget(item);
                                 setResolveNotes("");

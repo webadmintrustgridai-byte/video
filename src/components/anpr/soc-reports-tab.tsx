@@ -34,6 +34,7 @@ import {
   generateReportDataset,
 } from "@/lib/anpr/export-service";
 import { googleSheetsSync, useSyncState } from "@/lib/anpr/google-sheets-sync-service";
+import { scopePlatformData, type CameraScope } from "@/lib/anpr/location-scope";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { EnterpriseIncidentRecord } from "@/lib/anpr/soc-engine";
 import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
@@ -100,14 +101,43 @@ const SOC_REPORTS: Array<{
 export function SocReportsTab({
   incidents,
   gateMetrics = [],
+  cameraScope = null,
+  locationName,
 }: {
   incidents: EnterpriseIncidentRecord[];
   gateMetrics?: CommandCenterGateMetric[] | undefined;
+  cameraScope?: CameraScope;
+  locationName?: string | undefined;
 }) {
-  const { cameras } = useCameraPlatform();
-  const { detections } = useANPR();
-  const { visits, vehicles, blacklist, securityAlerts } = useRegistry();
-  const { evidenceList } = useVideoEvidence();
+  const platform = useCameraPlatform();
+  const anpr = useANPR();
+  const registry = useRegistry();
+  const evidence = useVideoEvidence();
+  const { vehicles, blacklist } = registry;
+  const { cameras, detections, visits, securityAlerts, evidenceList } = useMemo(
+    () =>
+      scopePlatformData(
+        {
+          cameras: platform.cameras,
+          cameraAlerts: [],
+          detections: anpr.detections,
+          visits: registry.visits,
+          securityAlerts: registry.securityAlerts,
+          barrierGates: [],
+          auditLogs: [],
+          evidenceList: evidence.evidenceList,
+        },
+        cameraScope,
+      ),
+    [
+      platform.cameras,
+      anpr.detections,
+      registry.visits,
+      registry.securityAlerts,
+      evidence.evidenceList,
+      cameraScope,
+    ],
+  );
   const { currentUser } = useAuth();
   const syncState = useSyncState();
 
@@ -118,7 +148,7 @@ export function SocReportsTab({
 
   const selectedConfig = SOC_REPORTS.find((r) => r.id === selectedKey) ?? SOC_REPORTS[0]!;
 
-  const generatedReport: GeneratedReport = useMemo(() => {
+  const baseReport: GeneratedReport = useMemo(() => {
     const base = generateReportDataset(
       {
         reportType: selectedConfig.mappedReportType,
@@ -331,6 +361,10 @@ export function SocReportsTab({
     incidents,
     evidenceList,
   ]);
+  // Exports leave the app, so the file itself has to say which site it covers.
+  const generatedReport: GeneratedReport = locationName
+    ? { ...baseReport, title: `${baseReport.title} (${locationName})` }
+    : baseReport;
 
   const slug = selectedConfig.label.toLowerCase().replace(/\s+/g, "-");
 
@@ -447,7 +481,7 @@ export function SocReportsTab({
                 toast.success("Downloaded Excel report");
               }}
             >
-              <FileSpreadsheet className="size-3.5 text-emerald-600" aria-hidden="true" />
+              <FileSpreadsheet className="size-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
               Export Excel
             </Button>
             <Button

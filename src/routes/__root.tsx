@@ -12,7 +12,12 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { Toaster } from "../components/ui/sonner";
+import { registerServiceWorker } from "../lib/anpr/pwa-service";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+
+// Only in the finished build: while developing, saved files would hide your changes.
+// Called here, not in an effect, so the browser's early "can be installed" event is not missed.
+if (import.meta.env.PROD) registerServiceWorker();
 
 function NotFoundComponent() {
   return (
@@ -91,7 +96,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content: "ISI security operations and vehicle intelligence dashboard.",
       },
       { name: "author", content: "TrustGrid.ai · Gatewatch Security Operations" },
-      { name: "theme-color", content: "#0a1120" },
+      { name: "theme-color", content: "#00008b" },
       { property: "og:title", content: "Gatewatch | Vehicle Intelligence" },
       {
         property: "og:description",
@@ -123,10 +128,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
+// Runs before first paint so a saved light theme does not flash dark.
+const THEME_SCRIPT = `try{if(localStorage.getItem("gatewatch_theme")==="dark"){document.documentElement.className="dark"}}catch(e){}`;
+
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="light" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <HeadContent />
       </head>
       <body>

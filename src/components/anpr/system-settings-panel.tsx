@@ -180,7 +180,7 @@ export function SystemSettingsPanel() {
         <div
           className={`flex items-center justify-between rounded-md border px-4 py-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
               : "border-destructive/40 bg-destructive/10 text-destructive"
           }`}
         >
@@ -885,7 +885,7 @@ export function SystemSettingsPanel() {
                           }}
                           className={`rounded px-3 py-1 text-xs font-semibold border transition-colors ${
                             isFree
-                              ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-400"
+                              ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                               : "border-border/70 text-muted-foreground hover:bg-secondary/60"
                           }`}
                         >
@@ -905,8 +905,8 @@ export function SystemSettingsPanel() {
           <div>
             {!canManageSettings && (
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Lock className="size-3.5 text-amber-400" />
-                Read-only mode. Configuration edits require System Administrator role.
+                <Lock className="size-3.5 text-amber-700 dark:text-amber-400" />
+                Read-only mode. Configuration edits need the Admin role.
               </p>
             )}
           </div>

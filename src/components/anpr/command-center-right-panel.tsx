@@ -209,19 +209,19 @@ export function CommandCenterRightPanel({
         </div>
         <div className="grid grid-cols-3 gap-1.5">
           <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-2 text-center">
-            <p className="font-mono text-base font-bold text-emerald-600 dark:text-emerald-300 tabular-nums">
+            <p className="font-mono text-base font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
               {securityOverview.checksCompleted}
             </p>
             <p className="text-[9px] text-muted-foreground leading-tight">Completed</p>
           </div>
           <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-2 text-center">
-            <p className="font-mono text-base font-bold text-amber-600 dark:text-amber-300 tabular-nums">
+            <p className="font-mono text-base font-bold text-amber-700 dark:text-amber-300 tabular-nums">
               {securityOverview.checksPending}
             </p>
             <p className="text-[9px] text-muted-foreground leading-tight">Pending</p>
           </div>
           <div className="rounded-lg border border-rose-500/25 bg-rose-500/10 p-2 text-center">
-            <p className="font-mono text-base font-bold text-rose-600 dark:text-rose-300 tabular-nums">
+            <p className="font-mono text-base font-bold text-rose-700 dark:text-rose-300 tabular-nums">
               {securityOverview.failedVerification}
             </p>
             <p className="text-[9px] text-muted-foreground leading-tight">Failed</p>
@@ -238,7 +238,7 @@ export function CommandCenterRightPanel({
           <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Recent Alerts
           </p>
-          <span className="font-mono text-[9px] text-rose-500 dark:text-rose-400">
+          <span className="font-mono text-[9px] text-rose-700 dark:text-rose-400">
             {recentAlerts.length} active log{recentAlerts.length === 1 ? "" : "s"}
           </span>
         </div>
@@ -258,7 +258,7 @@ export function CommandCenterRightPanel({
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="inline-flex items-center gap-1 font-mono text-[9px] font-bold uppercase tracking-tight text-foreground">
-                      <ShieldAlert className="size-3 text-rose-500 shrink-0" />
+                      <ShieldAlert className="size-3 text-rose-700 dark:text-rose-400 shrink-0" />
                       {alert.category}
                     </span>
                     <span className="font-mono text-[9px] text-muted-foreground">
@@ -359,11 +359,11 @@ export function CommandCenterRightPanel({
         )}
         <div className="flex items-center justify-between pt-1 text-[9px] font-mono text-muted-foreground">
           <span className="inline-flex items-center gap-1">
-            <ShieldCheck className="size-3 text-emerald-400" />
+            <ShieldCheck className="size-3 text-emerald-700 dark:text-emerald-400" />
             TLS Telemetry Active
           </span>
           <span className="inline-flex items-center gap-1">
-            <Radio className="size-3 text-cyan-400" />
+            <Radio className="size-3 text-cyan-700 dark:text-cyan-400" />
             <Wrench className="size-2.5 opacity-60" />
             Sync OK
           </span>

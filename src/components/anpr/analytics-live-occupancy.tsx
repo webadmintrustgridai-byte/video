@@ -487,7 +487,7 @@ export function VehicleOccupancySection({
                       </p>
                     </div>
                     <div className="text-right shrink-0 ml-2">
-                      <span className="font-mono font-bold text-purple-400">
+                      <span className="font-mono font-bold text-purple-700 dark:text-purple-400">
                         {rv.visitCount}× visits
                       </span>
                       <p className="font-mono text-[10px] text-muted-foreground">
@@ -535,7 +535,7 @@ export function RealTimeMonitoringSection({
       <div className="flex flex-col gap-3 border-b border-border/70 pb-3.5 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Radio className="size-4 text-emerald-400 animate-pulse" aria-hidden="true" />
+            <Radio className="size-4 text-emerald-700 dark:text-emerald-400 animate-pulse" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-foreground sm:text-base">
               Real-Time Monitoring Dashboard
             </h2>
@@ -543,7 +543,7 @@ export function RealTimeMonitoringSection({
               variant="outline"
               className={`font-mono text-[10px] ${
                 isRealtimeConnected
-                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                   : "border-primary/40 bg-primary/10 text-primary"
               }`}
             >
@@ -565,7 +565,7 @@ export function RealTimeMonitoringSection({
             </span>
           </div>
           <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10 px-3 py-1.5">
-            <ParkingCircle className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+            <ParkingCircle className="size-3.5 text-emerald-700 dark:text-emerald-400" />
             <span className="text-[11px] text-emerald-800 dark:text-emerald-200/80">
               Currently Inside:
             </span>
@@ -595,7 +595,7 @@ export function RealTimeMonitoringSection({
         {/* Latest Entry Feed */}
         <div className="rounded-lg border border-border/70 bg-ops-panel/50 p-3.5 space-y-2.5">
           <div className="flex items-center justify-between border-b border-border/60 pb-2">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
               <ArrowDownLeft className="size-3.5" />
               Latest Vehicle Entries
             </span>
@@ -637,7 +637,7 @@ export function RealTimeMonitoringSection({
                       <div className="flex items-center gap-1.5">
                         <span
                           className={`font-mono font-bold truncate ${
-                            item.isUnknownPlate ? "text-amber-400" : "text-foreground"
+                            item.isUnknownPlate ? "text-amber-700 dark:text-amber-400" : "text-foreground"
                           }`}
                         >
                           {item.plateNumber}
@@ -655,7 +655,7 @@ export function RealTimeMonitoringSection({
                       {formatLocalTimestamp(item.entryTimestamp, timezone)}
                     </p>
                     {item.confidence !== null && (
-                      <p className="text-[9px] text-emerald-400">{item.confidence}% OCR</p>
+                      <p className="text-[9px] text-emerald-700 dark:text-emerald-400">{item.confidence}% OCR</p>
                     )}
                   </div>
                 </div>
@@ -667,7 +667,7 @@ export function RealTimeMonitoringSection({
         {/* Latest Exit Feed */}
         <div className="rounded-lg border border-border/70 bg-ops-panel/50 p-3.5 space-y-2.5">
           <div className="flex items-center justify-between border-b border-border/60 pb-2">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-sky-400">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-400">
               <ArrowUpRight className="size-3.5" />
               Latest Vehicle Exits
             </span>
@@ -709,7 +709,7 @@ export function RealTimeMonitoringSection({
                       <div className="flex items-center gap-1.5">
                         <span
                           className={`font-mono font-bold truncate ${
-                            item.isUnknownPlate ? "text-amber-400" : "text-foreground"
+                            item.isUnknownPlate ? "text-amber-700 dark:text-amber-400" : "text-foreground"
                           }`}
                         >
                           {item.plateNumber}
@@ -727,7 +727,7 @@ export function RealTimeMonitoringSection({
                       {formatLocalTimestamp(item.exitTimestamp, timezone)}
                     </p>
                     {item.status === "UNMATCHED_EXIT" && (
-                      <p className="text-[9px] text-amber-300 flex items-center justify-end gap-0.5">
+                      <p className="text-[9px] text-amber-700 dark:text-amber-300 flex items-center justify-end gap-0.5">
                         <AlertTriangle className="size-2.5" /> No entry
                       </p>
                     )}

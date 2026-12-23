@@ -3,6 +3,8 @@
 // Phase 6: PWA Client Service & Offline Network Detector
 // ============================================================================
 
+import { useSyncExternalStore } from "react";
+
 export interface PwaStatus {
   isInstalled: boolean;
   canInstall: boolean;
@@ -12,6 +14,7 @@ export interface PwaStatus {
 }
 
 let deferredInstallPrompt: any = null;
+let workerReady = false;
 const listeners = new Set<(status: PwaStatus) => void>();
 
 function getPwaState(): PwaStatus {
@@ -29,7 +32,7 @@ function getPwaState(): PwaStatus {
     isInstalled: isStandalone,
     canInstall: Boolean(deferredInstallPrompt),
     isOnline,
-    serviceWorkerRegistered: false,
+    serviceWorkerRegistered: workerReady,
     notificationPermission,
   };
 }
@@ -68,17 +71,26 @@ export function registerServiceWorker(): void {
     notifyListeners();
   });
 
-  window.addEventListener("load", () => {
+  const register = () => {
     navigator.serviceWorker
       .register("/sw.js")
-      .then((reg) => {
-        currentStatus.serviceWorkerRegistered = true;
+      .then(() => {
+        workerReady = true;
         notifyListeners();
       })
       .catch((err) => {
         console.warn("ServiceWorker registration failed:", err);
       });
-  });
+  };
+  if (document.readyState === "complete") register();
+  else window.addEventListener("load", register, { once: true });
+}
+
+const subscribe = (onChange: () => void) => subscribeToPwaStatus(onChange);
+const readStatus = () => currentStatus;
+
+export function usePwaStatus(): PwaStatus {
+  return useSyncExternalStore(subscribe, readStatus, readStatus);
 }
 
 export async function promptPwaInstall(): Promise<boolean> {

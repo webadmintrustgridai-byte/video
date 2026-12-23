@@ -105,7 +105,7 @@ export function ANPRPipelineControls() {
         </p>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {/* Card 1: Frame Sampling & Motion Detection */}
         <div className="space-y-4 rounded-lg border border-border/80 bg-card p-5">
           <div className="flex items-center justify-between pb-1 border-b border-border/70">

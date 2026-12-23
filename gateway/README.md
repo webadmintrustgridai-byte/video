@@ -30,3 +30,19 @@ Then in Gatewatch **Camera Management** → **Add Camera**:
 - Select **RTSP via MediaMTX Gateway**
 - Enter stream path `cam-01` (or paste `rtsp://...`)
 - Choose output protocol **HLS** (`http://localhost:8888/cam-01/index.m3u8`) or **WebRTC** (`http://localhost:8889/cam-01/whep`).
+
+
+## Phone cameras
+
+The `/capture` page publishes to `http(s)://<gateway>:8889/mobile/<location code>/<phone id>/whip`.
+Live Monitoring asks the control API (`:9997`) which phones are streaming.
+
+- **HTTPS is required on phones.** Browsers allow the camera only on secure pages, and a secure page
+  cannot call an `http://` gateway. Put the gateway behind a certificate.
+- **Control API access.** MediaMTX normally answers its control API only on the same computer. If
+  the app says the gateway is not reachable while video works, allow the control room's address
+  under `authInternalUsers`. Do not open the API to the internet.
+- **Before public use, require a sign-in for publishing and viewing.** The sample configuration lets
+  anyone who can reach the gateway do both.
+
+This has not been tested with a running gateway yet.

@@ -1,0 +1,436 @@
+import { Plus, UserRound } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { normalizePlateKey } from "@/lib/anpr/analytics-engine";
+import { isDemoSite } from "@/lib/anpr/demo-sites";
+import { useRecordsDb } from "@/lib/anpr/records-db";
+import { WEEKDAYS } from "@/lib/anpr/crowd-engine";
+import { useFacilities } from "@/lib/anpr/facility-context";
+import { useRegistry } from "@/lib/anpr/registry-context";
+import { useSettings } from "@/lib/anpr/settings-context";
+import { useSiteOps } from "@/lib/anpr/site-ops-context";
+import {
+  checkInVisitor,
+  checkOutVisitor,
+  denyVisitor,
+  isOverstaying,
+  KYC_LABEL,
+  visitorCounts,
+  visitorWeekMatrix,
+  type VisitorRecord,
+  type VisitorStatus,
+} from "@/lib/anpr/visitor-engine";
+import { DemoDataBar } from "./demo-data-bar";
+import { HeatmapGrid } from "./heatmap-grid";
+import { opsPanel, opsSelect, opsTime, PageHeader, StatRow } from "./ops-ui";
+
+const STATUS_LABEL: Record<VisitorStatus, string> = {
+  expected: "Expected",
+  inside: "Inside",
+  left: "Left",
+  denied: "Denied",
+};
+const FILTERS: Array<VisitorStatus | "all"> = ["all", "expected", "inside", "left", "denied"];
+const PAGE = 25;
+
+export function VisitorsTab({
+  searchTerm,
+  onOpenKyc,
+}: {
+  searchTerm: string;
+  onOpenKyc: () => void;
+}) {
+  const { visitors: all, changeVisitor } = useSiteOps();
+  const { facilities, selectedFacility } = useFacilities();
+  const { blacklist, visits } = useRegistry();
+  const { config } = useSettings();
+  const timeZone = config.timezone || "Asia/Kolkata";
+  const [filter, setFilter] = useState<VisitorStatus | "all">("all");
+  const [limit, setLimit] = useState(PAGE);
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [denying, setDenying] = useState<VisitorRecord | null>(null);
+
+  const visitors = useMemo(
+    () => (selectedFacility ? all.filter((v) => v.facilityId === selectedFacility.id) : all),
+    [all, selectedFacility],
+  );
+  const counts = visitorCounts(visitors, timeZone);
+  const week = useMemo(() => visitorWeekMatrix(visitors, timeZone), [visitors, timeZone]);
+  const needle = searchTerm.trim().toLowerCase();
+  const rows = visitors
+    .filter((v) => filter === "all" || v.status === filter)
+    .filter((v) =>
+      [v.name, v.phone, v.company, v.host, v.vehicleNumber].some((t) =>
+        t.toLowerCase().includes(needle),
+      ),
+    )
+    .sort((a, b) => (b.checkInAt ?? b.expectedAt).localeCompare(a.checkInAt ?? a.expectedAt));
+
+  const report = async (saving: Promise<string | null>, done: string) => {
+    const error = await saving;
+    if (error) toast.error(error);
+    else toast.success(done);
+    return !error;
+  };
+
+  /** Where the gate cameras last saw this visitor's vehicle. */
+  function vehicleSeen(v: VisitorRecord): string | null {
+    const plate = normalizePlateKey(v.vehicleNumber);
+    if (!plate) return null;
+    const visit = visits.find((x) => normalizePlateKey(x.plateNumber) === plate);
+    return visit
+      ? `vehicle at ${visit.exitCameraName ?? visit.entryCameraName}, ${opsTime(visit.exitTimestamp ?? visit.entryTimestamp)}`
+      : "vehicle not seen by a camera";
+  }
+
+  return (
+    <div className="space-y-5" aria-label="Visitor Tracking">
+      <PageHeader
+        title="Visitor Tracking"
+        description="Who is expected, who is inside and who has left."
+        action={
+          <Button
+            type="button"
+            disabled={facilities.length === 0}
+            onClick={() => setIsAddOpen(true)}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            Register visitor
+          </Button>
+        }
+      />
+      <DemoDataBar />
+
+      <StatRow
+        label="Visitor figures"
+        stats={[
+          { label: "Expected", value: counts.expected },
+          { label: "Inside now", value: counts.inside },
+          { label: "Checked in", value: counts.checkedInToday, note: "today" },
+          { label: "Checked out", value: counts.checkedOutToday, note: "today" },
+          { label: "Denied", value: counts.denied, note: "today" },
+          {
+            label: "Overstaying",
+            value: counts.overstaying,
+            note: "over 8 hours",
+            alert: counts.overstaying > 0,
+          },
+        ]}
+      />
+
+      <section aria-label="Visitor list" className={opsPanel}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Visitors</h2>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+            {FILTERS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={filter === f}
+                onClick={() => setFilter(f)}
+                className={`min-h-8 rounded-md border px-2.5 text-xs font-medium ${
+                  filter === f
+                    ? "border-primary bg-primary/15 text-foreground"
+                    : "border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {f === "all" ? "All" : STATUS_LABEL[f]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {rows.length === 0 ? (
+          <div className="py-10 text-center">
+            <UserRound className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
+            <p className="mt-2 text-sm text-muted-foreground">
+              {visitors.length > 0
+                ? "No visitor matches this filter."
+                : facilities.length === 0
+                  ? "Add a location first, then register visitors."
+                  : "No visitors registered yet."}
+            </p>
+          </div>
+        ) : (
+          <ul className="mt-3 divide-y divide-border">
+            {rows.slice(0, limit).map((v) => {
+              const seen = vehicleSeen(v);
+              return (
+                <li
+                  key={v.id}
+                  className="grid gap-2 py-3 text-sm md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,1fr)_16rem] md:items-center"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">
+                      {v.name}
+                      {v.demo && <span className="ml-2 text-xs text-muted-foreground">Demo</span>}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {[v.company, `••••••${v.phone.slice(-4)}`].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate">
+                      {v.purpose}, meeting {v.host}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {[
+                        !selectedFacility && facilities.find((f) => f.id === v.facilityId)?.name,
+                        v.vehicleNumber,
+                        seen,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  <div>
+                    <p
+                      className={
+                        isOverstaying(v) || v.status === "denied"
+                          ? "font-medium text-orange-700 dark:text-orange-300"
+                          : "font-medium"
+                      }
+                    >
+                      {isOverstaying(v) ? "Overstaying" : STATUS_LABEL[v.status]}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {v.status === "denied"
+                        ? v.deniedReason
+                        : v.checkInAt
+                          ? `in ${opsTime(v.checkInAt)}${v.checkOutAt ? `, out ${opsTime(v.checkOutAt)}` : ""}`
+                          : `due ${opsTime(v.expectedAt)}`}
+                    </p>
+                    <p className="text-xs text-muted-foreground">ID: {KYC_LABEL[v.kyc.status]}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 md:justify-end">
+                    {v.status === "expected" && (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() =>
+                            void report(
+                              changeVisitor(v.id, (x) => checkInVisitor(x, blacklist)),
+                              `${v.name} checked in`,
+                            )
+                          }
+                        >
+                          Check in
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setDenying(v)}
+                        >
+                          Deny
+                        </Button>
+                      </>
+                    )}
+                    {v.status === "inside" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          void report(
+                            changeVisitor(v.id, (x) => checkOutVisitor(x)),
+                            `${v.name} checked out`,
+                          )
+                        }
+                      >
+                        Check out
+                      </Button>
+                    )}
+                    {(v.status === "expected" || v.status === "inside") &&
+                      v.kyc.status !== "id_seen" && (
+                        <Button type="button" size="sm" variant="ghost" onClick={onOpenKyc}>
+                          Check ID
+                        </Button>
+                      )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {rows.length > limit && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => setLimit(limit + PAGE)}>
+            Show more ({rows.length - limit})
+          </Button>
+        )}
+      </section>
+
+      {week.some((row) => row.some((n) => n > 0)) && (
+        <section aria-label="Arrival heatmap" className={opsPanel}>
+          <h2 className="text-base font-semibold">When visitors arrive</h2>
+          <p className="mb-3 text-sm text-muted-foreground">Check-ins by day and hour.</p>
+          <HeatmapGrid
+            label="Visitor check-ins by weekday and hour"
+            unit="check-ins"
+            rows={WEEKDAYS.map((name, i) => ({ name, values: week[i]! }))}
+          />
+        </section>
+      )}
+
+      <AddVisitorDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
+      <Dialog open={Boolean(denying)} onOpenChange={(open) => !open && setDenying(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Deny entry</DialogTitle>
+            <DialogDescription>{denying?.name}</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const reason = String(new FormData(event.currentTarget).get("reason") ?? "");
+              const { id, name } = denying!;
+              void report(
+                changeVisitor(id, (x) => denyVisitor(x, reason)),
+                `${name} denied`,
+              ).then((saved) => saved && setDenying(null));
+            }}
+          >
+            <div className="space-y-1">
+              <Label htmlFor="deny-reason">Reason</Label>
+              <Input id="deny-reason" name="reason" required />
+            </div>
+            <Button type="submit" variant="destructive" className="w-full">
+              Deny entry
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function AddVisitorDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { addVisitor } = useSiteOps();
+  const db = useRecordsDb();
+  const { facilities, selectedFacility } = useFacilities();
+  const [chosenSite, setChosenSite] = useState("");
+  // A real location comes first, so a real visitor is not filed under a sample.
+  const siteId =
+    chosenSite ||
+    (selectedFacility ?? facilities.find((f) => !isDemoSite(f)) ?? facilities[0])?.id ||
+    "";
+  const isSample = isDemoSite({ id: siteId });
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "");
+    const when = text("expectedAt");
+    const problem = await addVisitor({
+      name: text("name"),
+      phone: text("phone"),
+      company: text("company"),
+      purpose: text("purpose"),
+      host: text("host"),
+      vehicleNumber: text("vehicleNumber"),
+      facilityId: text("facilityId"),
+      expectedAt: (when ? new Date(when) : new Date()).toISOString(),
+    });
+    setError(problem);
+    if (!problem) onOpenChange(false);
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setError(null);
+        setChosenSite("");
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Register visitor</DialogTitle>
+          <DialogDescription>
+            {isSample
+              ? "Sample location: this visitor stays in this browser and is removed with the demo data."
+              : db
+                ? `These details are saved in ${db.name}.`
+                : "Details are saved in this browser only, until Google Sheets is connected."}
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(
+              [
+                ["name", "Visitor name", "text", true],
+                ["phone", "Mobile number", "tel", true],
+                ["company", "Company", "text", false],
+                ["host", "Meeting", "text", true],
+                ["purpose", "Purpose", "text", true],
+                ["vehicleNumber", "Vehicle number", "text", false],
+              ] as const
+            ).map(([name, label, type, required]) => (
+              <div key={name} className="space-y-1">
+                <Label htmlFor={`visitor-${name}`}>
+                  {label}
+                  {!required && (
+                    <span className="font-normal text-muted-foreground"> (optional)</span>
+                  )}
+                </Label>
+                <Input id={`visitor-${name}`} name={name} type={type} required={required} />
+              </div>
+            ))}
+            <div className="space-y-1">
+              <Label htmlFor="visitor-site">Location</Label>
+              <select
+                id="visitor-site"
+                name="facilityId"
+                className={opsSelect}
+                value={siteId}
+                onChange={(e) => setChosenSite(e.target.value)}
+              >
+                {facilities.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="visitor-when">
+                Expected at
+                <span className="font-normal text-muted-foreground"> (empty means now)</span>
+              </Label>
+              <Input id="visitor-when" name="expectedAt" type="datetime-local" />
+            </div>
+          </div>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <Button type="submit" className="w-full">
+            Register visitor
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

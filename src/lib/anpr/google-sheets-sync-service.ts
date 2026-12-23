@@ -4,7 +4,8 @@
 // ============================================================================
 
 import { useEffect, useState } from "react";
-import { getEnvAppsScriptConfig, isValidAppsScriptUrl } from "./apps-script-client";
+import { isValidAppsScriptUrl, readSavedAppsScriptConfig } from "./apps-script-client";
+import { noteSheetRefusal, readSheetSession } from "./sheet-session";
 import type { DetectionRecord } from "./anpr-types";
 import type {
   BarrierGateState,
@@ -83,24 +84,6 @@ const ACTION_PAYLOAD_KEYS: Record<SyncQueueItem["action"], string> = {
   syncBarrierGate: "gate",
   syncSecurityAudit: "audit",
 };
-
-function readSavedAppsScriptConfig(): { webAppUrl: string; apiKey: string } {
-  const envCfg = getEnvAppsScriptConfig();
-  if (typeof window === "undefined") return envCfg;
-  try {
-    const raw = window.localStorage.getItem("gatewatch_p2_apps_script_v1");
-    if (raw) {
-      const parsed = JSON.parse(raw) as { webAppUrl?: string; apiKey?: string };
-      return {
-        webAppUrl: (parsed.webAppUrl || envCfg.webAppUrl).trim(),
-        apiKey: (parsed.apiKey ?? envCfg.apiKey).trim(),
-      };
-    }
-  } catch {
-    // Ignore storage read failure
-  }
-  return envCfg;
-}
 
 export interface GoogleSheetsSyncState {
   isConfigured: boolean;
@@ -248,9 +231,11 @@ export class GoogleSheetsSyncService {
       return false; // Skip network call if not configured
     }
 
+    const session = readSheetSession(targetUrl)?.session;
     const body = {
       action,
       apiKey: config.apiKey,
+      ...(session ? { session } : {}),
       ...payload,
     };
 
@@ -272,6 +257,7 @@ export class GoogleSheetsSyncService {
 
       const envelope = (await res.json()) as { ok?: boolean; success?: boolean; error?: string };
       if (envelope.ok === false || envelope.success === false) {
+        noteSheetRefusal(envelope.error);
         throw new Error(envelope.error || "Google Apps Script rejected operation.");
       }
 
@@ -291,6 +277,8 @@ export class GoogleSheetsSyncService {
       return this.activeProcessPromise;
     }
     if (this.queue.length === 0) return;
+    // Offline, keep everything waiting. Trying anyway would use up the retries and drop records.
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
 
     this.activeProcessPromise = this.executeQueueProcessing();
     return this.activeProcessPromise;
@@ -329,6 +317,12 @@ export class GoogleSheetsSyncService {
           this.lastSyncTimestamp = new Date().toISOString();
           this.lastErrorMessage = null;
           this.persistQueue();
+        } else if (/role does not allow/.test(this.lastErrorMessage ?? "")) {
+          // Trying again cannot help, and it would hold up everything behind it.
+          this.queue.shift();
+          this.persistQueue();
+        } else if (this.lastErrorMessage === "Sign in again") {
+          break; // Kept until someone signs in
         } else {
           current.retryCount += 1;
           if (current.retryCount >= 5) {

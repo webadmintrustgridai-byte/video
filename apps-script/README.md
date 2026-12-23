@@ -1,32 +1,66 @@
-# Gatewatch Google Apps Script Backend
+# Google Sheets as the Gatewatch database
 
-`Code.gs` v5.5.0 is a single-operator backend for the Gatewatch vehicle-intelligence dashboard. It stores records in Google Sheets, with rolling health and report snapshots in Script Properties. It does not create application accounts or role tiers.
+[`Code.gs`](./Code.gs) (v7.0.0) lets Gatewatch keep its records in a Google Sheet. No other server or database is needed.
 
-## Data kept by the script
+## What goes in the sheet
 
-The script provisions five tabs and migrates recognized legacy records:
+| Tab                   | What it holds                                               |
+| --------------------- | ----------------------------------------------------------- |
+| `VEHICLES`            | Known vehicles, tags and the watchlist                      |
+| `VEHICLE_MOVEMENTS`   | Entries, exits and number plate readings                    |
+| `VIDEO_EVIDENCE`      | Details of saved photos and videos (files go to Drive)      |
+| `CAMERAS_AND_GATES`   | Cameras, their health, and gate status                      |
+| `SECURITY_AND_ALERTS` | Incidents, alerts and the activity log                      |
+| `LOCATIONS`           | Your sites and which cameras belong to them (needs sign-in) |
+| `CROWD_ZONES`         | Areas with a people limit (needs sign-in)                   |
+| `CROWD_COUNTS`        | People counts, newest 20,000 kept (needs sign-in)           |
+| `VISITORS`            | Visitors and their ID checks (needs sign-in)                |
+| `STAFF`               | Who may sign in, their role and locations                   |
 
-1. `VEHICLES` — vehicle master data, tags, and blacklist status.
-2. `VEHICLE_MOVEMENTS` — visits, detections, and movement history.
-3. `VIDEO_EVIDENCE` — captured media metadata and Drive references.
-4. `CAMERAS_AND_GATES` — camera configuration, health, and gate status.
-5. `SECURITY_AND_ALERTS` — incidents, alerts, and operator audit events.
+Do not rename tabs or reorder columns.
 
-Daily/weekly reports, currently parked snapshots, camera health history, KPI cards, and system logs are stored in Script Properties. Data retention limits and supported actions are implemented in `Code.gs`.
+Sample (demo) sites, zones and visitors are never sent to the sheet.
 
-## Deploy
+## Set it up
 
-1. Create a Google Sheet for the Gatewatch database.
-2. Open **Extensions → Apps Script**, replace the editor contents with [`Code.gs`](./Code.gs), and save.
-3. Run `initializeDatabase()` once from the Apps Script editor and authorize the requested Google Sheets permissions.
-4. Deploy as a **Web app**, executing as the sheet owner. For a single-operator installation, restrict access to the operator's Google account (or the operator's Workspace organization); avoid public access.
-5. Copy the deployed `/exec` URL into the dashboard's **Gateway & Google Sheets** settings, or set `VITE_APPS_SCRIPT_URL` in the local environment.
-6. Confirm the connection from the dashboard and check the returned health status.
+1. Create a Google Sheet, or open the one Gatewatch already uses. If it has data, make a copy first (**File → Make a copy**).
+2. Choose **Extensions → Apps Script**. Replace everything in the editor with [`Code.gs`](./Code.gs) and save.
+3. Choose `initializeDatabase`, press **Run**, and allow the permissions Google asks for.
+4. Choose **Deploy → New deployment → Web app**. Set **Execute as** to _Me_ and **Who has access** to _Anyone_. If it is already deployed, choose **Manage deployments → Edit → New version** instead, so the address stays the same.
+5. In Gatewatch, open **System & Tools → Google Sheets & Video**, paste the web app address and press **Save**.
+6. When every link you use has the newest version of the app, go back to Apps Script, choose `createAdminCode` and press **Run**. The one-time code is in the **Execution log**.
+7. Open Gatewatch and press **Sign in** at the top. Choose **I have a code**, enter the admin email (`FIRST_ADMIN_EMAIL` in the code) and the one-time code, and choose a password.
+8. If this browser already has your own locations or visitors, press **Move to Google Sheets** in the message at the top.
 
-The browser client sends POST requests as `text/plain;charset=utf-8` to avoid Apps Script's unsupported JSON preflight behavior.
+**Step 6 switches sign-in on for everyone.** From then on, an older version of the app can no longer read or save anything in this sheet.
 
-## Access and credentials
+## Staff
 
-If `API_KEY` is configured in Apps Script Script Properties, requests must include the same key. A key placed in a `VITE_*` setting is shipped to the browser and is therefore visible to users; it is not a secure boundary. Keep the web app restricted to the intended Google account, and use a server-side proxy if the API must be exposed beyond that account.
+The admin manages everyone under **System & Tools → Staff**.
 
-The script does not add spreadsheet collaborators. Review the sheet's existing sharing settings and the web-app deployment access separately; Apps Script does not automatically revoke existing editors.
+| Role       | What they can do                                                                             |
+| ---------- | -------------------------------------------------------------------------------------------- |
+| Admin      | Everything: locations, cameras, settings and staff                                           |
+| Supervisor | Incidents, watchlist, vehicle list, reports and gate control                                 |
+| Operator   | Watch cameras, check number plates, look up vehicles, register visitors, mark alerts as seen |
+
+- **Add a person:** enter their name, email and role. Give them the one-time code shown; they choose their own password. Tick the locations they may use.
+- **Someone asks for access:** they appear as _Waiting for your approval_. Choose a role and press **Approve** to get their code.
+- **Forgotten password:** press **New code**. The old password stops working.
+- **Someone leaves:** press **Switch off**. They are signed out at once.
+- **The admin forgets the password:** run `createAdminCode` again.
+
+Visitors and vehicle owners do not have accounts.
+
+## Good to know
+
+- **Keep the spreadsheet private.** Anyone who can edit it can change the `STAFF` tab and read every record. Share the app, not the sheet.
+- Passwords are not stored, only a one-way code of them. Five wrong tries lock an account for 15 minutes. People are signed out after 12 hours. This is weaker than a dedicated sign-in service: there is no two-step check, and no email is sent.
+- The script checks the person and their role on every request. Hidden menus in the app are only for convenience.
+- _Anyone_ in step 4 is needed because the app calls the script without a Google login; sign-in is what keeps others out.
+- Locations, crowd counts and visitors are shared between computers. Vehicles, the watchlist, movements and alerts are saved to the sheet, but each browser shows only its own.
+- Before sign-in is switched on, `API_KEY` in **Project Settings → Script Properties** (16 characters or more) can protect the sheet with one shared key. It is not used once sign-in is on.
+- The script checks the rules again before saving: one open visit per mobile number, no check-in for a watchlisted vehicle, only the last 4 characters of an ID, and no overwriting someone else's newer change.
+- Other computers' changes appear within about five minutes, or straight away when you return to the window.
+- **Remove unwanted tabs:** choose `removeUnusedTabs` and press **Run**. It deletes old Gatewatch tabs that have no records, and an empty `Sheet1`. The **Execution log** lists what it removed and what it kept. Old tabs with records, and tabs Gatewatch did not make, stay; delete those yourself if you do not need them.
+- Google limits how much a script can do each day. This suits a few sites and staff; move to a full database if it becomes slow.

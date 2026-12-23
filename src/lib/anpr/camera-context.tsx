@@ -11,12 +11,17 @@ import {
 import { toast } from "sonner";
 
 import {
+  APPS_SCRIPT_CHANGED,
   AppsScriptClient,
   getEnvAppsScriptConfig,
   isValidAppsScriptUrl,
   type AppsScriptHealthResponse,
 } from "./apps-script-client";
-import { createInitialHealth, evaluateCameraHealthTick } from "./camera-health-engine";
+import {
+  createInitialHealth,
+  evaluateCameraHealthTick,
+  isRepeatCameraAlert,
+} from "./camera-health-engine";
 import { createDefaultCameras, EXTRA_FLEET_CAMERAS } from "./default-cameras";
 import { DEFAULT_GATEWAY_CONFIG } from "./gateway";
 import type {
@@ -261,6 +266,7 @@ export function CameraPlatformProvider({
   useEffect(() => {
     if (!hydrated) return;
     safeWriteJson(STORAGE_KEYS.APPS_SCRIPT, appsScriptConfig);
+    window.dispatchEvent(new Event(APPS_SCRIPT_CHANGED));
   }, [appsScriptConfig, hydrated]);
 
   // Revoke object URLs on provider unmount
@@ -321,7 +327,14 @@ export function CameraPlatformProvider({
     }
   }, [hydrated, appsScriptConfig.webAppUrl, syncFromAppsScript]);
 
+  const alertsRef = useRef(alerts);
+  useEffect(() => {
+    alertsRef.current = alerts;
+  }, [alerts]);
+
   const emitAlert = useCallback((alert: CameraAlert) => {
+    if (isRepeatCameraAlert(alert, alertsRef.current)) return;
+    alertsRef.current = [alert, ...alertsRef.current].slice(0, 100);
     setAlerts((prev) => [alert, ...prev].slice(0, 100));
 
     if (alert.eventType === "offline" || alert.eventType === "error") {

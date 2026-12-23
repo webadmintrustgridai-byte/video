@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import type {
   FacilityCategory,
@@ -22,11 +23,15 @@ import type {
   ManufacturingFacility,
   VideoSourceConfig,
 } from "@/lib/anpr/facility-types";
+import { inScope, type CameraScope } from "@/lib/anpr/location-scope";
+import { TAB_NEEDS } from "@/lib/anpr/menu-guide";
+import { newUuid } from "@/lib/anpr/uuid";
+import { IndiaMap, type MapSite } from "./india-map";
 import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
 
 type PlatformSubTab = "calendar" | "heatmap" | "facilities" | "master";
 
-const EMPTY_FACILITY: ManufacturingFacility = {
+export const EMPTY_FACILITY: ManufacturingFacility = {
   id: "",
   facilityId: "",
   name: "",
@@ -63,14 +68,23 @@ function startOfWeek(date: Date) {
 }
 
 function sameDay(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
 }
 
 export function FacilityMonitoringPlatform({
   initialSubTab = "calendar",
+  cameraScope = null,
+  mapSites = [],
 }: {
   initialSubTab?: PlatformSubTab;
+  cameraScope?: CameraScope;
+  mapSites?: MapSite[];
 }) {
+  const { hasPermission } = useAuth();
   const [subTab, setSubTab] = useState<PlatformSubTab>(initialSubTab);
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [year, setYear] = useState(() => new Date().getFullYear());
@@ -102,7 +116,11 @@ export function FacilityMonitoringPlatform({
   });
 
   const { facilities, createFacility, updateFacility, deleteFacility } = useFacilities();
-  const { evidenceList } = useVideoEvidence();
+  const { evidenceList: allEvidence } = useVideoEvidence();
+  const evidenceList = useMemo(
+    () => allEvidence.filter((e) => inScope(cameraScope, e.cameraId)),
+    [allEvidence, cameraScope],
+  );
 
   const filteredFacilities = facilities.filter((facility) =>
     `${facility.name} ${facility.companyName} ${facility.city} ${facility.facilityId}`
@@ -111,7 +129,9 @@ export function FacilityMonitoringPlatform({
   );
 
   const selectedFacility =
-    filteredFacilities.find((item) => item.id === selectedFacilityId) ?? filteredFacilities[0] ?? null;
+    filteredFacilities.find((item) => item.id === selectedFacilityId) ??
+    filteredFacilities[0] ??
+    null;
 
   const weekDays = useMemo(
     () =>
@@ -136,7 +156,8 @@ export function FacilityMonitoringPlatform({
     setEditing(false);
     setDraft({
       ...EMPTY_FACILITY,
-      id: makeId("FAC"),
+      // Supabase stores this column as a UUID.
+      id: newUuid(),
       facilityId: `MF-${String(facilities.length + 1).padStart(4, "0")}`,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -145,7 +166,11 @@ export function FacilityMonitoringPlatform({
 
   const openEdit = (facility: ManufacturingFacility) => {
     setEditing(true);
-    setDraft({ ...facility, locations: [...facility.locations], videoSources: [...facility.videoSources] });
+    setDraft({
+      ...facility,
+      locations: [...facility.locations],
+      videoSources: [...facility.videoSources],
+    });
   };
 
   const saveFacility = async () => {
@@ -215,7 +240,10 @@ export function FacilityMonitoringPlatform({
           </p>
         </div>
         <nav className="flex flex-wrap gap-1 rounded-lg border border-border/80 bg-ops-panel p-1">
-          {SUB_TABS.map((tab) => {
+          {SUB_TABS.filter((tab) => {
+            const needs = tab.id === "facilities" || tab.id === "master" ? TAB_NEEDS[tab.id] : null;
+            return !needs || hasPermission(needs);
+          }).map((tab) => {
             const Icon = tab.icon;
             return (
               <button
@@ -250,7 +278,9 @@ export function FacilityMonitoringPlatform({
               <p className="text-sm font-semibold">
                 {weekDays[0].toLocaleDateString()} – {weekDays[6].toLocaleDateString()}
               </p>
-              <p className="text-[10px] text-muted-foreground">Actual recorded evidence timestamps</p>
+              <p className="text-[10px] text-muted-foreground">
+                Actual recorded evidence timestamps
+              </p>
             </div>
             <Button
               variant="outline"
@@ -274,8 +304,12 @@ export function FacilityMonitoringPlatform({
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold">{day.toLocaleDateString(undefined, { weekday: "short" })}</span>
-                    <Badge variant="outline" className="font-mono text-[9px]">{records.length}</Badge>
+                    <span className="text-xs font-semibold">
+                      {day.toLocaleDateString(undefined, { weekday: "short" })}
+                    </span>
+                    <Badge variant="outline" className="font-mono text-[9px]">
+                      {records.length}
+                    </Badge>
                   </div>
                   <p className="mt-1 font-mono text-lg font-bold">{day.getDate()}</p>
                   <div className="mt-3 space-y-2">
@@ -285,9 +319,14 @@ export function FacilityMonitoringPlatform({
                         type="button"
                         className="block w-full rounded-md border border-border/60 bg-muted/40 px-2 py-1.5 text-left"
                       >
-                        <span className="block truncate text-[10px] font-semibold">{record.cameraName}</span>
+                        <span className="block truncate text-[10px] font-semibold">
+                          {record.cameraName}
+                        </span>
                         <span className="block text-[9px] text-muted-foreground">
-                          {new Date(record.capturedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          {new Date(record.capturedAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
                         </span>
                       </button>
                     ))}
@@ -310,12 +349,19 @@ export function FacilityMonitoringPlatform({
               <p className="text-xs text-muted-foreground">One row per day, 24 hourly cells</p>
             </div>
             <div className="flex items-center gap-1">
-              <Button variant="outline" size="sm" onClick={() => setYear((value) => value - 1)}>−</Button>
-              <Badge variant="outline" className="font-mono">{year}</Badge>
-              <Button variant="outline" size="sm" onClick={() => setYear((value) => value + 1)}>+</Button>
+              <Button variant="outline" size="sm" onClick={() => setYear((value) => value - 1)}>
+                −
+              </Button>
+              <Badge variant="outline" className="font-mono">
+                {year}
+              </Badge>
+              <Button variant="outline" size="sm" onClick={() => setYear((value) => value + 1)}>
+                +
+              </Button>
             </div>
           </div>
-          {evidenceList.filter((item) => new Date(item.capturedAt).getFullYear() === year).length === 0 ? (
+          {evidenceList.filter((item) => new Date(item.capturedAt).getFullYear() === year)
+            .length === 0 ? (
             <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
               No video activity records are available for {year}.
             </div>
@@ -329,16 +375,23 @@ export function FacilityMonitoringPlatform({
                   const dayCells = heatmapHours.filter((cell) => cell.date === dateKey);
                   if (dayCells.length === 0) return null;
                   return (
-                    <div key={dateKey} className="grid grid-cols-[68px_repeat(24,minmax(18px,1fr))] gap-1">
+                    <div
+                      key={dateKey}
+                      className="grid grid-cols-[68px_repeat(24,minmax(18px,1fr))] gap-1"
+                    >
                       <span className="text-[9px] text-muted-foreground">
                         {date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                       </span>
                       {Array.from({ length: 24 }, (_, hour) => {
                         const count = dayCells.find((cell) => cell.hour === hour)?.count ?? 0;
                         const level =
-                          count === 0 ? "bg-slate-100 dark:bg-secondary/40" :
-                          count < 2 ? "bg-teal-200 dark:bg-teal-500/30" :
-                          count < 5 ? "bg-teal-400" : "bg-teal-700";
+                          count === 0
+                            ? "bg-slate-100 dark:bg-secondary/40"
+                            : count < 2
+                              ? "bg-teal-200 dark:bg-teal-500/30"
+                              : count < 5
+                                ? "bg-teal-400"
+                                : "bg-teal-700";
                         return (
                           <button
                             key={hour}
@@ -376,66 +429,56 @@ export function FacilityMonitoringPlatform({
                   type="button"
                   onClick={() => setSelectedFacilityId(facility.id)}
                   className={`w-full rounded-lg border p-3 text-left ${
-                    selectedFacility?.id === facility.id ? "border-primary bg-primary/5" : "border-border/70"
+                    selectedFacility?.id === facility.id
+                      ? "border-primary bg-primary/5"
+                      : "border-border/70"
                   }`}
                 >
                   <p className="text-xs font-semibold">{facility.name}</p>
-                  <p className="mt-1 text-[10px] text-muted-foreground">{facility.address || facility.city}</p>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {facility.address || facility.city}
+                  </p>
                 </button>
               ))}
               {filteredFacilities.length === 0 && (
-                <p className="py-8 text-center text-xs text-muted-foreground">No facilities configured</p>
+                <p className="py-8 text-center text-xs text-muted-foreground">
+                  No facilities configured
+                </p>
               )}
             </div>
           </aside>
           <article className="min-h-[420px] overflow-hidden rounded-xl border border-border/80 bg-card">
             {selectedFacility ? (
               <>
-                <div className="relative h-72 overflow-hidden bg-slate-200 dark:bg-slate-900">
-                  <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(100,116,139,.25)_1px,transparent_1px),linear-gradient(90deg,rgba(100,116,139,.25)_1px,transparent_1px)] [background-size:32px_32px]" />
-                  {filteredFacilities
-                    .filter((item) => item.latitude != null && item.longitude != null)
-                    .map((facility, index) => {
-                      const lat = facility.latitude as number;
-                      const lng = facility.longitude as number;
-                      const left = 12 + (((lng + 180) / 360) % 0.76) * 76;
-                      const top = 12 + (((90 - lat) / 180) % 0.76) * 76;
-                      return (
-                        <button
-                          key={facility.id}
-                          type="button"
-                          onClick={() => setSelectedFacilityId(facility.id)}
-                          title={facility.name}
-                          className={`absolute flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white shadow-lg ${
-                            selectedFacility.id === facility.id ? "bg-primary" : "bg-slate-700"
-                          }`}
-                          style={{ left: `${left}%`, top: `${top}%` }}
-                        >
-                          <Building2 className="size-4 text-white" />
-                        </button>
-                      );
-                    })}
-                  {filteredFacilities.every((item) => item.latitude == null) && (
-                    <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
-                      Add coordinates in Master Data to place facility markers
-                    </div>
-                  )}
+                <div className="border-b border-border p-4">
+                  <IndiaMap
+                    sites={mapSites.filter((s) =>
+                      filteredFacilities.some((f) => f.id === s.facility.id),
+                    )}
+                    selectedId={null}
+                    onSelect={setSelectedFacilityId}
+                  />
                 </div>
                 <div className="grid gap-3 p-4 sm:grid-cols-2">
                   <div>
                     <h2 className="font-semibold">{selectedFacility.name}</h2>
                     <p className="mt-1 text-xs text-muted-foreground">{selectedFacility.address}</p>
                     <p className="mt-2 font-mono text-[10px] text-muted-foreground">
-                      {selectedFacility.latitude?.toFixed(5)}, {selectedFacility.longitude?.toFixed(5)}
+                      {selectedFacility.latitude?.toFixed(5)},{" "}
+                      {selectedFacility.longitude?.toFixed(5)}
                     </p>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="rounded-lg border border-border/70 p-2 text-center">
-                      <p className="font-mono text-lg font-bold">{selectedFacility.locations.length}</p>
+                      <p className="font-mono text-lg font-bold">
+                        {selectedFacility.locations.length}
+                      </p>
                       <p className="text-[10px] text-muted-foreground">Locations</p>
                     </div>
                     <div className="rounded-lg border border-border/70 p-2 text-center">
-                      <p className="font-mono text-lg font-bold">{selectedFacility.videoSources.length}</p>
+                      <p className="font-mono text-lg font-bold">
+                        {selectedFacility.videoSources.length}
+                      </p>
                       <p className="text-[10px] text-muted-foreground">Video Sources</p>
                     </div>
                   </div>
@@ -455,28 +498,42 @@ export function FacilityMonitoringPlatform({
           <aside className="space-y-3 rounded-xl border border-border/80 bg-card p-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Facilities</h2>
-              <Button size="sm" onClick={openNew}><Plus className="size-3.5" /> New</Button>
+              <Button size="sm" onClick={openNew}>
+                <Plus className="size-3.5" /> New
+              </Button>
             </div>
             <div className="space-y-2">
               {facilities.map((facility) => (
-                <div key={facility.id} className="flex items-center gap-2 rounded-lg border border-border/70 p-2">
-                  <button type="button" onClick={() => openEdit(facility)} className="min-w-0 flex-1 text-left">
+                <div
+                  key={facility.id}
+                  className="flex items-center gap-2 rounded-lg border border-border/70 p-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() => openEdit(facility)}
+                    className="min-w-0 flex-1 text-left"
+                  >
                     <p className="truncate text-xs font-semibold">{facility.name}</p>
-                    <p className="truncate text-[10px] text-muted-foreground">{facility.facilityId}</p>
+                    <p className="truncate text-[10px] text-muted-foreground">
+                      {facility.facilityId}
+                    </p>
                   </button>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
                     onClick={() => {
-                      if (window.confirm(`Delete ${facility.name}?`)) void deleteFacility(facility.id);
+                      if (window.confirm(`Delete ${facility.name}?`))
+                        void deleteFacility(facility.id);
                     }}
                   >
                     <Trash2 className="size-3.5 text-destructive" />
                   </Button>
                 </div>
               ))}
-              {facilities.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">No master records</p>}
+              {facilities.length === 0 && (
+                <p className="py-6 text-center text-xs text-muted-foreground">No master records</p>
+              )}
             </div>
           </aside>
 
@@ -488,55 +545,119 @@ export function FacilityMonitoringPlatform({
             ) : (
               <div className="space-y-5">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="text-xs font-medium">Facility ID
-                    <Input value={draft.facilityId} onChange={(event) => setDraft({ ...draft, facilityId: event.target.value })} />
+                  <label className="text-xs font-medium">
+                    Facility ID
+                    <Input
+                      value={draft.facilityId}
+                      onChange={(event) => setDraft({ ...draft, facilityId: event.target.value })}
+                    />
                   </label>
-                  <label className="text-xs font-medium">Facility Name
-                    <Input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+                  <label className="text-xs font-medium">
+                    Facility Name
+                    <Input
+                      value={draft.name}
+                      onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                    />
                   </label>
-                  <label className="text-xs font-medium">Manufacturing Company
-                    <Input value={draft.companyName} onChange={(event) => setDraft({ ...draft, companyName: event.target.value })} />
+                  <label className="text-xs font-medium">
+                    Manufacturing Company
+                    <Input
+                      value={draft.companyName}
+                      onChange={(event) => setDraft({ ...draft, companyName: event.target.value })}
+                    />
                   </label>
-                  <label className="text-xs font-medium">Facility Type
+                  <label className="text-xs font-medium">
+                    Facility Type
                     <select
                       value={draft.category}
-                      onChange={(event) => setDraft({ ...draft, category: event.target.value as FacilityCategory })}
+                      onChange={(event) =>
+                        setDraft({ ...draft, category: event.target.value as FacilityCategory })
+                      }
                       className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                     >
-                      {(["Manufacturing Facility", "Warehouse", "Production Unit", "Office", "Other"] as const).map((item) => (
+                      {(
+                        [
+                          "Manufacturing Facility",
+                          "Warehouse",
+                          "Production Unit",
+                          "Office",
+                          "Other",
+                        ] as const
+                      ).map((item) => (
                         <option key={item}>{item}</option>
                       ))}
                     </select>
                   </label>
-                  <label className="text-xs font-medium sm:col-span-2">Description
-                    <Input value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
+                  <label className="text-xs font-medium sm:col-span-2">
+                    Description
+                    <Input
+                      value={draft.description}
+                      onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+                    />
                   </label>
                 </div>
 
                 <div className="grid gap-3 border-t border-border/70 pt-4 sm:grid-cols-2">
                   <h3 className="sm:col-span-2 text-sm font-semibold">Geography &amp; Contact</h3>
-                  {(["country", "state", "city", "address", "contactName", "contactEmail", "contactPhone"] as const).map((field) => (
+                  {(
+                    [
+                      "country",
+                      "state",
+                      "city",
+                      "address",
+                      "contactName",
+                      "contactEmail",
+                      "contactPhone",
+                    ] as const
+                  ).map((field) => (
                     <label key={field} className="text-xs font-medium">
-                      {field.replace(/([A-Z])/g, " $1").replace(/^./, (letter) => letter.toUpperCase())}
+                      {field
+                        .replace(/([A-Z])/g, " $1")
+                        .replace(/^./, (letter) => letter.toUpperCase())}
                       <Input
                         value={draft[field]}
                         onChange={(event) => setDraft({ ...draft, [field]: event.target.value })}
                       />
                     </label>
                   ))}
-                  <label className="text-xs font-medium">Latitude
-                    <Input type="number" value={draft.latitude ?? ""} onChange={(event) => setDraft({ ...draft, latitude: event.target.value ? Number(event.target.value) : null })} />
+                  <label className="text-xs font-medium">
+                    Latitude
+                    <Input
+                      type="number"
+                      value={draft.latitude ?? ""}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          latitude: event.target.value ? Number(event.target.value) : null,
+                        })
+                      }
+                    />
                   </label>
-                  <label className="text-xs font-medium">Longitude
-                    <Input type="number" value={draft.longitude ?? ""} onChange={(event) => setDraft({ ...draft, longitude: event.target.value ? Number(event.target.value) : null })} />
+                  <label className="text-xs font-medium">
+                    Longitude
+                    <Input
+                      type="number"
+                      value={draft.longitude ?? ""}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          longitude: event.target.value ? Number(event.target.value) : null,
+                        })
+                      }
+                    />
                   </label>
-                  <label className="text-xs font-medium">Location Type
+                  <label className="text-xs font-medium">
+                    Location Type
                     <select
                       value={draft.locationType}
-                      onChange={(event) => setDraft({ ...draft, locationType: event.target.value as LocationType })}
+                      onChange={(event) =>
+                        setDraft({ ...draft, locationType: event.target.value as LocationType })
+                      }
                       className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                     >
-                      {(["Interior", "Exterior", "Both"] as const).map((item) => <option key={item}>{item}</option>)}
+                      {(["Interior", "Exterior", "Both"] as const).map((item) => (
+                        <option key={item}>{item}</option>
+                      ))}
                     </select>
                   </label>
                 </div>
@@ -544,23 +665,56 @@ export function FacilityMonitoringPlatform({
                 <div className="border-t border-border/70 pt-4">
                   <h3 className="mb-3 text-sm font-semibold">Locations</h3>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <Input placeholder="Location name" value={locationDraft.name} onChange={(event) => setLocationDraft({ ...locationDraft, name: event.target.value })} />
+                    <Input
+                      placeholder="Location name"
+                      value={locationDraft.name}
+                      onChange={(event) =>
+                        setLocationDraft({ ...locationDraft, name: event.target.value })
+                      }
+                    />
                     <select
                       value={locationDraft.locationType}
-                      onChange={(event) => setLocationDraft({ ...locationDraft, locationType: event.target.value as LocationType })}
+                      onChange={(event) =>
+                        setLocationDraft({
+                          ...locationDraft,
+                          locationType: event.target.value as LocationType,
+                        })
+                      }
                       className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                     >
-                      {(["Interior", "Exterior", "Both"] as const).map((item) => <option key={item}>{item}</option>)}
+                      {(["Interior", "Exterior", "Both"] as const).map((item) => (
+                        <option key={item}>{item}</option>
+                      ))}
                     </select>
-                    <Input placeholder="Building / campus" value={locationDraft.buildingName} onChange={(event) => setLocationDraft({ ...locationDraft, buildingName: event.target.value })} />
-                    <Input placeholder="Department / area" value={locationDraft.department} onChange={(event) => setLocationDraft({ ...locationDraft, department: event.target.value })} />
+                    <Input
+                      placeholder="Building / campus"
+                      value={locationDraft.buildingName}
+                      onChange={(event) =>
+                        setLocationDraft({ ...locationDraft, buildingName: event.target.value })
+                      }
+                    />
+                    <Input
+                      placeholder="Department / area"
+                      value={locationDraft.department}
+                      onChange={(event) =>
+                        setLocationDraft({ ...locationDraft, department: event.target.value })
+                      }
+                    />
                   </div>
-                  <Button type="button" size="sm" variant="outline" className="mt-2" onClick={addLocation}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-2"
+                    onClick={addLocation}
+                  >
                     <Plus className="size-3.5" /> Add Location
                   </Button>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {draft.locations.map((location) => (
-                      <Badge key={location.id} variant="outline">{location.name} · {location.locationType}</Badge>
+                      <Badge key={location.id} variant="outline">
+                        {location.name} · {location.locationType}
+                      </Badge>
                     ))}
                   </div>
                 </div>
@@ -568,16 +722,42 @@ export function FacilityMonitoringPlatform({
                 <div className="border-t border-border/70 pt-4">
                   <h3 className="mb-3 text-sm font-semibold">Video Sources</h3>
                   <div className="grid gap-2 sm:grid-cols-3">
-                    <Input placeholder="Source ID" value={sourceDraft.sourceId} onChange={(event) => setSourceDraft({ ...sourceDraft, sourceId: event.target.value })} />
-                    <Input placeholder="Camera / device ID" value={sourceDraft.cameraId} onChange={(event) => setSourceDraft({ ...sourceDraft, cameraId: event.target.value })} />
-                    <Input placeholder="Category" value={sourceDraft.category} onChange={(event) => setSourceDraft({ ...sourceDraft, category: event.target.value })} />
+                    <Input
+                      placeholder="Source ID"
+                      value={sourceDraft.sourceId}
+                      onChange={(event) =>
+                        setSourceDraft({ ...sourceDraft, sourceId: event.target.value })
+                      }
+                    />
+                    <Input
+                      placeholder="Camera / device ID"
+                      value={sourceDraft.cameraId}
+                      onChange={(event) =>
+                        setSourceDraft({ ...sourceDraft, cameraId: event.target.value })
+                      }
+                    />
+                    <Input
+                      placeholder="Category"
+                      value={sourceDraft.category}
+                      onChange={(event) =>
+                        setSourceDraft({ ...sourceDraft, category: event.target.value })
+                      }
+                    />
                   </div>
-                  <Button type="button" size="sm" variant="outline" className="mt-2" onClick={addSource}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-2"
+                    onClick={addSource}
+                  >
                     <Video className="size-3.5" /> Add Video Source
                   </Button>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {draft.videoSources.map((source) => (
-                      <Badge key={source.id} variant="outline">{source.sourceId} · {source.cameraId}</Badge>
+                      <Badge key={source.id} variant="outline">
+                        {source.sourceId} · {source.cameraId}
+                      </Badge>
                     ))}
                   </div>
                 </div>

@@ -1,27 +1,20 @@
 /**
- * Gatewatch ANPR & Video Intelligence Platform (v5.5.0)
- * Consolidated 5-Tab Google Sheets + Apps Script (.gs) Storage Engine
+ * Gatewatch database in Google Sheets (v7.0.0)
  *
- * 5 Clean Sheet Tabs:
- *   1. VEHICLES            - Master registry + Visit/AI tags + Blacklist BOLO
- *   2. VEHICLE_MOVEMENTS   - Entry/Exit visits + Live Currently Inside + ANPR Detections
- *   3. VIDEO_EVIDENCE      - Mobile PWA videos/photos, GPS, notes & Google Drive links
- *   4. CAMERAS_AND_GATES   - CCTV streams + Live health telemetry + Barrier gates
- *   5. SECURITY_AND_ALERTS - Security alerts + Camera alerts + Operator audit trail
+ * Tabs:
+ *   VEHICLES             Known vehicles, tags and the watchlist
+ *   VEHICLE_MOVEMENTS    Entries, exits and number plate readings
+ *   VIDEO_EVIDENCE       Saved photos and videos (the files go to Google Drive)
+ *   CAMERAS_AND_GATES    Cameras, their health, and gate status
+ *   SECURITY_AND_ALERTS  Alerts and the activity log
+ *   LOCATIONS, CROWD_ZONES, CROWD_COUNTS, VISITORS   Need sign-in or API_KEY, see below
+ *   STAFF                Who may sign in, and their role
  *
- * Internal .gs Storage (PropertiesService — No Extra Tabs):
- *   - Daily & Weekly KPI Reports, Rolling Camera Heartbeat History, Parked Snapshot & System Logs
+ * Set up: save this file, run initializeDatabase, deploy as a web app, then run
+ * createAdminCode to switch staff sign-in on.
  *
- * v5.5.0 is a single-operator backend. There is no Admin / Supervisor / Operator split.
- * Chief Commander Davis has full access to every sheet action.
- *   GET  getOperationsSnapshot  — KPI cards: inside, cameras, alerts, incidents, gates
- *   GET  getKpiCards            — last analytics card snapshot stored in script properties
- *   POST syncKpiCards           — save the live card strip (inside, waiting, incidents, compliance)
- *   POST syncIncident           — incident row in SECURITY_AND_ALERTS
- *   POST acknowledgeAllAlerts   — mark every open camera alert acknowledged
+ * To tidy up, run removeUnusedTabs. Nothing else in this script deletes a tab.
  */
-
-const SINGLE_OPERATOR = "Chief Commander Davis";
 
 const SHEET_NAMES = {
   VEHICLES: "VEHICLES",
@@ -31,25 +24,7 @@ const SHEET_NAMES = {
   SECURITY_AND_ALERTS: "SECURITY_AND_ALERTS",
 };
 
-const ORDERED_CORE_TABS = [
-  SHEET_NAMES.VEHICLES,
-  SHEET_NAMES.VEHICLE_MOVEMENTS,
-  SHEET_NAMES.VIDEO_EVIDENCE,
-  SHEET_NAMES.CAMERAS_AND_GATES,
-  SHEET_NAMES.SECURITY_AND_ALERTS,
-];
-
 const DRIVE_EVIDENCE_FOLDER_NAME = "Gatewatch_Video_Evidence";
-const SCHEMA_CLEANUP_PROP = "GATEWATCH_SCHEMA_V5_2_ANPR_ONLY";
-
-const SCRIPT_STORES = {
-  DAILY_REPORTS: "GW_DAILY_REPORTS",
-  WEEKLY_REPORTS: "GW_WEEKLY_REPORTS",
-  CURRENTLY_PARKED: "GW_CURRENTLY_PARKED",
-  CAMERA_HEALTH: "GW_CAMERA_HEALTH",
-  SYSTEM_LOGS: "GW_SYSTEM_LOGS",
-  KPI_CARDS: "GW_KPI_CARDS",
-};
 
 const VEHICLES_HEADERS = [
   "Vehicle_ID", "Registration_Number", "Normalized_Plate", "Owner_Name", "Contact_Number",
@@ -95,10 +70,7 @@ const MAX_MOVEMENT_ROWS = 8000;
 const MAX_VIDEO_EVIDENCE_ROWS = 3000;
 const MAX_SECURITY_ROWS = 6000;
 
-/**
- * Run once in Apps Script Editor: creates the 5 clean tabs, migrates legacy rows,
- * deletes unwanted tabs (including Sheet1), and orders tabs 1..5.
- */
+/** Run once from the editor: adds the tabs that are missing. Existing rows are not touched. */
 function initializeDatabase() {
   const ss = getSpreadsheet_();
   ensureSheet_(ss, SHEET_NAMES.VEHICLES, VEHICLES_HEADERS);
@@ -106,337 +78,87 @@ function initializeDatabase() {
   ensureSheet_(ss, SHEET_NAMES.VIDEO_EVIDENCE, VIDEO_EVIDENCE_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.CAMERAS_AND_GATES, CAMERAS_AND_GATES_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS);
-
-  const cleanup = migrateAndRemoveUnwantedTabs_(ss);
-  orderCoreTabs_(ss);
-
-  try {
-    PropertiesService.getScriptProperties().setProperty(SCHEMA_CLEANUP_PROP, "true");
-  } catch (_e) {}
-
-  return {
-    ok: true,
-    version: "5.5.0",
-    operator: SINGLE_OPERATOR,
-    access: "full",
-    spreadsheetId: ss.getId(),
-    spreadsheetName: ss.getName(),
-    activeSheets: ORDERED_CORE_TABS,
-    migratedRecords: cleanup.migratedRecords,
-    removedUnwantedTabs: cleanup.removedTabs,
-  };
+  Object.keys(RECORD_TABLES).forEach(function (name) { recordSheet_(RECORD_TABLES[name]); });
+  recordSheet_(STAFF_TABLE);
 }
 
-function removeAssessmentTabs() {
-  return initializeDatabase();
-}
+/** Tabs made by older versions of Gatewatch. The app no longer reads or writes them. */
+const OLD_TABS = [
+  "VEHICLE_MASTER", "VEHICLE_TAGS", "BLACKLIST", "DAILY_INGRESS_EGRESS", "CURRENTLY_PARKED",
+  "VEHICLE_DETECTIONS", "Cameras", "CameraHealthLogs", "BARRIER_GATES", "SECURITY_ALERTS",
+  "CameraAlerts", "SECURITY_AUDIT", "DAILY_REPORT", "WEEKLY_REPORT", "SYSTEM_LOGS",
+];
 
-function cleanupUnwantedTabs() {
-  return initializeDatabase();
-}
-
-function ensureCleanSchemaOnce_() {
-  try {
-    if (PropertiesService.getScriptProperties().getProperty(SCHEMA_CLEANUP_PROP) !== "true") {
-      initializeDatabase();
-    }
-  } catch (_e) {}
-}
-
-function migrateAndRemoveUnwantedTabs_(ss) {
-  let migrated = 0;
-  const removedTabs = [];
-
-  readExistingSheetObjects_(ss, "VEHICLE_MASTER").forEach(function (r) {
-    if (r.Registration_Number || r.Vehicle_ID) {
-      handleSyncVehicleMaster_({
-        vehicleId: r.Vehicle_ID, registrationNumber: r.Registration_Number,
-        ownerName: r.Owner_Name, contactNumber: r.Contact_Number,
-        vehicleCategory: r.Vehicle_Category, vehicleType: r.Vehicle_Type,
-        vehicleColor: r.Vehicle_Color, department: r.Department,
-        registrationDate: r.Registration_Date, authorizationStatus: r.Authorization_Status,
-        createdAt: r.Created_At,
-      });
-      migrated++;
-    }
-  });
-
-  readExistingSheetObjects_(ss, "VEHICLE_TAGS").forEach(function (r) {
-    if (r.Vehicle_Number) {
-      handleSyncVehicleTags_({
-        vehicleNumber: r.Vehicle_Number, vehicleType: r.Vehicle_Type,
-        vehicleColor: r.Vehicle_Color, vehicleCategory: r.Vehicle_Category,
-        frequencyOfVisits: Number(r.Frequency_Of_Visits || 1),
-        averageStayDuration: r.Average_Stay_Duration, lastSeen: r.Last_Seen,
-        assignedTags: r.Assigned_Tags,
-      });
-      migrated++;
-    }
-  });
-
-  readExistingSheetObjects_(ss, "BLACKLIST").forEach(function (r) {
-    if (r.Vehicle_Number || r.Blacklist_ID) {
-      handleSyncBlacklist_({
-        id: r.Blacklist_ID, vehicleNumber: r.Vehicle_Number,
-        normalizedPlate: r.Normalized_Plate, threatLevel: r.Threat_Level,
-        reason: r.Reason, addedBy: r.Added_By, addedDate: r.Added_Date,
-        status: r.Status, supportingEvidence: r.Supporting_Evidence,
-        createdAt: r.Created_At, updatedAt: r.Updated_At,
-      });
-      migrated++;
-    }
-  });
-
-  readExistingSheetObjects_(ss, "DAILY_INGRESS_EGRESS").forEach(function (r) {
-    if (r.Record_ID || r.Vehicle_Number) {
-      handleSyncMovement_({
-        id: r.Record_ID || "MOV-MIG-" + Date.now().toString(36) + "-" + migrated,
-        date: r.Date, vehicleNumber: r.Vehicle_Number, vehicleType: r.Vehicle_Type,
-        vehicleColor: r.Vehicle_Color, vehicleCategory: r.Vehicle_Category,
-        entryTime: r.Entry_Time, entryCamera: r.Entry_Camera,
-        exitTime: r.Exit_Time, exitCamera: r.Exit_Camera,
-        totalStayDuration: r.Total_Stay_Duration, visitStatus: r.Visit_Status,
-        verificationStatus: r.Verification_Status,
-      });
-      migrated++;
-    }
-  });
-
-  const oldParked = readExistingSheetObjects_(ss, "CURRENTLY_PARKED")
-    .filter(function (r) { return Boolean(r.Vehicle_Number); })
-    .map(function (r) {
-      return {
-        vehicleNumber: r.Vehicle_Number, vehicleType: r.Vehicle_Type,
-        vehicleColor: r.Vehicle_Color, vehicleCategory: r.Vehicle_Category,
-        entryDate: r.Entry_Date, entryTime: r.Entry_Time, entryCamera: r.Entry_Camera,
-        totalStayDuration: r.Total_Stay_Duration, parkingStatus: r.Parking_Status || "ACTIVE",
-      };
-    });
-  if (oldParked.length > 0) {
-    handleSyncCurrentlyParked_(oldParked);
-    migrated += oldParked.length;
-  }
-
-  readExistingSheetObjects_(ss, "VEHICLE_DETECTIONS").forEach(function (r) {
-    if (r.Detection_ID || r.Registration_Number) {
-      handleSyncDetection_({
-        id: r.Detection_ID || "DET-MIG-" + Date.now().toString(36) + "-" + migrated,
-        detectionDate: r.Detection_Date, detectionTime: r.Detection_Time,
-        cameraId: r.Camera_ID, cameraLocation: r.Camera_Location,
-        plateNumber: r.Registration_Number, vehicleType: r.Vehicle_Type,
-        vehicleColor: r.Vehicle_Color, confidence: r.OCR_Confidence,
-        vehicleSnapshotUrl: r.Vehicle_Snapshot_URL,
-        plateSnapshotUrl: r.Number_Plate_Snapshot_URL,
-        verificationStatus: r.Verification_Status,
-      });
-      migrated++;
-    }
-  });
-
-  readExistingSheetObjects_(ss, "Cameras").forEach(function (r) {
-    if (r.id || r.cameraId || r.name) { handleCreateCamera_(r); migrated++; }
-  });
-
-  const oldHealth = readExistingSheetObjects_(ss, "CameraHealthLogs");
-  if (oldHealth.length > 0) {
-    handleRecordHeartbeat_(oldHealth.slice(-100));
-    migrated += Math.min(oldHealth.length, 100);
-  }
-
-  readExistingSheetObjects_(ss, "BARRIER_GATES").forEach(function (r) {
-    if (r.Gate_ID) {
-      handleSyncBarrierGate_({
-        gateId: r.Gate_ID, name: r.Gate_Name, cameraId: r.Camera_ID,
-        direction: r.Direction, status: r.Status, mode: r.Mode,
-        isRealHardware: r.Real_Hardware === true || String(r.Real_Hardware).toLowerCase() === "true",
-        hardwareConfirmed: r.Hardware_Confirmed === true || String(r.Hardware_Confirmed).toLowerCase() === "true",
-        lastAction: r.Last_Action, lastActionBy: r.Last_Action_By, lastActionAt: r.Last_Action_At,
-      });
-      migrated++;
-    }
-  });
-
-  readExistingSheetObjects_(ss, "SECURITY_ALERTS").forEach(function (r) {
-    if (r.Alert_ID || r.Vehicle_Number) {
-      handleSyncSecurityAlert_({
-        id: r.Alert_ID, vehicleNumber: r.Vehicle_Number, threatLevel: r.Threat_Level,
-        reason: r.Reason, cameraId: r.Camera_ID, cameraName: r.Camera_Name,
-        location: r.Location, zone: r.Zone, detectionTimestamp: r.Detection_Timestamp,
-        status: r.Status, acknowledgedBy: r.Acknowledged_By, acknowledgedAt: r.Acknowledged_At,
-        resolvedBy: r.Resolved_By, resolvedAt: r.Resolved_At,
-        resolutionNotes: r.Resolution_Notes, barrierActionTaken: r.Barrier_Action,
-        snapshotUrl: r.Snapshot_URL, createdAt: r.Created_At,
-      });
-      migrated++;
-    }
-  });
-
-  readExistingSheetObjects_(ss, "CameraAlerts").forEach(function (r) {
-    if (r.id || r.cameraId) {
-      handleRecordAlert_({
-        id: r.id, cameraId: r.cameraId, cameraName: r.cameraName, zone: r.zone,
-        severity: r.severity, eventType: r.eventType, message: r.message,
-        acknowledged: r.acknowledged === true || String(r.acknowledged).toLowerCase() === "true",
-        createdAt: r.createdAt,
-      });
-      migrated++;
-    }
-  });
-
-  readExistingSheetObjects_(ss, "SECURITY_AUDIT").forEach(function (r) {
-    if (r.Audit_ID || r.Action) {
-      handleSyncSecurityAudit_({
-        id: r.Audit_ID, timestamp: r.Timestamp, operatorId: r.Operator_ID,
-        operatorName: r.Operator_Name, action: r.Action, targetType: r.Target_Type,
-        targetId: r.Target_ID, summary: r.Summary, details: r.Details_JSON,
-      });
-      migrated++;
-    }
-  });
-
-  readExistingSheetObjects_(ss, "DAILY_REPORT").forEach(function (r) {
-    if (r.Report_Date) {
-      handleSyncDailyReport_({
-        reportDate: String(r.Report_Date), totalEntries: Number(r.Total_Entries || 0),
-        totalExits: Number(r.Total_Exits || 0), currentlyParked: Number(r.Currently_Parked || 0),
-        registeredVehicles: Number(r.Registered_Vehicles || 0),
-        visitorVehicles: Number(r.Visitor_Vehicles || 0),
-        unregisteredVehicles: Number(r.Unregistered_Vehicles || 0),
-        blacklistedDetections: Number(r.Blacklisted_Detections || 0),
-        averageStayDuration: String(r.Average_Stay_Duration || "0m"),
-        maximumStayDuration: String(r.Maximum_Stay_Duration || "0m"),
-        minimumStayDuration: String(r.Minimum_Stay_Duration || "0m"),
-      });
-      migrated++;
-    }
-  });
-
-  readExistingSheetObjects_(ss, "WEEKLY_REPORT").forEach(function (r) {
-    if (r.Week_Start_Date) {
-      handleSyncWeeklyReport_({
-        weekStartDate: String(r.Week_Start_Date), weekEndDate: String(r.Week_End_Date || ""),
-        totalEntries: Number(r.Total_Entries || 0), totalExits: Number(r.Total_Exits || 0),
-        averageDailyTraffic: Number(r.Average_Daily_Traffic || 0),
-        totalUniqueVehicles: Number(r.Total_Unique_Vehicles || 0),
-        averageStayDuration: String(r.Average_Stay_Duration || "0m"),
-        maximumStayDuration: String(r.Maximum_Stay_Duration || "0m"),
-        totalVisitorVehicles: Number(r.Total_Visitor_Vehicles || 0),
-        totalBlacklistIncidents: Number(r.Total_Blacklist_Incidents || 0),
-      });
-      migrated++;
-    }
-  });
-
-  const oldLogs = readExistingSheetObjects_(ss, "SYSTEM_LOGS");
-  if (oldLogs.length > 0) {
-    saveJsonStore_(SCRIPT_STORES.SYSTEM_LOGS, loadJsonStore_(SCRIPT_STORES.SYSTEM_LOGS).concat(oldLogs.slice(-60)), 80);
-  }
-
-  // Activate VEHICLES first, then strictly delete EVERY non-ANPR tab
-  // (including DB_1_Candidates, DB_2_Academic_Profile, DB_3_Candidate_Activities,
-  // DB_4_Entrance_Exams, DB_5_Assessment_Master, Sheet1, and any other unrelated tabs)
-  const anchorSheet = ss.getSheetByName(SHEET_NAMES.VEHICLES);
-  if (anchorSheet) {
-    try { ss.setActiveSheet(anchorSheet); } catch (_e) {}
-  }
-
-  ss.getSheets().slice().forEach(function (sheet) {
+/**
+ * Run from the editor to delete old Gatewatch tabs that hold no records, and an empty Sheet1.
+ * An old tab with records is kept and named in the log, and so is any tab this script did not make.
+ */
+function removeUnusedTabs() {
+  initializeDatabase(); // A spreadsheet must always keep at least one tab
+  const ss = getSpreadsheet_();
+  const inUse = Object.keys(SHEET_NAMES).map(function (key) { return SHEET_NAMES[key]; })
+    .concat(Object.keys(RECORD_TABLES).map(function (key) { return RECORD_TABLES[key].tab; }))
+    .concat(STAFF_TABLE.tab);
+  const removed = [], hasRecords = [], notOurs = [];
+  ss.getSheets().forEach(function (sheet) {
     const name = sheet.getName();
-    if (ORDERED_CORE_TABS.indexOf(name) !== -1) return;
-    if (ss.getSheets().length <= ORDERED_CORE_TABS.length) return;
-
-    try {
-      if (sheet.isSheetHidden && sheet.isSheetHidden()) sheet.showSheet();
-    } catch (_hErr) {}
-
-    try {
-      if (sheet.getProtections && SpreadsheetApp.ProtectionType) {
-        sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) {
-          if (p.canEdit()) p.remove();
-        });
-      }
-    } catch (_pErr) {}
-
-    try {
+    if (inUse.indexOf(name) !== -1) return;
+    const rows = sheet.getLastRow();
+    const old = OLD_TABS.indexOf(name) !== -1;
+    // Row 1 of an old tab is its headings
+    if ((old && rows <= 1) || (name === "Sheet1" && rows === 0)) {
       ss.deleteSheet(sheet);
-      removedTabs.push(name);
-    } catch (_delErr) {}
-  });
-
-  return { migratedRecords: migrated, removedTabs: removedTabs };
-}
-
-function orderCoreTabs_(ss) {
-  try {
-    for (let i = 0; i < ORDERED_CORE_TABS.length; i++) {
-      const sheet = ss.getSheetByName(ORDERED_CORE_TABS[i]);
-      if (sheet) { ss.setActiveSheet(sheet); ss.moveActiveSheet(i + 1); }
+      removed.push(name);
+    } else if (old) {
+      hasRecords.push(name + " (" + (rows - 1) + " rows)");
+    } else {
+      notOurs.push(name);
     }
-    const first = ss.getSheetByName(SHEET_NAMES.VEHICLES);
-    if (first) ss.setActiveSheet(first);
-  } catch (_e) {}
+  });
+  const list = function (names) { return names.join(", ") || "none"; };
+  console.log(
+    "Removed: " + list(removed) +
+    "\nOld, but kept because they have records: " + list(hasRecords) +
+    "\nNot made by Gatewatch, so not touched: " + list(notOurs)
+  );
 }
 
 // ============================================================================
-// HTTP ROUTERS (doGet & doPost)
+// REQUESTS FROM THE APP
 // ============================================================================
 
 function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) || "health";
-    validateApiKey_(e && e.parameter && e.parameter.apiKey);
-    ensureCleanSchemaOnce_();
-
-    switch (action) {
-      case "health": {
-        const ss = getSpreadsheet_();
-        const evSheet = ensureSheet_(ss, SHEET_NAMES.VIDEO_EVIDENCE, VIDEO_EVIDENCE_HEADERS);
-        return jsonResponse_({
-          ok: true,
-          service: "Gatewatch ANPR Consolidated 5-Tab + .gs Storage Engine",
-          version: "5.5.0",
-          operator: SINGLE_OPERATOR,
-          access: "full",
-          roles: "single-operator",
-          timestamp: new Date().toISOString(),
-          databaseName: "ANPR_VEHICLE_MONITORING_DATABASE",
-          activeSheets: ORDERED_CORE_TABS,
-          cameraCount: readCameraRows_().length,
-          alertCount: readAlertRows_().length,
-          videoEvidenceCount: Math.max(0, evSheet.getLastRow() - 1),
-          blacklistCount: readBlacklistRows_().length,
-          securityAlertCount: readSecurityAlerts_().length,
-        });
-      }
-      case "cleanupTabs": return jsonResponse_(initializeDatabase());
-      case "getCurrentlyParked": return jsonResponse_({ ok: true, data: readCurrentlyParkedRows_() });
-      case "getVehicleMaster": return jsonResponse_({ ok: true, data: readVehicleMasterRows_() });
-      case "getVehicleTags": return jsonResponse_({ ok: true, data: readVehicleTagRows_() });
-      case "getBlacklist": return jsonResponse_({ ok: true, data: readBlacklistRows_() });
-      case "getMovements": return jsonResponse_({ ok: true, data: readMovementRows_() });
-      case "getDetections": return jsonResponse_({ ok: true, data: readDetectionRows_() });
-      case "getDailyReport": return jsonResponse_({ ok: true, data: loadJsonStore_(SCRIPT_STORES.DAILY_REPORTS) });
-      case "getWeeklyReport": return jsonResponse_({ ok: true, data: loadJsonStore_(SCRIPT_STORES.WEEKLY_REPORTS) });
-      case "listCameras":
-      case "getCameras": return jsonResponse_({ ok: true, data: readCameraRows_() });
-      case "getHealthLogs": return jsonResponse_({ ok: true, data: loadJsonStore_(SCRIPT_STORES.CAMERA_HEALTH) });
-      case "listAlerts": {
-        const limit = Number((e && e.parameter && e.parameter.limit) || 50);
-        return jsonResponse_({ ok: true, data: readAlertRows_().slice(-Math.max(1, limit)).reverse() });
-      }
-      case "getVideoEvidence":
-      case "listVideoEvidence": return jsonResponse_({ ok: true, data: readSheetRows_(SHEET_NAMES.VIDEO_EVIDENCE, VIDEO_EVIDENCE_HEADERS) });
-      case "getSecurityAlerts": return jsonResponse_({ ok: true, data: readSecurityAlerts_() });
-      case "getBarrierGates": return jsonResponse_({ ok: true, data: readBarrierGateRows_() });
-      case "getSecurityAudit": return jsonResponse_({ ok: true, data: readSecurityAuditRows_() });
-      case "getSystemLogs": return jsonResponse_({ ok: true, data: loadJsonStore_(SCRIPT_STORES.SYSTEM_LOGS) });
-      case "getOperationsSnapshot": return jsonResponse_({ ok: true, data: buildOperationsSnapshot_() });
-      case "getKpiCards": return jsonResponse_({ ok: true, operator: SINGLE_OPERATOR, data: loadJsonStore_(SCRIPT_STORES.KPI_CARDS) });
-      default: return jsonResponse_({ ok: false, error: "Unknown GET action: " + action });
+    // Signed-in requests are sent as POST, so a session never appears in an address.
+    if (signInIsOn_()) {
+      if (action === "health") return jsonResponse_({ ok: true, version: "7.0.0" });
+      throw new Error("Sign in again");
     }
+    validateApiKey_(e && e.parameter && e.parameter.apiKey);
+    return answerRead_(action, e && e.parameter);
   } catch (err) {
-    logSystemError_("doGet", err.message || String(err));
+    console.error("doGet", err);
     return jsonResponse_({ ok: false, error: err.message || String(err) });
+  }
+}
+
+function answerRead_(action, params) {
+  switch (action) {
+    case "health":
+      return jsonResponse_({
+        ok: true,
+        version: "7.0.0",
+        timestamp: new Date().toISOString(),
+        cameraCount: readCameraRows_().length,
+        alertCount: readAlertRows_().length,
+      });
+    case "listCameras": return jsonResponse_({ ok: true, data: readCameraRows_() });
+    case "listAlerts": {
+      const limit = Number((params && params.limit) || 50);
+      return jsonResponse_({ ok: true, data: readAlertRows_().slice(-Math.max(1, limit)).reverse() });
+    }
+    default: return jsonResponse_({ ok: false, error: "Unknown GET action: " + action });
   }
 }
 
@@ -444,19 +166,37 @@ function doPost(e) {
   try {
     const postData = parsePostData_(e);
     const action = postData.action;
-    validateApiKey_(postData.apiKey);
-    ensureCleanSchemaOnce_();
+    currentStaff = null;
+    // The only things that work before signing in
+    if (action === "signInStatus") return jsonResponse_({ ok: true, data: { on: signInIsOn_() } });
+    if (action === "signIn") return handleSignIn_(postData);
+    if (action === "askForAccess") return handleAskForAccess_(postData);
+    authorize_(action, postData);
 
     switch (action) {
-      case "cleanupTabs": return jsonResponse_(initializeDatabase());
+      case "health":
+      case "listCameras":
+      case "listAlerts": return answerRead_(action, postData);
+      case "mySession": return jsonResponse_({ ok: true, data: { staff: publicStaff_(currentStaff) } });
+      case "signOut": return handleSignOut_(postData.session);
+      case "updateMyProfile":
+        return changeStaff_(currentStaff.id, function (me) { setStaffDetails_(me, postData.changes || {}); });
+      case "listStaff": return jsonResponse_({ ok: true, data: readRecords_(STAFF_TABLE).map(publicStaff_) });
+      case "addStaff": return handleAddStaff_(postData.staff);
+      case "updateStaff": return handleUpdateStaff_(postData.id, postData.changes || {});
+      case "newStaffCode": return handleNewStaffCode_(postData.id);
+      case "listRecords": return handleListRecords_(postData.tables);
+      case "addRecords": return handleAddRecords_(postData.table, postData.rows);
+      case "updateRecord": return handleUpdateRecord_(postData.table, postData.id, postData.changes, postData.version);
+      case "deleteRecord": return handleDeleteRecord_(postData.table, postData.id);
       case "syncDetection": return handleSyncDetection_(postData.detection);
       case "syncMovement": return handleSyncMovement_(postData.movement);
       case "syncCurrentlyParked": return handleSyncCurrentlyParked_(postData.parkedVehicles);
       case "syncVehicleMaster": return handleSyncVehicleMaster_(postData.vehicle);
-      case "syncDailyReport": return handleSyncDailyReport_(postData.report);
-      case "syncWeeklyReport": return handleSyncWeeklyReport_(postData.report);
+      // The app works out reports from the movements. Older versions of the app still send these.
+      case "syncDailyReport":
+      case "syncWeeklyReport": return jsonResponse_({ ok: true });
       case "syncVehicleTags": return handleSyncVehicleTags_(postData.tagRecord);
-      case "bulkSync": return handleBulkSync_(postData.payload);
       case "createCamera": return handleCreateCamera_(postData.data);
       case "updateCamera": return handleUpdateCamera_(postData.id, postData.data);
       case "deleteCamera": return handleDeleteCamera_(postData.id);
@@ -466,24 +206,29 @@ function doPost(e) {
       case "recordHeartbeat": return handleRecordHeartbeat_(postData.data || postData.heartbeat);
       case "recordAlert": return handleRecordAlert_(postData.data || postData.alert);
       case "acknowledgeAlert": return handleAcknowledgeAlert_(postData.id);
-      case "acknowledgeAllAlerts": return handleAcknowledgeAllAlerts_(postData.operatorName || SINGLE_OPERATOR);
-      case "syncKpiCards": return handleSyncKpiCards_(postData.cards || postData.data);
-      case "syncIncident": return handleSyncIncident_(postData.incident || postData.data);
       case "syncVideoEvidence": return handleSyncVideoEvidence_(postData.evidence || postData.data);
       case "syncBlacklist": return handleSyncBlacklist_(postData.blacklist || postData.data);
       case "syncSecurityAlert": return handleSyncSecurityAlert_(postData.securityAlert || postData.alert || postData.data);
       case "syncBarrierGate": return handleSyncBarrierGate_(postData.gate || postData.data);
-      case "syncSecurityAudit": return handleSyncSecurityAudit_(postData.audit || postData.data);
+      case "syncSecurityAudit": {
+        const audit = postData.audit || postData.data;
+        // The log names the person who is signed in, whatever the browser says.
+        if (audit && currentStaff) {
+          audit.operatorId = currentStaff.id;
+          audit.operatorName = currentStaff.full_name;
+        }
+        return handleSyncSecurityAudit_(audit);
+      }
       default: return jsonResponse_({ ok: false, error: "Unknown POST action: " + action });
     }
   } catch (err) {
-    logSystemError_("doPost", err.message || String(err));
+    console.error("doPost", err);
     return jsonResponse_({ ok: false, error: err.message || String(err) });
   }
 }
 
 // ============================================================================
-// TAB 1: VEHICLES (MASTER + TAGS + BLACKLIST)
+// VEHICLES
 // ============================================================================
 
 function normalizePlateKey_(plate) {
@@ -600,36 +345,6 @@ function handleSyncBlacklist_(entry) {
   return jsonResponse_({ ok: true, id: blId });
 }
 
-function readVehicleMasterRows_() {
-  return readSheetRows_(SHEET_NAMES.VEHICLES, VEHICLES_HEADERS).map(function (r) {
-    return {
-      Vehicle_ID: r.Vehicle_ID, Registration_Number: r.Registration_Number,
-      Normalized_Plate: r.Normalized_Plate, Owner_Name: r.Owner_Name,
-      Contact_Number: r.Contact_Number, Vehicle_Category: r.Vehicle_Category,
-      Vehicle_Type: r.Vehicle_Type, Vehicle_Color: r.Vehicle_Color,
-      Department: r.Department, Registration_Date: r.Registration_Date,
-      Authorization_Status: r.Authorization_Status, Frequency_Of_Visits: r.Frequency_Of_Visits,
-      Average_Stay_Duration: r.Average_Stay_Duration, Last_Seen: r.Last_Seen,
-      Assigned_Tags: r.Assigned_Tags, Blacklist_Status: r.Blacklist_Status,
-      Threat_Level: r.Threat_Level, Created_At: r.Created_At, Updated_At: r.Updated_At,
-    };
-  });
-}
-
-function readVehicleTagRows_() {
-  return readSheetRows_(SHEET_NAMES.VEHICLES, VEHICLES_HEADERS)
-    .filter(function (r) { return Boolean(r.Assigned_Tags || Number(r.Frequency_Of_Visits) > 0); })
-    .map(function (r) {
-      return {
-        Vehicle_Number: r.Registration_Number, Vehicle_Type: r.Vehicle_Type,
-        Vehicle_Color: r.Vehicle_Color, Vehicle_Category: r.Vehicle_Category,
-        Frequency_Of_Visits: Number(r.Frequency_Of_Visits || 0),
-        Average_Stay_Duration: r.Average_Stay_Duration, Last_Seen: r.Last_Seen,
-        Assigned_Tags: r.Assigned_Tags,
-      };
-    });
-}
-
 function readBlacklistRows_() {
   return readSheetRows_(SHEET_NAMES.VEHICLES, VEHICLES_HEADERS)
     .filter(function (r) {
@@ -648,7 +363,7 @@ function readBlacklistRows_() {
 }
 
 // ============================================================================
-// TAB 2: VEHICLE_MOVEMENTS (MOVEMENTS + CURRENTLY PARKED + DETECTIONS)
+// VEHICLE_MOVEMENTS
 // ============================================================================
 
 function handleSyncMovement_(movement) {
@@ -707,7 +422,6 @@ function handleSyncCurrentlyParked_(parkedInput) {
       Parking_Status: v.parkingStatus || "ACTIVE", Last_Updated: nowIso,
     };
   });
-  saveJsonStore_(SCRIPT_STORES.CURRENTLY_PARKED, formattedStore, 500);
 
   const sheet = ensureSheet_(getSpreadsheet_(), SHEET_NAMES.VEHICLE_MOVEMENTS, VEHICLE_MOVEMENTS_HEADERS);
   const activeByPlate = {};
@@ -757,96 +471,8 @@ function handleSyncCurrentlyParked_(parkedInput) {
   return jsonResponse_({ ok: true, activeCount: formattedStore.length });
 }
 
-function readCurrentlyParkedRows_() {
-  const stored = loadJsonStore_(SCRIPT_STORES.CURRENTLY_PARKED);
-  if (stored.length > 0) return stored;
-  return readSheetRows_(SHEET_NAMES.VEHICLE_MOVEMENTS, VEHICLE_MOVEMENTS_HEADERS)
-    .filter(function (r) {
-      const ps = String(r.Parking_Status || "").toUpperCase();
-      return (r.Record_Type === "MOVEMENT" || r.Record_Type === "PARKED") && (ps === "ACTIVE" || ps === "OVERSTAY");
-    })
-    .map(function (r) {
-      return {
-        Vehicle_Number: r.Vehicle_Number, Vehicle_Type: r.Vehicle_Type,
-        Vehicle_Color: r.Vehicle_Color, Vehicle_Category: r.Vehicle_Category,
-        Entry_Date: r.Date, Entry_Time: r.Entry_Time, Entry_Camera: r.Entry_Camera,
-        Total_Stay_Duration: r.Total_Stay_Duration, Parking_Status: r.Parking_Status,
-        Last_Updated: r.Last_Updated,
-      };
-    });
-}
-
-function readMovementRows_() {
-  return readSheetRows_(SHEET_NAMES.VEHICLE_MOVEMENTS, VEHICLE_MOVEMENTS_HEADERS).filter(function (r) {
-    return r.Record_Type === "MOVEMENT" || r.Record_Type === "PARKED";
-  });
-}
-
-function readDetectionRows_() {
-  return readSheetRows_(SHEET_NAMES.VEHICLE_MOVEMENTS, VEHICLE_MOVEMENTS_HEADERS)
-    .filter(function (r) { return r.Record_Type === "DETECTION"; })
-    .map(function (r) {
-      return {
-        Detection_ID: r.Record_ID, Detection_Date: r.Date, Detection_Time: r.Entry_Time,
-        Camera_ID: r.Camera_ID, Camera_Location: r.Camera_Location,
-        Registration_Number: r.Vehicle_Number, Vehicle_Type: r.Vehicle_Type,
-        Vehicle_Color: r.Vehicle_Color, OCR_Confidence: r.OCR_Confidence,
-        Vehicle_Snapshot_URL: r.Vehicle_Snapshot_URL,
-        Number_Plate_Snapshot_URL: r.Number_Plate_Snapshot_URL,
-        Verification_Status: r.Verification_Status,
-      };
-    });
-}
-
-function handleSyncDailyReport_(report) {
-  if (!report || !report.reportDate) throw new Error("Report payload must include reportDate.");
-  upsertJsonStoreByKey_(SCRIPT_STORES.DAILY_REPORTS, "Report_Date", report.reportDate, {
-    Report_Date: report.reportDate, Total_Entries: report.totalEntries || 0,
-    Total_Exits: report.totalExits || 0, Currently_Parked: report.currentlyParked || 0,
-    Registered_Vehicles: report.registeredVehicles || 0, Visitor_Vehicles: report.visitorVehicles || 0,
-    Unregistered_Vehicles: report.unregisteredVehicles || 0,
-    Blacklisted_Detections: report.blacklistedDetections || 0,
-    Average_Stay_Duration: report.averageStayDuration || "0m",
-    Maximum_Stay_Duration: report.maximumStayDuration || "0m",
-    Minimum_Stay_Duration: report.minimumStayDuration || "0m",
-  }, 60);
-  return jsonResponse_({ ok: true, reportDate: report.reportDate });
-}
-
-function handleSyncWeeklyReport_(report) {
-  if (!report || !report.weekStartDate) throw new Error("Weekly report payload must include weekStartDate.");
-  upsertJsonStoreByKey_(SCRIPT_STORES.WEEKLY_REPORTS, "Week_Start_Date", report.weekStartDate, {
-    Week_Start_Date: report.weekStartDate, Week_End_Date: report.weekEndDate || "",
-    Total_Entries: report.totalEntries || 0, Total_Exits: report.totalExits || 0,
-    Average_Daily_Traffic: report.averageDailyTraffic || 0,
-    Total_Unique_Vehicles: report.totalUniqueVehicles || 0,
-    Average_Stay_Duration: report.averageStayDuration || "0m",
-    Maximum_Stay_Duration: report.maximumStayDuration || "0m",
-    Total_Visitor_Vehicles: report.totalVisitorVehicles || 0,
-    Total_Blacklist_Incidents: report.totalBlacklistIncidents || 0,
-  }, 52);
-  return jsonResponse_({ ok: true, weekStartDate: report.weekStartDate });
-}
-
-function handleBulkSync_(payload) {
-  if (!payload) throw new Error("Bulk sync payload is empty.");
-  const res = { detections: 0, movements: 0, currentlyParked: 0, tags: 0, videoEvidence: 0, blacklist: 0, securityAlerts: 0, barrierGates: 0, securityAudit: 0 };
-  if (Array.isArray(payload.detections)) payload.detections.forEach(function (d) { handleSyncDetection_(d); res.detections++; });
-  if (Array.isArray(payload.movements)) payload.movements.forEach(function (m) { handleSyncMovement_(m); res.movements++; });
-  if (Array.isArray(payload.currentlyParked)) { handleSyncCurrentlyParked_(payload.currentlyParked); res.currentlyParked = payload.currentlyParked.length; }
-  if (Array.isArray(payload.vehicleTags)) payload.vehicleTags.forEach(function (t) { handleSyncVehicleTags_(t); res.tags++; });
-  if (payload.dailyReport) handleSyncDailyReport_(payload.dailyReport);
-  if (payload.weeklyReport) handleSyncWeeklyReport_(payload.weeklyReport);
-  if (Array.isArray(payload.videoEvidence)) payload.videoEvidence.forEach(function (ev) { handleSyncVideoEvidence_(ev); res.videoEvidence++; });
-  if (Array.isArray(payload.blacklist)) payload.blacklist.forEach(function (bl) { handleSyncBlacklist_(bl); res.blacklist++; });
-  if (Array.isArray(payload.securityAlerts)) payload.securityAlerts.forEach(function (sa) { handleSyncSecurityAlert_(sa); res.securityAlerts++; });
-  if (Array.isArray(payload.barrierGates)) payload.barrierGates.forEach(function (gt) { handleSyncBarrierGate_(gt); res.barrierGates++; });
-  if (Array.isArray(payload.securityAudit)) payload.securityAudit.forEach(function (aud) { handleSyncSecurityAudit_(aud); res.securityAudit++; });
-  return jsonResponse_({ ok: true, bulkResults: res });
-}
-
 // ============================================================================
-// TAB 3: VIDEO_EVIDENCE (GOOGLE DRIVE BACKUP + SHEET)
+// VIDEO_EVIDENCE
 // ============================================================================
 
 function getOrCreateEvidenceFolder_() {
@@ -873,7 +499,7 @@ function saveMediaToDrive_(evidence) {
     try { file.setDescription("Gatewatch Evidence | Vehicle: " + (evidence.vehicleNumber || "UNSPECIFIED") + " | Gate: " + (evidence.gateName || "")); } catch (_e) {}
     return { fileId: file.getId(), fileUrl: file.getUrl() };
   } catch (err) {
-    logSystemError_("saveMediaToDrive_", err.message || "Drive upload failed");
+    console.error("saveMediaToDrive_", err.message || "Drive upload failed");
     return { fileId: "", fileUrl: evidence.mediaUrl || "" };
   }
 }
@@ -902,7 +528,7 @@ function handleSyncVideoEvidence_(evidence) {
 }
 
 // ============================================================================
-// TAB 4: CAMERAS_AND_GATES (CAMERAS + LIVE TELEMETRY + BARRIER GATES)
+// CAMERAS_AND_GATES
 // ============================================================================
 
 function cameraToRow_(cam, tel) {
@@ -1018,17 +644,7 @@ function handleRecordHeartbeat_(entries) {
     if (dirty) sheet.getRange(2, 1, data.length, CAMERAS_AND_GATES_HEADERS.length).setValues(data);
   }
 
-  const normalized = list.map(function (h) {
-    return {
-      id: h.id || "HB-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5),
-      cameraId: h.cameraId || "", status: h.status || "ONLINE", fps: Number(h.fps || 0),
-      latencyMs: Number(h.latencyMs || 0), uptimePercent: Number(h.uptimePercent || 0),
-      connectionFailures: Number(h.connectionFailures || 0), reconnectionCount: Number(h.reconnectionCount || 0),
-      lastHeartbeat: h.lastHeartbeat || now, recordedAt: h.recordedAt || now,
-    };
-  });
-  saveJsonStore_(SCRIPT_STORES.CAMERA_HEALTH, loadJsonStore_(SCRIPT_STORES.CAMERA_HEALTH).concat(normalized), 120);
-  return jsonResponse_({ ok: true, recorded: normalized.length });
+  return jsonResponse_({ ok: true, recorded: list.length });
 }
 
 function handleSyncBarrierGate_(gate) {
@@ -1043,26 +659,13 @@ function handleSyncBarrierGate_(gate) {
     "", "", "", "", "", "", "", gate.direction || "Entry", gate.status || "CLOSED", true, "",
     gate.lastActionAt || now, "", "", "", "", "", "", "", gate.mode || "AUTOMATIC",
     Boolean(gate.isRealHardware), Boolean(gate.hardwareConfirmed), gate.lastAction || "",
-    gate.lastActionBy || SINGLE_OPERATOR, now, gate.lastActionAt || now,
+    gate.lastActionBy || "Unknown", now, gate.lastActionAt || now,
   ]);
   return jsonResponse_({ ok: true, gateId: gateId });
 }
 
-function readBarrierGateRows_() {
-  return readSheetRows_(SHEET_NAMES.CAMERAS_AND_GATES, CAMERAS_AND_GATES_HEADERS)
-    .filter(function (r) { return String(r.Asset_Type) === "BARRIER_GATE"; })
-    .map(function (r) {
-      return {
-        Gate_ID: r.id, Gate_Name: r.name, Camera_ID: r.cameraId, Direction: r.direction,
-        Status: r.status, Mode: r.Gate_Mode, Real_Hardware: r.Real_Hardware,
-        Hardware_Confirmed: r.Hardware_Confirmed, Last_Action: r.Last_Action,
-        Last_Action_By: r.Last_Action_By, Last_Action_At: r.Updated_At,
-      };
-    });
-}
-
 // ============================================================================
-// TAB 5: SECURITY_AND_ALERTS (SECURITY ALERTS + CAMERA ALERTS + AUDIT TRAIL)
+// SECURITY_AND_ALERTS
 // ============================================================================
 
 function handleSyncSecurityAlert_(alert) {
@@ -1084,26 +687,6 @@ function handleSyncSecurityAlert_(alert) {
   ]);
   pruneSheetRows_(sheet, MAX_SECURITY_ROWS);
   return jsonResponse_({ ok: true, id: alertId });
-}
-
-function readSecurityAlerts_() {
-  return readSheetRows_(SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS)
-    .filter(function (r) { return String(r.Record_Category) === "SECURITY_ALERT"; })
-    .map(function (r) {
-      let createdAt = r.Timestamp;
-      try {
-        const parsed = r.Details_JSON ? JSON.parse(String(r.Details_JSON)) : null;
-        if (parsed && parsed.createdAt) createdAt = parsed.createdAt;
-      } catch (_e) {}
-      return {
-        Alert_ID: r.Record_ID, Vehicle_Number: r.Vehicle_Number, Threat_Level: r.Severity_Or_Threat,
-        Reason: r.Reason_Or_Summary, Camera_ID: r.Camera_ID, Camera_Name: r.Camera_Name,
-        Location: r.Location, Zone: r.Zone, Detection_Timestamp: r.Timestamp, Status: r.Status,
-        Acknowledged_By: r.Acknowledged_By, Acknowledged_At: r.Acknowledged_At,
-        Resolved_By: r.Resolved_By, Resolved_At: r.Resolved_At, Resolution_Notes: r.Resolution_Notes,
-        Barrier_Action: r.Barrier_Action, Snapshot_URL: r.Snapshot_URL, Created_At: createdAt,
-      };
-    });
 }
 
 function handleRecordAlert_(alert) {
@@ -1142,92 +725,6 @@ function readAlertRows_() {
     });
 }
 
-function buildOperationsSnapshot_() {
-  const parked = readCurrentlyParkedRows_();
-  const cameras = readCameraRows_();
-  const alerts = readAlertRows_();
-  const movements = readMovementRows_();
-  const online = cameras.filter(function (c) {
-    return String(c.status || "").toUpperCase() === "ONLINE" && c.enabled !== false;
-  }).length;
-  const openAlerts = alerts.filter(function (a) { return !a.acknowledged; }).length;
-  const incidentRows = readSheetRows_(SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS);
-  const openIncidents = incidentRows.filter(function (row) {
-    if (String(row.Record_Category) !== "INCIDENT") return false;
-    const status = String(row.Status || "").toLowerCase();
-    return status !== "resolved" && status !== "closed";
-  }).length;
-  const gates = readBarrierGateRows_();
-  return {
-    operator: SINGLE_OPERATOR,
-    access: "full",
-    roles: "single-operator",
-    vehiclesInside: parked.length,
-    movementCount: movements.length,
-    camerasOnline: online,
-    camerasTotal: cameras.length,
-    openCameraAlerts: openAlerts,
-    openIncidents: openIncidents,
-    gateCount: gates.length,
-    generatedAt: new Date().toISOString(),
-  };
-}
-
-function handleSyncKpiCards_(cards) {
-  if (!cards) throw new Error("KPI card payload is required.");
-  const snapshot = {
-    operator: SINGLE_OPERATOR,
-    access: "full",
-    savedAt: new Date().toISOString(),
-    cards: cards,
-  };
-  saveJsonStore_(SCRIPT_STORES.KPI_CARDS, [snapshot], 8);
-  appendSystemLog_("SYNC_KPI_CARDS", SINGLE_OPERATOR, "SUCCESS", "Saved operations KPI cards");
-  return jsonResponse_({ ok: true, data: snapshot });
-}
-
-function handleSyncIncident_(incident) {
-  if (!incident) throw new Error("Incident payload is required.");
-  const sheet = ensureSheet_(getSpreadsheet_(), SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS);
-  const now = new Date().toISOString();
-  const id = incident.id || "INC-" + Date.now().toString(36).toUpperCase();
-  upsertRowByColumn_(sheet, 1, id, [
-    id, "INCIDENT", incident.severity || "Medium", incident.category || incident.title || "Incident",
-    incident.vehicleNumber || "", incident.description || incident.title || "",
-    incident.cameraId || "", incident.cameraName || incident.gateName || "",
-    incident.location || "", incident.zone || "", incident.timestamp || now,
-    incident.status || "Open", false, "", "", "", "", "", "",
-    "", incident.assignedUser || SINGLE_OPERATOR,
-    "INCIDENT", id, "", JSON.stringify({
-      classification: incident.classification || "",
-      gateId: incident.gateId || "",
-    }),
-  ]);
-  pruneSheetRows_(sheet, MAX_SECURITY_ROWS);
-  appendSystemLog_("SYNC_INCIDENT", SINGLE_OPERATOR, "SUCCESS", id);
-  return jsonResponse_({ ok: true, id: id });
-}
-
-function handleAcknowledgeAllAlerts_(operatorName) {
-  const sheet = ensureSheet_(getSpreadsheet_(), SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS);
-  const lastRow = sheet.getLastRow();
-  let cleared = 0;
-  if (lastRow > 1) {
-    const rows = sheet.getRange(2, 1, lastRow - 1, SECURITY_AND_ALERTS_HEADERS.length).getValues();
-    for (let i = 0; i < rows.length; i++) {
-      if (String(rows[i][1]) !== "CAMERA_ALERT") continue;
-      const acknowledged = rows[i][12] === true || String(rows[i][12]).toLowerCase() === "true";
-      if (acknowledged) continue;
-      sheet.getRange(i + 2, 12).setValue("ACKNOWLEDGED");
-      sheet.getRange(i + 2, 13).setValue(true);
-      sheet.getRange(i + 2, 14).setValue(operatorName || SINGLE_OPERATOR);
-      sheet.getRange(i + 2, 15).setValue(new Date().toISOString());
-      cleared++;
-    }
-  }
-  return jsonResponse_({ ok: true, cleared: cleared });
-}
-
 function handleAcknowledgeAlert_(id) {
   if (!id) throw new Error("Alert id is required.");
   const sheet = ensureSheet_(getSpreadsheet_(), SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS);
@@ -1254,7 +751,7 @@ function handleSyncSecurityAudit_(audit) {
   upsertRowByColumn_(sheet, 1, auditId, [
     auditId, "SECURITY_AUDIT", "INFO", audit.action || "", "", audit.summary || "",
     "", "", "", "", audit.timestamp || now, "LOGGED", true, "", "", "", "", "", "",
-    audit.operatorId || "OP-01", audit.operatorName || SINGLE_OPERATOR,
+    audit.operatorId || "OP-01", audit.operatorName || "Unknown",
     audit.targetType || "", audit.targetId || "", "",
     typeof audit.details === "string" ? audit.details : JSON.stringify(audit.details || {}),
   ]);
@@ -1262,68 +759,667 @@ function handleSyncSecurityAudit_(audit) {
   return jsonResponse_({ ok: true, id: auditId });
 }
 
-function readSecurityAuditRows_() {
-  return readSheetRows_(SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS)
-    .filter(function (r) { return String(r.Record_Category) === "SECURITY_AUDIT"; })
-    .map(function (r) {
-      return {
-        Audit_ID: r.Record_ID, Timestamp: r.Timestamp, Operator_ID: r.Operator_ID,
-        Operator_Name: r.Operator_Name, Action: r.Event_Or_Action, Target_Type: r.Target_Type,
-        Target_ID: r.Target_ID, Summary: r.Reason_Or_Summary, Details_JSON: r.Details_JSON,
-      };
+// ============================================================================
+// SHARED RECORDS: LOCATIONS, CROWD ZONES, CROWD COUNTS, VISITORS (+ ID CHECKS)
+// These hold personal details, so they work only with staff sign-in on, or with API_KEY set in
+// Project Settings > Script Properties. Each tab is created when first used.
+// ============================================================================
+
+const RECORD_TABLES = {
+  manufacturing_facilities: {
+    tab: "LOCATIONS",
+    columns: [
+      "id", "facility_id", "name", "company_name", "category", "description", "status",
+      "contact_name", "contact_email", "contact_phone", "country", "state", "city", "address",
+      "latitude", "longitude", "location_type", "locations", "video_sources", "created_at", "updated_at",
+    ],
+    json: ["locations", "video_sources"],
+    numbers: ["latitude", "longitude"],
+  },
+  crowd_zones: {
+    tab: "CROWD_ZONES",
+    columns: ["id", "facility_id", "name", "camera_id", "capacity"],
+    json: [],
+    numbers: ["capacity"],
+  },
+  crowd_readings: {
+    tab: "CROWD_COUNTS",
+    columns: ["id", "zone_id", "people", "counted_at", "source"],
+    json: [],
+    numbers: ["people"],
+  },
+  visitors: {
+    tab: "VISITORS",
+    columns: [
+      "id", "facility_id", "name", "phone", "company", "purpose", "host", "vehicle_number", "status",
+      "expected_at", "check_in_at", "check_out_at", "denied_reason", "kyc_status", "kyc_id_type",
+      "kyc_id_last4", "kyc_consent_at", "kyc_reviewed_by", "kyc_reviewed_at", "kyc_note", "created_at",
+      "version",
+    ],
+    json: [],
+    numbers: ["version"],
+  },
+};
+const MAX_CROWD_COUNT_ROWS = 20000;
+
+function requireRecordsKey_() {
+  if (currentStaff) return;
+  const key = PropertiesService.getScriptProperties().getProperty("API_KEY");
+  if (!key || key.length < 16) {
+    throw new Error("Switch staff sign-in on, or set API_KEY (16 characters or more) in Script Properties first");
+  }
+}
+
+function recordTable_(name) {
+  if (!Object.prototype.hasOwnProperty.call(RECORD_TABLES, name)) throw new Error("Unknown table");
+  return RECORD_TABLES[name];
+}
+
+/** One person at a time, so two computers cannot save the same visit twice. */
+function withRecordsLock_(run) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error("The sheet is busy. Try again");
+  try {
+    return run();
+  } finally {
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
+}
+
+function recordSheet_(table) {
+  return ensureSheet_(getSpreadsheet_(), table.tab, table.columns);
+}
+
+function readRecords_(table) {
+  const sheet = recordSheet_(table);
+  if (sheet.getLastRow() <= 1) return [];
+  return sheet
+    .getRange(2, 1, sheet.getLastRow() - 1, table.columns.length)
+    .getValues()
+    .map(function (cells) {
+      const row = {};
+      table.columns.forEach(function (column, i) {
+        const cell = cells[i];
+        if (cell === "" || cell === null || cell === undefined) row[column] = null;
+        else if (table.json.indexOf(column) !== -1) row[column] = JSON.parse(cell);
+        else if (table.numbers.indexOf(column) !== -1) row[column] = Number(cell);
+        else row[column] = cell instanceof Date
+          ? cell.toISOString()
+          : String(cell).replace(/^'(?=[=+\-@'])/, "");
+      });
+      return row;
     });
 }
 
-// ============================================================================
-// CHUNKED .GS SCRIPTPROPERTIES STORAGE & SHEET HELPERS
-// ============================================================================
-
-function saveJsonStore_(storeKey, items, maxItems) {
-  try {
-    const props = PropertiesService.getScriptProperties();
-    let working = Array.isArray(items) ? items.slice(-Math.max(1, maxItems || 100)) : [];
-    let payloadStr = JSON.stringify(working);
-    const chunkSize = 7500;
-    while (payloadStr.length > chunkSize * 6 && working.length > 1) {
-      working = working.slice(Math.ceil(working.length / 4));
-      payloadStr = JSON.stringify(working);
-    }
-    const finalChunks = Math.ceil(payloadStr.length / chunkSize) || 1;
-    const prevMeta = Number(props.getProperty(storeKey + "_CHUNKS") || 0);
-    for (let i = 0; i < finalChunks; i++) {
-      props.setProperty(storeKey + "_" + i, payloadStr.slice(i * chunkSize, (i + 1) * chunkSize));
-    }
-    props.setProperty(storeKey + "_CHUNKS", String(finalChunks));
-    for (let j = finalChunks; j < prevMeta; j++) props.deleteProperty(storeKey + "_" + j);
-  } catch (_e) {}
+function recordCells_(table, row) {
+  return table.columns.map(function (column) {
+    const value = row[column];
+    if (value === null || value === undefined) return "";
+    if (table.json.indexOf(column) !== -1) return JSON.stringify(value);
+    const text = String(value);
+    // Typed text must never run as a formula.
+    return /^[=+\-@']/.test(text) && table.numbers.indexOf(column) === -1 ? "'" + text : text;
+  });
 }
 
-function loadJsonStore_(storeKey) {
-  try {
-    const props = PropertiesService.getScriptProperties();
-    const count = Number(props.getProperty(storeKey + "_CHUNKS") || 0);
-    if (count <= 0) return [];
-    let raw = "";
-    for (let i = 0; i < count; i++) raw += props.getProperty(storeKey + "_" + i) || "";
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_e) { return []; }
+function writeRecords_(sheet, table, firstRow, rows) {
+  if (rows.length === 0) return;
+  const missing = firstRow + rows.length - 1 - sheet.getMaxRows();
+  if (missing > 0) sheet.insertRowsAfter(sheet.getMaxRows(), missing);
+  // Plain text keeps leading zeros in phone numbers and ID endings.
+  const range = sheet.getRange(firstRow, 1, rows.length, table.columns.length);
+  range.setNumberFormat("@");
+  range.setValues(rows.map(function (row) { return recordCells_(table, row); }));
 }
 
-function upsertJsonStoreByKey_(storeKey, keyField, matchVal, record, maxItems) {
-  const list = loadJsonStore_(storeKey);
-  const norm = String(matchVal || "").trim().toLowerCase();
-  let replaced = false;
-  for (let i = 0; i < list.length; i++) {
-    if (String(list[i][keyField] || "").trim().toLowerCase() === norm) {
-      list[i] = record;
-      replaced = true;
-      break;
+function sameText_(a, b) {
+  return String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+}
+
+function checkFacility_(row, all) {
+  if (!String(row.name || "").trim()) throw new Error("Enter a location name");
+  all.forEach(function (other) {
+    if (other.id !== row.id && (sameText_(other.facility_id, row.facility_id) || sameText_(other.name, row.name))) {
+      throw new Error("A location with this ID or name already exists");
+    }
+  });
+}
+
+function checkZone_(row, all) {
+  if (!String(row.name || "").trim() || !(Number(row.capacity) > 0)) throw new Error("Enter a zone name and limit");
+  all.forEach(function (other) {
+    if (other.id !== row.id && other.facility_id === row.facility_id && sameText_(other.name, row.name)) {
+      throw new Error("This location already has a zone with this name");
+    }
+  });
+}
+
+function checkReading_(row) {
+  if (!(Number(row.people) >= 0) || row.source !== "manual") throw new Error("Enter a people count");
+}
+
+function checkVisitorDetails_(row, all) {
+  if (String(row.name || "").trim().length < 2) throw new Error("Enter the visitor name");
+  if (!/^[6-9]\d{9}$/.test(String(row.phone || ""))) throw new Error("Enter a 10-digit mobile number");
+  if (["expected", "inside", "left", "denied"].indexOf(row.status) === -1) throw new Error("Unknown visit status");
+  if (row.kyc_status === "verified") throw new Error("Only a KYC provider can mark a visitor as verified");
+  if (["not_started", "pending", "id_seen", "rejected"].indexOf(row.kyc_status) === -1) throw new Error("Unknown ID status");
+  // Four characters at most, so a full ID number can never be stored.
+  if (row.kyc_id_last4 && !/^[A-Z0-9]{4}$/.test(row.kyc_id_last4)) throw new Error("Enter only the last 4 characters of the ID");
+  if (row.kyc_status !== "not_started" && (!row.kyc_consent_at || !row.kyc_id_last4)) throw new Error("Record the visitor's consent first");
+  if (row.status !== "expected" && row.status !== "inside") return;
+  all.forEach(function (other) {
+    if (other.id !== row.id && other.phone === row.phone && (other.status === "expected" || other.status === "inside")) {
+      throw new Error("This mobile number already has an open visit, possibly at another location");
+    }
+  });
+}
+
+function checkVisitorChange_(before, after, all) {
+  if (after.facility_id !== before.facility_id || after.phone !== before.phone) {
+    throw new Error("A visit cannot be moved to another person or location");
+  }
+  const now = new Date().toISOString();
+  after.created_at = before.created_at;
+  after.check_in_at = before.check_in_at;
+  after.check_out_at = before.check_out_at;
+
+  if (after.status !== before.status) {
+    const step = before.status + ">" + after.status;
+    if (step === "expected>inside") {
+      if (after.kyc_status === "rejected") throw new Error("The ID was rejected. Check it again before check-in");
+      const plate = normalizePlateKey_(after.vehicle_number);
+      const listed = plate && readBlacklistRows_().some(function (b) {
+        return normalizePlateKey_(b.Normalized_Plate || b.Vehicle_Number) === plate &&
+          String(b.Status || "").toUpperCase() === "ACTIVE";
+      });
+      if (listed) throw new Error("This vehicle is on the watchlist");
+      after.check_in_at = now;
+    } else if (step === "inside>left") {
+      after.check_out_at = now;
+    } else if (step === "expected>denied") {
+      if (!String(after.denied_reason || "").trim()) throw new Error("Enter a reason");
+    } else {
+      throw new Error("A visit cannot go from " + before.status + " to " + after.status);
     }
   }
-  if (!replaced) list.push(record);
-  saveJsonStore_(storeKey, list, maxItems);
+
+  if (after.kyc_status !== before.kyc_status) {
+    const check = before.kyc_status + ">" + after.kyc_status;
+    if (["not_started>pending", "rejected>pending"].indexOf(check) !== -1) {
+      after.kyc_consent_at = now;
+      after.kyc_reviewed_by = null;
+      after.kyc_reviewed_at = null;
+    } else if (["pending>id_seen", "pending>rejected", "id_seen>rejected"].indexOf(check) !== -1) {
+      if (after.kyc_status === "rejected" && !String(after.kyc_note || "").trim()) throw new Error("Enter a reason");
+      after.kyc_reviewed_at = now;
+    } else {
+      throw new Error("An ID check cannot go from " + before.kyc_status + " to " + after.kyc_status);
+    }
+  } else {
+    after.kyc_consent_at = before.kyc_consent_at;
+    after.kyc_reviewed_by = before.kyc_reviewed_by;
+    after.kyc_reviewed_at = before.kyc_reviewed_at;
+  }
+  checkVisitorDetails_(after, all);
 }
+
+function handleListRecords_(names) {
+  requireRecordsKey_();
+  const data = {};
+  const mine = myLocations_();
+  const myZones = {};
+  if (mine) {
+    readRecords_(RECORD_TABLES.crowd_zones).forEach(function (z) {
+      if (mine.indexOf(z.facility_id) !== -1) myZones[z.id] = true;
+    });
+  }
+  const isMine = function (name, row) {
+    if (!mine) return true;
+    if (name === "crowd_readings") return Boolean(myZones[row.zone_id]);
+    return mine.indexOf(name === "manufacturing_facilities" ? row.id : row.facility_id) !== -1;
+  };
+  const oldest = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+  (names || []).forEach(function (name) {
+    const rows = readRecords_(recordTable_(name)).filter(function (r) { return isMine(name, r); });
+    data[name] = name === "crowd_readings"
+      ? rows.filter(function (r) { return r.counted_at >= oldest; }).reverse()
+      : rows.reverse();
+  });
+  return jsonResponse_({ ok: true, data: data });
+}
+
+/** Adding the same record again changes nothing, so a repeated request is safe. */
+function handleAddRecords_(name, rows) {
+  requireRecordsKey_();
+  const table = recordTable_(name);
+  return withRecordsLock_(function () {
+    const all = readRecords_(table);
+    const known = {};
+    all.forEach(function (r) { known[r.id] = true; });
+    const fresh = [];
+    [].concat(rows || []).forEach(function (row) {
+      if (!row.id) throw new Error("The record has no ID");
+      if (known[row.id]) return;
+      checkMyLocation_(name, row);
+      if (name === "manufacturing_facilities") checkFacility_(row, all);
+      if (name === "crowd_zones") checkZone_(row, all);
+      if (name === "crowd_readings") checkReading_(row);
+      if (name === "visitors") {
+        checkVisitorDetails_(row, all);
+        row.version = 1;
+      }
+      known[row.id] = true;
+      all.push(row);
+      fresh.push(row);
+    });
+    const sheet = recordSheet_(table);
+    writeRecords_(sheet, table, sheet.getLastRow() + 1, fresh);
+    if (name === "crowd_readings") pruneSheetRows_(sheet, MAX_CROWD_COUNT_ROWS);
+    return jsonResponse_({ ok: true, recorded: fresh.length });
+  });
+}
+
+function handleUpdateRecord_(name, id, changes, version) {
+  requireRecordsKey_();
+  const table = recordTable_(name);
+  return withRecordsLock_(function () {
+    const all = readRecords_(table);
+    const index = all.findIndex(function (r) { return r.id === id; });
+    if (index === -1) throw new Error("This record no longer exists");
+    const before = all[index];
+    checkMyLocation_(name, before);
+    if (currentStaff && changes.kyc_reviewed_by) changes.kyc_reviewed_by = currentStaff.full_name;
+    const after = Object.assign({}, before, changes, { id: before.id });
+    checkMyLocation_(name, after);
+    if (name === "manufacturing_facilities") checkFacility_(after, all);
+    else if (name === "crowd_zones") checkZone_(after, all);
+    else if (name === "visitors") {
+      if (Number(version) !== before.version) {
+        throw new Error("Someone else just changed this visitor. Check it and try again");
+      }
+      checkVisitorChange_(before, after, all);
+      after.version = before.version + 1;
+    } else throw new Error("Counts cannot be changed");
+    writeRecords_(recordSheet_(table), table, index + 2, [after]);
+    return jsonResponse_({ ok: true, data: after });
+  });
+}
+
+function handleDeleteRecord_(name, id) {
+  requireRecordsKey_();
+  const table = recordTable_(name);
+  return withRecordsLock_(function () {
+    if (name === "crowd_readings") throw new Error("Counts cannot be deleted");
+    if (name === "manufacturing_facilities") {
+      const used = ["crowd_zones", "visitors"].some(function (child) {
+        return readRecords_(recordTable_(child)).some(function (r) { return r.facility_id === id; });
+      });
+      if (used) throw new Error("This location still has records and cannot be deleted");
+    }
+    if (!deleteRowByColumn_(recordSheet_(table), 1, id)) throw new Error("This record no longer exists");
+    return jsonResponse_({ ok: true, deleted: true });
+  });
+}
+
+// ============================================================================
+// STAFF SIGN-IN
+// Off until createAdminCode() is run once from this editor. After that every request needs
+// someone signed in, and their role is checked here, not only in the app.
+// Passwords are never stored, only a one-way code of them. Keep this spreadsheet private:
+// anyone who can edit it can change the STAFF tab.
+// ============================================================================
+
+const FIRST_ADMIN_EMAIL = "poojasri@trustgrid.ai";
+const SESSION_HOURS = 12;
+const CODE_DAYS = 7;
+const MAX_WRONG_TRIES = 5;
+const LOCK_MINUTES = 15;
+const MIN_PASSWORD = 12;
+
+const STAFF_TABLE = {
+  tab: "STAFF",
+  columns: [
+    "id", "email", "full_name", "role", "status", "badge_number", "department", "location_ids",
+    "password_salt", "password_hash", "code_hash", "code_expires_at", "wrong_tries", "locked_until",
+    "last_sign_in_at", "created_at", "updated_at",
+  ],
+  json: ["location_ids"],
+  numbers: ["wrong_tries"],
+};
+
+const ROLES = ["security_operator", "security_supervisor", "admin"];
+
+/** The lowest role that may do each thing. An action that is not listed is for admins only. */
+const ACTION_ROLE = {
+  health: "security_operator",
+  mySession: "security_operator",
+  signOut: "security_operator",
+  updateMyProfile: "security_operator",
+  listCameras: "security_operator",
+  listAlerts: "security_operator",
+  listRecords: "security_operator",
+  recordHeartbeat: "security_operator",
+  recordAlert: "security_operator",
+  acknowledgeAlert: "security_operator",
+  syncDetection: "security_operator",
+  syncMovement: "security_operator",
+  syncCurrentlyParked: "security_operator",
+  syncVehicleTags: "security_operator",
+  syncVideoEvidence: "security_operator",
+  syncSecurityAlert: "security_operator",
+  syncSecurityAudit: "security_operator",
+  syncDailyReport: "security_operator",
+  syncWeeklyReport: "security_operator",
+  syncVehicleMaster: "security_supervisor",
+  syncBlacklist: "security_supervisor",
+  syncBarrierGate: "security_supervisor",
+};
+
+const STAFF_ACTIONS = [
+  "mySession", "signOut", "updateMyProfile", "listStaff", "addStaff", "updateStaff", "newStaffCode",
+];
+
+/** Records everyone at the gate may add or change. Locations and zones are for admins. */
+const EVERYONE_ADDS = ["visitors", "crowd_readings"];
+
+/** Who is asking. Each request to a web app starts fresh, so this never carries over. */
+let currentStaff = null;
+
+/**
+ * Run from the editor to switch sign-in on, or if the admin forgets the password.
+ * Read the one-time code in the Execution log and use it in the app under "I have a code".
+ */
+function createAdminCode() {
+  const code = withRecordsLock_(function () {
+    const all = readRecords_(STAFF_TABLE);
+    let index = all.findIndex(function (p) { return sameText_(p.email, FIRST_ADMIN_EMAIL); });
+    if (index === -1) index = all.push(newStaff_({ email: FIRST_ADMIN_EMAIL, full_name: "Administrator" })) - 1;
+    const admin = all[index];
+    admin.role = "admin";
+    admin.status = "active";
+    const fresh = giveCode_(admin);
+    writeRecords_(recordSheet_(STAFF_TABLE), STAFF_TABLE, index + 2, [admin]);
+    endSessions_(admin.id);
+    return fresh;
+  });
+  PropertiesService.getScriptProperties().setProperty("SIGN_IN", "on");
+  console.log("Sign-in is on. Email: " + FIRST_ADMIN_EMAIL + "   One-time code: " + code);
+}
+
+function signInIsOn_() {
+  return PropertiesService.getScriptProperties().getProperty("SIGN_IN") === "on";
+}
+
+function digest_(text) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text));
+}
+
+/** Slow on purpose, and needs a secret kept outside the sheet, so a copied sheet is not enough. */
+function passwordHash_(password, salt) {
+  const props = PropertiesService.getScriptProperties();
+  let secret = props.getProperty("PASSWORD_SECRET");
+  if (!secret) {
+    secret = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty("PASSWORD_SECRET", secret);
+  }
+  let hash = salt + ":" + password;
+  for (let i = 0; i < 300; i++) {
+    hash = Utilities.base64Encode(
+      Utilities.computeHmacSha256Signature(hash, secret, Utilities.Charset.UTF_8),
+    );
+  }
+  return hash;
+}
+
+function newStaff_(input) {
+  const now = new Date().toISOString();
+  const email = String(input.email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new Error("Enter a valid email address");
+  const person = {
+    id: Utilities.getUuid(), email: email, role: "security_operator", status: "waiting",
+    location_ids: [], wrong_tries: 0, created_at: now, updated_at: now,
+  };
+  setStaffDetails_(person, input);
+  return person;
+}
+
+function setStaffDetails_(person, input) {
+  ["full_name", "badge_number", "department"].forEach(function (key) {
+    if (input[key] !== undefined) person[key] = String(input[key] || "").trim().slice(0, 100);
+  });
+  if (String(person.full_name || "").length < 2) throw new Error("Enter the person's name");
+  person.updated_at = new Date().toISOString();
+}
+
+/** A code works once, for a week. Giving a new one cancels the old password. */
+function giveCode_(person) {
+  const code = Utilities.getUuid().replace(/-/g, "").slice(0, 12).toUpperCase();
+  person.code_hash = digest_(person.id + code);
+  person.code_expires_at = new Date(Date.now() + CODE_DAYS * 86400000).toISOString();
+  person.password_hash = null;
+  person.password_salt = null;
+  person.wrong_tries = 0;
+  person.locked_until = null;
+  return code.replace(/(.{4})(?=.)/g, "$1-");
+}
+
+function publicStaff_(p) {
+  return {
+    id: p.id, email: p.email, full_name: p.full_name, role: p.role, status: p.status,
+    badge_number: p.badge_number || "", department: p.department || "", location_ids: p.location_ids || [],
+    has_password: Boolean(p.password_hash), last_sign_in_at: p.last_sign_in_at, created_at: p.created_at,
+  };
+}
+
+function eachSession_(run) {
+  const props = PropertiesService.getScriptProperties();
+  const all = props.getProperties();
+  Object.keys(all).forEach(function (key) {
+    if (key.indexOf("SESSION_") === 0) run(key, JSON.parse(all[key]), props);
+  });
+}
+
+function endSessions_(staffId) {
+  eachSession_(function (key, session, props) {
+    if (session.id === staffId) props.deleteProperty(key);
+  });
+}
+
+function startSession_(person) {
+  eachSession_(function (key, session, props) {
+    if (session.until < Date.now()) props.deleteProperty(key);
+  });
+  const token = Utilities.getUuid() + Utilities.getUuid();
+  const until = Date.now() + SESSION_HOURS * 3600000;
+  PropertiesService.getScriptProperties().setProperty(
+    "SESSION_" + digest_(token),
+    JSON.stringify({ id: person.id, until: until }),
+  );
+  return { session: token, until: until, staff: publicStaff_(person) };
+}
+
+function sessionStaff_(token) {
+  if (!token) return null;
+  const saved = PropertiesService.getScriptProperties().getProperty("SESSION_" + digest_(String(token)));
+  const session = saved ? JSON.parse(saved) : null;
+  if (!session || session.until < Date.now()) return null;
+  return readRecords_(STAFF_TABLE).find(function (p) {
+    return p.id === session.id && p.status === "active";
+  }) || null;
+}
+
+/** Stops the request unless this person may do it. Before sign-in is on, API_KEY is used. */
+function authorize_(action, postData) {
+  if (!signInIsOn_()) {
+    // Otherwise someone could add themselves before the admin switches sign-in on.
+    if (STAFF_ACTIONS.indexOf(action) !== -1) throw new Error("Sign-in is not switched on");
+    validateApiKey_(postData.apiKey);
+    return;
+  }
+  currentStaff = sessionStaff_(postData.session);
+  if (!currentStaff) throw new Error("Sign in again");
+  const openRecord =
+    (action === "addRecords" && EVERYONE_ADDS.indexOf(postData.table) !== -1) ||
+    (action === "updateRecord" && postData.table === "visitors");
+  const alert = action === "syncSecurityAlert" ? postData.securityAlert || postData.alert || postData.data : null;
+  const closesAlert = Boolean(alert) && alert.status === "RESOLVED";
+  const needed = closesAlert ? "security_supervisor" : openRecord ? "security_operator" : ACTION_ROLE[action] || "admin";
+  if (ROLES.indexOf(currentStaff.role) < ROLES.indexOf(needed)) {
+    throw new Error("Your role does not allow this");
+  }
+}
+
+/** Null means every location. */
+function myLocations_() {
+  return !currentStaff || currentStaff.role === "admin" ? null : currentStaff.location_ids || [];
+}
+
+function checkMyLocation_(name, row) {
+  const mine = myLocations_();
+  if (!mine) return;
+  let place = name === "manufacturing_facilities" ? row.id : row.facility_id;
+  if (name === "crowd_readings") {
+    const zone = readRecords_(RECORD_TABLES.crowd_zones).find(function (z) { return z.id === row.zone_id; });
+    place = zone && zone.facility_id;
+  }
+  if (mine.indexOf(place) === -1) throw new Error("This location is not assigned to you");
+}
+
+/** Signing in with a password, or with a one-time code and a new password. */
+function handleSignIn_(postData) {
+  if (!signInIsOn_()) throw new Error("Sign-in is not switched on");
+  const usesCode = Boolean(postData.code);
+  const wrong = usesCode ? "The email or code is wrong, or the code has expired" : "The email or password is wrong";
+  const password = String(postData.password || "");
+  if (password.length > 200) throw new Error(wrong);
+  if (usesCode && password.length < MIN_PASSWORD) throw new Error("Use at least " + MIN_PASSWORD + " characters");
+
+  return withRecordsLock_(function () {
+    const all = readRecords_(STAFF_TABLE);
+    const index = all.findIndex(function (p) { return sameText_(p.email, postData.email); });
+    const person = all[index];
+    const now = new Date().toISOString();
+    if (!person || person.status !== "active") {
+      passwordHash_(password, "nobody"); // takes as long as a real check
+      throw new Error(wrong);
+    }
+    if (person.locked_until && person.locked_until > now) {
+      throw new Error("Too many wrong tries. Wait " + LOCK_MINUTES + " minutes");
+    }
+    const save = function () { writeRecords_(recordSheet_(STAFF_TABLE), STAFF_TABLE, index + 2, [person]); };
+    const typed = String(postData.code || "").replace(/[^0-9a-z]/gi, "").toUpperCase();
+    const right = usesCode
+      ? person.code_hash === digest_(person.id + typed) && person.code_expires_at > now
+      : Boolean(person.password_hash) && person.password_hash === passwordHash_(password, person.password_salt);
+    if (!right) {
+      person.wrong_tries = (person.wrong_tries || 0) + 1;
+      if (person.wrong_tries >= MAX_WRONG_TRIES) {
+        person.wrong_tries = 0;
+        person.locked_until = new Date(Date.now() + LOCK_MINUTES * 60000).toISOString();
+      }
+      save();
+      throw new Error(wrong);
+    }
+    if (usesCode) {
+      person.password_salt = Utilities.getUuid();
+      person.password_hash = passwordHash_(password, person.password_salt);
+      person.code_hash = null;
+      person.code_expires_at = null;
+      endSessions_(person.id);
+    }
+    person.wrong_tries = 0;
+    person.locked_until = null;
+    person.last_sign_in_at = now;
+    save();
+    return jsonResponse_({ ok: true, data: startSession_(person) });
+  });
+}
+
+function handleSignOut_(token) {
+  PropertiesService.getScriptProperties().deleteProperty("SESSION_" + digest_(String(token)));
+  return jsonResponse_({ ok: true });
+}
+
+/** Someone asks for an account. It does nothing until an admin approves it. */
+function handleAskForAccess_(input) {
+  if (!signInIsOn_()) throw new Error("Sign-in is not switched on");
+  return withRecordsLock_(function () {
+    const all = readRecords_(STAFF_TABLE);
+    const person = newStaff_({ email: input.email, full_name: input.full_name });
+    const waiting = all.filter(function (p) { return p.status === "waiting"; }).length;
+    if (waiting >= 30) throw new Error("Too many people are waiting. Ask your administrator");
+    // The answer is the same either way, so it does not reveal who has an account.
+    if (!all.some(function (p) { return sameText_(p.email, person.email); })) {
+      writeRecords_(recordSheet_(STAFF_TABLE), STAFF_TABLE, all.length + 2, [person]);
+    }
+    return jsonResponse_({ ok: true });
+  });
+}
+
+function handleAddStaff_(input) {
+  return withRecordsLock_(function () {
+    const all = readRecords_(STAFF_TABLE);
+    const person = newStaff_(input || {});
+    if (all.some(function (p) { return sameText_(p.email, person.email); })) {
+      throw new Error("This person is already in the list");
+    }
+    setStaffAccess_(person, input);
+    person.status = "active";
+    const code = giveCode_(person);
+    writeRecords_(recordSheet_(STAFF_TABLE), STAFF_TABLE, all.length + 2, [person]);
+    return jsonResponse_({ ok: true, data: { staff: publicStaff_(person), code: code } });
+  });
+}
+
+function setStaffAccess_(person, changes) {
+  if (changes.role !== undefined) {
+    if (ROLES.indexOf(changes.role) === -1) throw new Error("Unknown role");
+    person.role = changes.role;
+  }
+  if (changes.location_ids !== undefined) person.location_ids = [].concat(changes.location_ids).map(String);
+  if (changes.status !== undefined) {
+    if (["active", "off"].indexOf(changes.status) === -1) throw new Error("Unknown status");
+    person.status = changes.status;
+  }
+}
+
+function changeStaff_(id, change) {
+  return withRecordsLock_(function () {
+    const all = readRecords_(STAFF_TABLE);
+    const index = all.findIndex(function (p) { return p.id === id; });
+    if (index === -1) throw new Error("This person is no longer in the list");
+    const code = change(all[index]) || null;
+    writeRecords_(recordSheet_(STAFF_TABLE), STAFF_TABLE, index + 2, [all[index]]);
+    return jsonResponse_({ ok: true, data: { staff: publicStaff_(all[index]), code: code } });
+  });
+}
+
+function handleUpdateStaff_(id, changes) {
+  return changeStaff_(id, function (person) {
+    // Keeps at least one admin who can still get in.
+    if (person.id === currentStaff.id && (changes.role !== undefined || changes.status !== undefined)) {
+      throw new Error("You cannot change your own role or switch yourself off");
+    }
+    setStaffAccess_(person, changes);
+    setStaffDetails_(person, changes);
+    if (person.status !== "active") endSessions_(person.id);
+    else if (!person.password_hash && !person.code_hash) return giveCode_(person);
+  });
+}
+
+function handleNewStaffCode_(id) {
+  return changeStaff_(id, function (person) {
+    if (person.status !== "active") throw new Error("Switch this person on first");
+    endSessions_(person.id);
+    return giveCode_(person);
+  });
+}
+
+// ============================================================================
+// SHEET HELPERS
+// ============================================================================
 
 function getSpreadsheet_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 
@@ -1332,17 +1428,8 @@ function ensureSheet_(ss, sheetName, headers) {
   if (!sheet) sheet = ss.insertSheet(sheetName);
   if (sheet.getLastRow() === 0 && headers && headers.length > 0) {
     sheet.appendRow(headers);
-    sheet.getRange(1, 1, 1, headers.length).setBackground("#10171b").setFontColor("#00e699").setFontWeight("bold").setFontFamily("IBM Plex Sans");
+    sheet.getRange(1, 1, 1, headers.length).setBackground("#00008b").setFontColor("#ffffff").setFontWeight("bold").setFontFamily("IBM Plex Sans");
     sheet.setFrozenRows(1);
-    if (sheetName === SHEET_NAMES.VEHICLES) {
-      const now = new Date().toISOString();
-      sheet.appendRow([
-        "ADM-001", "KA 01 MG 9999", "KA01MG9999", "Pooja Sri (Administrator)",
-        "poojasri.trustgrid@gmail.com", "VIP", "SUV", "White",
-        "Security Operations & Administration", now.slice(0, 10), "Active",
-        1, "0m", now, "VIP, Administrator, Authorized", "", "NONE", "", "", "", "", "", now, now,
-      ]);
-    }
   }
   return sheet;
 }
@@ -1398,18 +1485,6 @@ function pruneSheetRows_(sheet, maxRows) {
   const lastRow = sheet.getLastRow();
   if (lastRow > maxRows) sheet.deleteRows(2, lastRow - maxRows);
 }
-
-function appendSystemLog_(eventType, source, status, message) {
-  const existing = loadJsonStore_(SCRIPT_STORES.SYSTEM_LOGS);
-  existing.push({
-    Log_ID: "LOG-" + Date.now().toString(36).toUpperCase(),
-    Timestamp: new Date().toISOString(), Event_Type: eventType,
-    Source: source, Status: status, Error_Message: message,
-  });
-  saveJsonStore_(SCRIPT_STORES.SYSTEM_LOGS, existing, 80);
-}
-
-function logSystemError_(source, errorMessage) { appendSystemLog_("ERROR", source, "FAILED", errorMessage); }
 
 function parsePostData_(e) {
   if (!e || !e.postData || !e.postData.contents) throw new Error("Missing POST body.");

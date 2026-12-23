@@ -862,8 +862,8 @@ export const CameraStreamPlayer = forwardRef<CameraStreamPlayerHandle, CameraStr
           resolved.protocol !== "blocked_rtsp" &&
           playerStatus === "CONNECTING" && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/65 p-4 text-center backdrop-blur-[1px]">
-              <Loader2 className="size-6 animate-spin text-sky-400" aria-hidden="true" />
-              <p className="font-mono text-xs font-semibold uppercase text-sky-300">
+              <Loader2 className="size-6 animate-spin text-sky-700 dark:text-sky-400" aria-hidden="true" />
+              <p className="font-mono text-xs font-semibold uppercase text-sky-700 dark:text-sky-300">
                 Connecting stream…
               </p>
               <p className="max-w-xs truncate font-mono text-[10px] text-muted-foreground">
@@ -895,7 +895,7 @@ export const CameraStreamPlayer = forwardRef<CameraStreamPlayerHandle, CameraStr
                 </p>
               )}
               {retryInfo && (
-                <span className="inline-flex items-center gap-1.5 rounded-sm border border-sky-400/35 bg-sky-400/10 px-2 py-1 font-mono text-[10px] text-sky-300">
+                <span className="inline-flex items-center gap-1.5 rounded-sm border border-sky-400/35 bg-sky-400/10 px-2 py-1 font-mono text-[10px] text-sky-700 dark:text-sky-300">
                   <RefreshCw className="size-3 animate-spin" aria-hidden="true" />
                   Reconnecting in {retryInfo.countdownSec}s · Attempt {retryInfo.attempt}/
                   {backoffRef.current.getMaxAttempts()}

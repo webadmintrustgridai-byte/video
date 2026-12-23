@@ -157,9 +157,9 @@ export function SocRulesTab({
                       <span
                         className={`inline-flex items-center gap-1 font-mono text-[10px] font-semibold ${
                           rule.status === "Active"
-                            ? "text-emerald-600 dark:text-emerald-400"
+                            ? "text-emerald-700 dark:text-emerald-400"
                             : rule.status === "Review Required"
-                              ? "text-amber-600 dark:text-amber-400"
+                              ? "text-amber-700 dark:text-amber-400"
                               : "text-muted-foreground"
                         }`}
                       >

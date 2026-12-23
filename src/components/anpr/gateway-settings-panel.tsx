@@ -127,7 +127,7 @@ export function GatewaySettingsPanel() {
     <section className="space-y-5" aria-label="Video gateway and backend settings">
       <div>
         <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">
-          Gateway & Apps Script Backend
+          Google Sheets & Video
         </h1>
         <p className="mt-1.5 text-xs text-muted-foreground sm:text-sm">
           Connect your Google Apps Script Web App database and configure the MediaMTX
@@ -135,7 +135,7 @@ export function GatewaySettingsPanel() {
         </p>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {/* Google Apps Script Backend */}
         <div className="space-y-4 rounded-lg border border-border/80 bg-card p-5">
           <div className="flex items-start justify-between gap-3">
@@ -144,9 +144,7 @@ export function GatewaySettingsPanel() {
                 <Database className="size-4" aria-hidden="true" />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-foreground">
-                  Google Apps Script Database
-                </h2>
+                <h2 className="text-sm font-semibold text-foreground">Google Sheets database</h2>
                 <p className="text-[11px] text-muted-foreground">
                   Stores Cameras, CameraHealthLogs & CameraAlerts in Google Sheets
                 </p>
@@ -172,7 +170,7 @@ export function GatewaySettingsPanel() {
           <div className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="gas-url" className="text-xs">
-                Deployed Web App URL (or set VITE_APPS_SCRIPT_URL)
+                Web app address
               </Label>
               <Input
                 id="gas-url"
@@ -185,14 +183,14 @@ export function GatewaySettingsPanel() {
 
             <div className="space-y-1.5">
               <Label htmlFor="gas-key" className="text-xs">
-                Optional API Key (matches Script Property API_KEY)
+                Key (the same as API_KEY in Apps Script)
               </Label>
               <Input
                 id="gas-key"
                 type="password"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                placeholder="Leave blank if API_KEY is not set"
+                placeholder="Needed to share locations, crowd counts and visitors"
                 className="font-mono text-xs"
               />
             </div>
@@ -200,7 +198,7 @@ export function GatewaySettingsPanel() {
 
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" onClick={saveAppsScript}>
-              Save Backend URL
+              Save
             </Button>
             <Button
               type="button"
@@ -266,29 +264,27 @@ export function GatewaySettingsPanel() {
             </p>
           )}
 
-          <div className="rounded-md border border-border/80 bg-ops-panel p-3 text-[11px] leading-5 text-muted-foreground">
-            <p className="font-semibold text-foreground">
-              Quick Setup (<code className="font-mono">apps-script/Code.gs</code> v5.3 — 5 Clean
-              Tabs, plus getOperationsSnapshot, syncIncident, and acknowledgeAllAlerts)
-            </p>
+          <div className="rounded-md border border-border/80 bg-ops-panel p-3 text-xs leading-5 text-muted-foreground">
+            <p className="font-semibold text-foreground">How to connect</p>
             <ol className="mt-1.5 list-decimal space-y-1 pl-4">
-              <li>Open your Google Sheet and open Extensions → Apps Script.</li>
+              <li>Open a Google Sheet, then choose Extensions → Apps Script.</li>
               <li>
-                Paste <code className="font-mono text-primary">apps-script/Code.gs</code> and run{" "}
-                <code className="font-mono text-primary">initializeDatabase()</code> to consolidate
-                all data into 5 clean tabs (<code className="font-mono">VEHICLES</code>,{" "}
-                <code className="font-mono">VEHICLE_MOVEMENTS</code>,{" "}
-                <code className="font-mono">VIDEO_EVIDENCE</code>,{" "}
-                <code className="font-mono">CAMERAS_AND_GATES</code>,{" "}
-                <code className="font-mono">SECURITY_AND_ALERTS</code>) plus internal{" "}
-                <code className="font-mono">.gs</code> storage, automatically removing unwanted
-                extra tabs.
+                Paste the code from <code className="font-mono">apps-script/Code.gs</code> and save.
               </li>
               <li>
-                For an existing deployment, choose Deploy → Manage deployments → Edit → New version
-                to keep your exact <code className="font-mono">/exec</code> URL.
+                In Project Settings → Script Properties, add{" "}
+                <code className="font-mono">API_KEY</code> with a long password you make up.
               </li>
+              <li>
+                Choose Deploy → New deployment → Web app. For an existing one, choose Manage
+                deployments → Edit → New version.
+              </li>
+              <li>Paste the web app address and the same key above, then press Save.</li>
             </ol>
+            <p className="mt-2">
+              Until a key is saved, locations, crowd counts and visitors stay in this browser only.
+              Anyone with the key can read the sheet through this app, so share it only with staff.
+            </p>
           </div>
         </div>
 
@@ -416,7 +412,7 @@ export function GatewaySettingsPanel() {
               </p>
               <p className="text-muted-foreground">
                 WebRTC (WHEP):{" "}
-                <span className="text-sky-300">
+                <span className="text-sky-700 dark:text-sky-300">
                   {buildMediaMtxUrl(sampleRtspPath, "webrtc", previewGateway, "cam-01")}
                 </span>
               </p>

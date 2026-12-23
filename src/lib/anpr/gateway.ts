@@ -169,6 +169,8 @@ export interface GatewayHealthResult {
   reachable: boolean;
   latencyMs: number;
   activePaths: string[];
+  /** Paths that have a publisher sending video right now. */
+  readyPaths: string[];
   error?: string;
 }
 
@@ -193,12 +195,13 @@ export async function probeMediaMtxGateway(
         reachable: false,
         latencyMs,
         activePaths: [],
+        readyPaths: [],
         error: `Gateway API responded with HTTP ${response.status}`,
       };
     }
 
     const payload = (await response.json()) as {
-      items?: Array<{ name?: string; ready?: boolean }>;
+      items?: Array<{ name?: string; ready?: boolean; available?: boolean }>;
     };
     const activePaths = (payload.items ?? [])
       .map((item) => item.name)
@@ -208,12 +211,17 @@ export async function probeMediaMtxGateway(
       reachable: true,
       latencyMs,
       activePaths,
+      // `ready` is the older name; MediaMTX 1.23 marks it deprecated in favour of `available`.
+      readyPaths: (payload.items ?? []).flatMap((i) =>
+        (i.available ?? i.ready) && i.name ? [i.name] : [],
+      ),
     };
   } catch (err) {
     return {
       reachable: false,
       latencyMs: Math.max(1, Math.round(performance.now() - start)),
       activePaths: [],
+      readyPaths: [],
       error:
         err instanceof Error
           ? err.name === "AbortError"

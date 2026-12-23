@@ -84,7 +84,7 @@ export function SocVehiclesTab({
               className="h-8 gap-1.5 text-xs"
               onClick={onOpenBlacklistDrawer}
             >
-              <ShieldAlert className="size-3.5 text-rose-500" aria-hidden="true" />
+              <ShieldAlert className="size-3.5 text-rose-700 dark:text-rose-400" aria-hidden="true" />
               Blacklist Watchlist
             </Button>
             <Button
@@ -199,9 +199,9 @@ export function SocVehiclesTab({
                       <span
                         className={`text-[11px] font-medium ${
                           row.isBlacklisted
-                            ? "text-rose-600 dark:text-rose-400"
+                            ? "text-rose-700 dark:text-rose-400"
                             : row.securityStatus.includes("Pending")
-                              ? "text-amber-600 dark:text-amber-400"
+                              ? "text-amber-700 dark:text-amber-400"
                               : "text-foreground"
                         }`}
                       >

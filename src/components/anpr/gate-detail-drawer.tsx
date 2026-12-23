@@ -150,7 +150,7 @@ export function GateDetailDrawer({
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6 text-left">
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Waiting Queue</p>
-              <p className="font-mono text-lg font-bold text-amber-400">{gateMetric.queueLength}</p>
+              <p className="font-mono text-lg font-bold text-amber-700 dark:text-amber-400">{gateMetric.queueLength}</p>
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Avg Wait Time</p>
@@ -160,11 +160,11 @@ export function GateDetailDrawer({
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Entry Count</p>
-              <p className="font-mono text-lg font-bold text-cyan-400">{gateMetric.inCount}</p>
+              <p className="font-mono text-lg font-bold text-cyan-700 dark:text-cyan-400">{gateMetric.inCount}</p>
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Exit Count</p>
-              <p className="font-mono text-lg font-bold text-emerald-400">{gateMetric.outCount}</p>
+              <p className="font-mono text-lg font-bold text-emerald-700 dark:text-emerald-400">{gateMetric.outCount}</p>
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Security Status</p>
@@ -174,7 +174,7 @@ export function GateDetailDrawer({
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Incidents</p>
-              <p className="font-mono text-lg font-bold text-rose-400">{gateIncidents.length}</p>
+              <p className="font-mono text-lg font-bold text-rose-700 dark:text-rose-400">{gateIncidents.length}</p>
             </div>
           </div>
         </DialogHeader>
@@ -221,7 +221,7 @@ export function GateDetailDrawer({
                     operateGate(barrier.gateId, "OPEN", currentUser?.fullName ?? "Operator")
                   }
                 >
-                  <DoorOpen className="size-3.5 text-emerald-400" />
+                  <DoorOpen className="size-3.5 text-emerald-700 dark:text-emerald-400" />
                   Open Barrier
                 </Button>
                 <Button
@@ -233,7 +233,7 @@ export function GateDetailDrawer({
                     operateGate(barrier.gateId, "CLOSE", currentUser?.fullName ?? "Operator")
                   }
                 >
-                  <DoorClosed className="size-3.5 text-amber-400" />
+                  <DoorClosed className="size-3.5 text-amber-700 dark:text-amber-400" />
                   Close Barrier
                 </Button>
               </div>
@@ -292,7 +292,7 @@ export function GateDetailDrawer({
 
             <div className="border-t border-border/60 pt-2">
               <h4 className="mb-1.5 text-xs font-semibold flex items-center gap-1.5">
-                <ShieldAlert className="size-3.5 text-rose-400" />
+                <ShieldAlert className="size-3.5 text-rose-700 dark:text-rose-400" />
                 Gate Security Incidents ({gateIncidents.length})
               </h4>
               {gateIncidents.length > 0 ? (
@@ -308,7 +308,7 @@ export function GateDetailDrawer({
                           onOpenChange(false);
                           onSelectVehicle?.(inc.vehicleNumber);
                         }}
-                        className="font-mono font-bold text-rose-300 hover:underline"
+                        className="font-mono font-bold text-rose-700 dark:text-rose-300 hover:underline"
                       >
                         {inc.vehicleNumber}
                       </button>
@@ -320,7 +320,7 @@ export function GateDetailDrawer({
                   </div>
                 ))
               ) : (
-                <p className="flex items-center gap-1.5 text-[11px] text-emerald-400">
+                <p className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
                   <ShieldCheck className="size-3.5" />
                   Zero active security incidents at {gateMetric.gateCode}.
                 </p>
