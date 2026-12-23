@@ -64,20 +64,10 @@ export function LoginGate({ children }: { children: ReactNode }) {
           <AdminLogin onEnter={enter} onBack={leave} />
         ) : (
           <>
-            <h1 className="text-2xl font-semibold">Who is logging in?</h1>
-            <div className="mt-5 grid gap-3">
-              <Choice
-                icon={Car}
-                title="Visitor login"
-                text="Register your vehicle before you come, or see your pass."
-                onClick={() => choose("visitor")}
-              />
-              <Choice
-                icon={ShieldCheck}
-                title="Admin login"
-                text="For admins, supervisors and gate guards."
-                onClick={() => choose("admin")}
-              />
+            <h1 className="sr-only">Log in to Gatewatch</h1>
+            <div className="grid gap-3">
+              <Choice icon={Car} title="Visitor login" onClick={() => choose("visitor")} />
+              <Choice icon={ShieldCheck} title="Admin login" onClick={() => choose("admin")} />
             </div>
           </>
         )}
@@ -89,12 +79,10 @@ export function LoginGate({ children }: { children: ReactNode }) {
 function Choice({
   icon: Icon,
   title,
-  text,
   onClick,
 }: {
   icon: LucideIcon;
   title: string;
-  text: string;
   onClick: () => void;
 }) {
   return (
@@ -104,10 +92,7 @@ function Choice({
       className="flex items-center gap-4 rounded-lg border border-border bg-background p-4 text-left hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       <Icon className="size-8 shrink-0 text-primary" aria-hidden="true" />
-      <span>
-        <span className="block text-lg font-semibold">{title}</span>
-        <span className="block text-sm text-muted-foreground">{text}</span>
-      </span>
+      <span className="text-lg font-semibold">{title}</span>
     </button>
   );
 }
