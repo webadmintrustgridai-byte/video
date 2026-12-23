@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { AccountDialog } from "@/components/anpr/account-dialog";
 import { PlatformProviders } from "@/components/anpr/platform-providers";
+import { handleAdminLogin, hashLogin } from "@/lib/admin-login";
+import { APPS_SCRIPT_STORAGE_KEY } from "@/lib/anpr/apps-script-client";
 import { useAuth } from "@/lib/anpr/auth-context";
 
 import { sheetServer } from "./sheet-server";
@@ -29,17 +31,29 @@ const open = () =>
   );
 const staffShown = () => screen.queryByText(/Staff screens/) !== null;
 
-beforeEach(() => {
+const tryLogin = (body: string, from = "") =>
+  handleAdminLogin(
+    new Request("http://x.test/", { method: "POST", body, headers: { "x-forwarded-for": from } }),
+  );
+
+beforeEach(async () => {
   localStorage.clear();
   sessionStorage.clear();
   window.location.hash = "";
   window.scrollTo = vi.fn();
   server = sheetServer();
-  vi.stubGlobal("fetch", server.fetchFn);
+  vi.stubEnv(
+    "ADMIN_LOGIN_HASH",
+    await hashLogin("admin@test.in", "only for tests", "0".repeat(32)),
+  );
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    url === "/api/admin-login" ? tryLogin(init.body as string) : server.fetchFn(url, init),
+  );
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 it("lets a visitor register, log out and log in again with the pass", async () => {
@@ -71,7 +85,13 @@ it("opens sample data from Admin login, stays open, and logs out", async () => {
   open();
   expect(staffShown()).toBe(false);
   press(/^Admin login/);
-  press("Open sample data");
+  type("Email", "admin@test.in");
+  type("Password", "not the password");
+  press("Log in");
+  expect(await screen.findByRole("alert")).toHaveTextContent("email or password is wrong");
+  expect(staffShown()).toBe(false);
+  type("Password", "only for tests");
+  press("Log in");
   await screen.findByText(/Staff screens/);
   cleanup();
   open();
@@ -86,17 +106,18 @@ it("opens sample data from Admin login, stays open, and logs out", async () => {
 it("asks for a password once a sheet with sign-in is connected", async () => {
   (server.sandbox["createAdminCode"] as () => void)();
   const code = /code: (\S+)/.exec(server.logs.at(-1) ?? "")![1]!;
+  // Someone who opened the sample data before does not get past the sheet's own sign-in.
   localStorage.setItem("gatewatch_staff_entered_v1", "yes");
-  open(); // opened with sample data before
-  press("Log out");
-  press(/^Admin login/);
+  localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, JSON.stringify({ webAppUrl: URL_, apiKey: "" }));
+  open();
+  await screen.findByLabelText("Password");
   type(/Web app address/, "https://evil.test/exec");
   press("Connect");
   expect(screen.getByRole("alert")).toHaveTextContent("ends in /exec");
   type(/Web app address/, URL_);
   press("Connect");
   await screen.findByLabelText("Password");
-  expect(screen.queryByRole("button", { name: /Open/ })).toBeNull();
+  expect(staffShown()).toBe(false);
   type("Email", "poojasri@trustgrid.ai");
   type("Password", "wrong password here");
   press("Sign in");
@@ -112,4 +133,17 @@ it("asks for a password once a sheet with sign-in is connected", async () => {
   press("Log out");
   await screen.findByRole("button", { name: /^Visitor login/ });
   expect(staffShown()).toBe(false);
+});
+
+it("stops after five wrong tries and stays shut when it is not set up", async () => {
+  const login = (password: string) => JSON.stringify({ email: "Admin@test.in", password });
+  expect((await tryLogin("nonsense", "1.1.1.1")).status).toBe(400);
+  const tries = await Promise.all(
+    ["a", "b", "c", "d", "e"].map((p) => tryLogin(login(p), "1.1.1.1")),
+  );
+  expect(tries.map((r) => r.status)).toEqual([401, 401, 401, 401, 401]);
+  expect((await tryLogin(login("only for tests"), "1.1.1.1")).status).toBe(429);
+  expect((await tryLogin(login("only for tests"), "2.2.2.2")).status).toBe(200);
+  vi.stubEnv("ADMIN_LOGIN_HASH", "wrong");
+  expect((await tryLogin(login("only for tests"), "3.3.3.3")).status).toBe(503);
 });

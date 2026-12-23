@@ -4,12 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  APPS_SCRIPT_CHANGED,
-  APPS_SCRIPT_STORAGE_KEY,
-  isValidAppsScriptUrl,
-  readSavedAppsScriptConfig,
-} from "@/lib/anpr/apps-script-client";
+import { APPS_SCRIPT_CHANGED, APPS_SCRIPT_STORAGE_KEY } from "@/lib/anpr/apps-script-client";
 import { useAuth } from "@/lib/anpr/auth-context";
 import { LeaveContext } from "@/lib/anpr/login-context";
 
@@ -28,8 +23,8 @@ function readSide(): Side {
 }
 
 /**
- * The first screen: Visitor login or Admin login. A connected Google Sheet checks the staff
- * password itself. Without one there is nothing to protect, so the sample data opens directly.
+ * The first screen: Visitor login or Admin login. A connected Google Sheet checks staff passwords
+ * and protects its records itself. Before that, one admin account opens the sample data.
  */
 export function LoginGate({ children }: { children: ReactNode }) {
   const { mode, provider, sheetNeedsSignIn } = useAuth();
@@ -119,27 +114,16 @@ function Choice({
 
 function AdminLogin({ onEnter, onBack }: { onEnter: () => void; onBack: () => void }) {
   const { sheetNeedsSignIn } = useAuth();
-  const isConnected = isValidAppsScriptUrl(readSavedAppsScriptConfig().webAppUrl);
   return (
     <div className="space-y-4">
       {sheetNeedsSignIn ? (
-        <SheetSignIn onPage />
-      ) : (
         <>
-          <div>
-            <h1 className="text-xl font-semibold">Admin login</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {isConnected
-                ? "Staff sign-in is off in the Google Sheet, so no password is asked."
-                : "No Google Sheet is connected, so this opens sample data without a password."}
-            </p>
-          </div>
-          <Button type="button" className="h-12 w-full text-base" onClick={onEnter}>
-            {isConnected ? "Open Gatewatch" : "Open sample data"}
-          </Button>
+          <SheetSignIn onPage />
+          <ConnectSheet />
         </>
+      ) : (
+        <PasswordForm onEnter={onEnter} />
       )}
-      <ConnectSheet isConnected={isConnected} />
       <Button type="button" variant="ghost" className="h-11 w-full" onClick={onBack}>
         <ArrowLeft className="size-4" aria-hidden="true" />
         Back
@@ -148,8 +132,70 @@ function AdminLogin({ onEnter, onBack }: { onEnter: () => void; onBack: () => vo
   );
 }
 
-/** Lets each computer or phone be connected once, before anyone logs in. */
-function ConnectSheet({ isConnected }: { isConnected: boolean }) {
+/** Used until a Google Sheet with staff sign-in is connected. The server checks the password. */
+function PasswordForm({ onEnter }: { onEnter: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setIsChecking(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/admin-login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
+      });
+      const result = (await response.json()) as { ok?: boolean; error?: string };
+      if (response.ok && result.ok) return onEnter();
+      setError(result.error ?? "Could not log in. Try again");
+    } catch {
+      setError("Could not log in. Check the connection and try again");
+    }
+    setIsChecking(false);
+  }
+
+  return (
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <h1 className="text-xl font-semibold">Admin login</h1>
+      <div className="space-y-1.5">
+        <Label htmlFor="login-email">Email</Label>
+        <Input
+          id="login-email"
+          name="email"
+          type="email"
+          autoComplete="username"
+          required
+          className="h-11"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="login-password">Password</Label>
+        <Input
+          id="login-password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          className="h-11"
+        />
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <Button type="submit" className="h-12 w-full text-base" disabled={isChecking}>
+        {isChecking ? "Please wait…" : "Log in"}
+      </Button>
+    </form>
+  );
+}
+
+/** For a computer or phone connected to the wrong sheet, where nobody can log in. */
+function ConnectSheet() {
   const [error, setError] = useState<string | null>(null);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -171,7 +217,7 @@ function ConnectSheet({ isConnected }: { isConnected: boolean }) {
   return (
     <details className="border-t border-border pt-3">
       <summary className="min-h-8 cursor-pointer text-sm font-medium text-primary">
-        {isConnected ? "Use another Google Sheet" : "Connect your Google Sheet to log in"}
+        Use another Google Sheet
       </summary>
       <form onSubmit={handleSubmit} className="mt-2 space-y-3">
         <div className="space-y-1.5">

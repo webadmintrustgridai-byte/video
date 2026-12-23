@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type ViteDevServer } from "vite";
+
+import { handleAdminLogin } from "../src/lib/admin-login";
 
 const web = path.resolve(import.meta.dirname, "..");
 const WEB_FILES = [
@@ -37,10 +39,30 @@ function webAppFiles(): Plugin {
   };
 }
 
+/** Answers the Admin login on a developer's own computer, as api/admin-login.ts does online. */
+function adminLogin(): Plugin {
+  const use = (server: Pick<ViteDevServer, "middlewares">) => {
+    server.middlewares.use("/api/admin-login", (req, res) => {
+      void (async () => {
+        const parts: Buffer[] = [];
+        for await (const part of req) parts.push(part as Buffer);
+        if (existsSync(path.join(web, ".env"))) process.loadEnvFile(path.join(web, ".env"));
+        const answer = await handleAdminLogin(
+          new Request("http://localhost/", { method: "POST", body: Buffer.concat(parts) }),
+        );
+        res.statusCode = answer.status;
+        res.setHeader("content-type", "application/json");
+        res.end(await answer.text());
+      })();
+    });
+  };
+  return { name: "gatewatch-admin-login", configureServer: use, configurePreviewServer: use };
+}
+
 export default defineConfig({
   root: import.meta.dirname,
   envDir: web,
-  plugins: [react(), tailwindcss(), webAppFiles()],
+  plugins: [react(), tailwindcss(), webAppFiles(), adminLogin()],
   resolve: { alias: { "@": path.join(web, "src") } },
   server: { fs: { allow: [web] } },
   build: { chunkSizeWarningLimit: 1500 },
