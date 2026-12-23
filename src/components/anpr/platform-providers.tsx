@@ -6,6 +6,7 @@ import { AuthProvider } from "@/lib/anpr/auth-context";
 import { CameraPlatformProvider } from "@/lib/anpr/camera-context";
 import { NotificationProvider } from "@/lib/anpr/notification-context";
 import { RecordsDbProvider } from "@/lib/anpr/records-db";
+import { RegistrationsProvider } from "@/lib/anpr/registrations-context";
 import { RegistryProvider } from "@/lib/anpr/registry-context";
 import { SettingsProvider } from "@/lib/anpr/settings-context";
 import { VideoEvidenceProvider } from "@/lib/anpr/video-evidence-context";
@@ -26,7 +27,9 @@ export function PlatformProviders({ children }: { children: ReactNode }) {
                     <RecordsDbProvider>
                       <FacilityProvider>
                         <SensorProvider>
-                          <SiteOpsProvider>{children}</SiteOpsProvider>
+                          <SiteOpsProvider>
+                            <RegistrationsProvider>{children}</RegistrationsProvider>
+                          </SiteOpsProvider>
                         </SensorProvider>
                       </FacilityProvider>
                     </RecordsDbProvider>

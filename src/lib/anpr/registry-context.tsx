@@ -40,7 +40,9 @@ import type {
   VehicleStatus,
 } from "./registry-types";
 import { DEFAULT_PARKING_FEE_CONFIG } from "./registry-types";
+import { plateKey } from "./registration";
 import { alertAudio } from "./sound-effects";
+import { newUuid } from "./uuid";
 
 export interface RegistryContextValue {
   vehicles: VehicleRecord[];
@@ -61,6 +63,8 @@ export interface RegistryContextValue {
   ) => Promise<VehicleRecord>;
   updateVehicle: (id: string, patch: Partial<VehicleRecord>) => Promise<VehicleRecord>;
   deleteVehicle: (id: string) => Promise<void>;
+  /** Replaces the vehicles read from the shared Google Sheet. */
+  setSharedVehicles: (shared: VehicleRecord[]) => void;
   toggleVehicleStatus: (id: string, status: VehicleStatus) => Promise<void>;
 
   // Movement & Visits
@@ -577,7 +581,10 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
 
   // Sync state to localStorage
   useEffect(() => {
-    safeWriteJson(STORAGE_KEYS.VEHICLES, vehicles);
+    safeWriteJson(
+      STORAGE_KEYS.VEHICLES,
+      vehicles.filter((v) => !v.shared),
+    );
   }, [vehicles]);
 
   useEffect(() => {
@@ -643,7 +650,8 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       const now = new Date().toISOString();
       const newVehicle: VehicleRecord = {
         ...input,
-        id: `VEH-${Date.now().toString().slice(-4)}`,
+        // Long enough that two computers sharing a sheet do not pick the same one
+        id: `VEH-${newUuid().slice(0, 8).toUpperCase()}`,
         createdAt: now,
         updatedAt: now,
       };
@@ -707,6 +715,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       setVehicles((prev) => prev.filter((v) => v.id !== id));
 
       if (target) {
+        if (target.shared) googleSheetsSync.enqueue("deleteVehicle", { id });
         logAudit({
           operatorId: "OP-01",
           operatorName: "Security Operator",
@@ -721,6 +730,14 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
     },
     [vehicles, logAudit],
   );
+
+  const setSharedVehicles = useCallback((shared: VehicleRecord[]) => {
+    const plates = new Set(shared.map((v) => v.normalizedPlate));
+    setVehicles((prev) => {
+      const own = prev.filter((v) => !v.shared && !plates.has(plateKey(v.registrationNumber)));
+      return shared.length === 0 && own.length === prev.length ? prev : [...shared, ...own];
+    });
+  }, []);
 
   const toggleVehicleStatus = useCallback(
     async (id: string, status: VehicleStatus): Promise<void> => {
@@ -1214,6 +1231,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
     addVehicle,
     updateVehicle,
     deleteVehicle,
+    setSharedVehicles,
     toggleVehicleStatus,
     recordMovementFromDetection,
     manualCheckoutVisit,

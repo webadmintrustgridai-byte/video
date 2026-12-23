@@ -1,0 +1,256 @@
+import { z } from "zod";
+
+import { ALL_VEHICLE_TYPES, type VehicleType } from "./anpr-types";
+import type { VehicleCategory, VehicleRecord, VehicleStatus } from "./registry-types";
+import type { Row } from "./shared-store";
+
+// The rules here are for quick messages. `apps-script/Code.gs` checks every one of them again.
+
+export type PersonType = "visitor" | "contractor" | "employee";
+export const PERSON_LABEL: Record<PersonType, string> = {
+  visitor: "Visitor",
+  contractor: "Contractor",
+  employee: "Employee",
+};
+
+/** `registered` is a visitor; their visit itself is in the visitor list. */
+export type RegistrationStatus = "registered" | "waiting" | "approved" | "refused";
+
+export interface RegistrationDetails {
+  name: string;
+  company: string;
+  department: string;
+  employee_number: string;
+  host: string;
+  purpose: string;
+  vehicle_number: string;
+  vehicle_type: string;
+  licence_last4: string;
+  licence_valid_until: string;
+  visit_at: string;
+  work_from: string;
+  work_until: string;
+}
+
+export interface Registration extends RegistrationDetails {
+  id: string;
+  facility_id: string;
+  person_type: PersonType;
+  status: RegistrationStatus;
+  pass_number: string;
+  phone: string;
+  /** New details waiting for approval. The ones above stay valid until then. */
+  pending: RegistrationDetails | null;
+  review_note: string;
+  reviewed_by: string;
+  created_at: string;
+  version: number;
+  demo?: boolean;
+}
+
+/** What the person who registered gets back. */
+export interface OwnRegistration extends RegistrationDetails {
+  person_type: PersonType;
+  phone: string;
+  pass_number: string;
+  status: string;
+  change_waiting: boolean;
+  note: string;
+  site: string;
+}
+
+const PLATE = /^([A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$/;
+export const plateKey = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const passKey = (text: string) => plateKey(text).replace(/^GW/, "");
+/** Today in India, as 2026-12-31. */
+export const today = (now = Date.now()) =>
+  new Date(now + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
+const needed = (message: string) => z.string().trim().min(2, message).max(80);
+const optional = z.string().trim().max(80).default("");
+const plate = z
+  .string()
+  .transform(plateKey)
+  .pipe(z.string().regex(PLATE, "Check the vehicle number, for example TN 01 AB 1234"));
+const date = (message: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, message);
+const phone = z
+  .string()
+  .transform((v) => v.replace(/[\s-]/g, "").replace(/^\+?91(?=\d{10}$)/, ""))
+  .pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number"));
+const vehicleAndLicence = {
+  vehicle_number: plate,
+  vehicle_type: z.enum(ALL_VEHICLE_TYPES as [VehicleType, ...VehicleType[]], {
+    message: "Choose the vehicle type",
+  }),
+  licence_last4: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{4}$/, "Enter only the last 4 characters of the driving licence"),
+  licence_valid_until: date("Enter the date your driving licence is valid until").refine(
+    (d) => d >= today(),
+    "This driving licence has expired",
+  ),
+};
+
+const schemas = {
+  visitor: z.object({
+    name: needed("Enter your name"),
+    phone,
+    company: optional,
+    host: needed("Enter who you are meeting"),
+    purpose: needed("Enter the purpose"),
+    vehicle_number: z.union([z.literal(""), plate], {
+      message: "Check the vehicle number, for example TN 01 AB 1234",
+    }),
+    vehicle_type: optional,
+    visit_at: z.string().min(1, "Choose the visit date and time"),
+  }),
+  contractor: z
+    .object({
+      name: needed("Enter your name"),
+      phone,
+      company: needed("Enter your company"),
+      host: needed("Enter who you are meeting"),
+      purpose: needed("Enter the purpose"),
+      ...vehicleAndLicence,
+      work_from: date("Enter when the work starts"),
+      work_until: date("Enter when the work ends"),
+    })
+    .refine((d) => d.work_until >= d.work_from && d.work_until >= today(), "Check the work dates")
+    .refine(
+      (d) => d.licence_valid_until >= d.work_from,
+      "This driving licence expires before the work starts",
+    ),
+  employee: z.object({
+    name: needed("Enter your name"),
+    phone,
+    department: needed("Enter your department"),
+    employee_number: optional,
+    ...vehicleAndLicence,
+  }),
+};
+
+export type CheckedPerson =
+  { ok: true; person: Record<string, string> } | { ok: false; error: string };
+
+export function checkPerson(type: PersonType, input: Record<string, string>): CheckedPerson {
+  const result = schemas[type].safeParse(input);
+  return result.success
+    ? { ok: true, person: result.data }
+    : { ok: false, error: result.error.issues[0]?.message ?? "Check the details" };
+}
+
+/** Why an approved person may not come in now, or null. The script decides in the end. */
+export function gateProblem(r: Registration, day = today()): string | null {
+  if (r.status !== "approved") return "Not approved yet";
+  if (r.work_from && r.work_from > day) return "The work has not started yet";
+  if (r.work_until && r.work_until < day) return "The work period has ended";
+  if (r.licence_valid_until < day) return "The driving licence has expired";
+  return null;
+}
+
+/** Matches a vehicle number or a pass number, also while it is still being typed. */
+export function matchesGateSearch(r: Registration, typed: string): boolean {
+  const key = plateKey(typed);
+  if (key.length < 3) return false;
+  return (
+    plateKey(r.vehicle_number).includes(key) ||
+    (passKey(typed).length >= 3 && passKey(r.pass_number).startsWith(passKey(typed)))
+  );
+}
+
+const DETAILS = [
+  "name",
+  "company",
+  "department",
+  "employee_number",
+  "host",
+  "purpose",
+  "vehicle_number",
+  "vehicle_type",
+  "licence_last4",
+  "licence_valid_until",
+  "visit_at",
+  "work_from",
+  "work_until",
+] as const satisfies readonly (keyof RegistrationDetails)[];
+
+const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
+const rowToDetails = (r: Row) =>
+  Object.fromEntries(DETAILS.map((key) => [key, text(r[key])])) as unknown as RegistrationDetails;
+
+export const rowToRegistration = (r: Row): Registration => ({
+  ...rowToDetails(r),
+  id: text(r["id"]),
+  facility_id: text(r["facility_id"]),
+  person_type: text(r["person_type"]) as PersonType,
+  status: text(r["status"]) as RegistrationStatus,
+  pass_number: text(r["pass_number"]),
+  phone: text(r["phone"]),
+  pending: r["pending"] ? rowToDetails(r["pending"] as Row) : null,
+  review_note: text(r["review_note"]),
+  reviewed_by: text(r["reviewed_by"]),
+  created_at: text(r["created_at"]),
+  version: Number(r["version"]),
+});
+
+export const rowToOwn = (r: Row): OwnRegistration => ({
+  ...rowToDetails(r),
+  person_type: text(r["person_type"]) as PersonType,
+  phone: text(r["phone"]),
+  pass_number: text(r["pass_number"]),
+  status: text(r["status"]),
+  change_waiting: r["change_waiting"] === true,
+  note: text(r["note"]),
+  site: text(r["site"]),
+});
+
+const STATUSES: VehicleStatus[] = ["Active", "Suspended", "Expired", "Revoked", "Blacklisted"];
+
+/** A row of the VEHICLES tab. */
+export function rowToVehicle(r: Row): VehicleRecord {
+  const status = text(r["status"]).toLowerCase();
+  return {
+    id: text(r["id"]),
+    registrationNumber: text(r["number"]),
+    normalizedPlate: plateKey(text(r["number"])),
+    ownerName: text(r["owner"]),
+    contactNumber: text(r["phone"]),
+    departmentOrFlat: text(r["department"]),
+    vehicleType: (text(r["type"]) || "Other") as VehicleRecord["vehicleType"],
+    vehicleColor: (text(r["color"]) || "Unknown") as VehicleRecord["vehicleColor"],
+    vehicleCategory: (text(r["category"]) || "Visitor") as VehicleCategory,
+    registrationDate: text(r["registered_on"]),
+    // Older rows say Authorized
+    status: STATUSES.find((s) => s.toLowerCase() === status) ?? "Active",
+    notes: "",
+    createdAt: text(r["created_at"]),
+    updatedAt: text(r["updated_at"]),
+    shared: true,
+  };
+}
+
+// The link carries the sheet address after the #, which browsers never send to the website.
+
+/** The link a company shares, or null when the sheet address is not a usable one. */
+export function registrationLink(origin: string, sheetUrl: string, code: string): string | null {
+  const id = /\/s\/([\w-]{20,})\/exec/.exec(sheetUrl)?.[1];
+  const local = /^http:\/\/(localhost|127\.0\.0\.1):\d+\/exec$/.test(sheetUrl) ? sheetUrl : null;
+  const sheet = id ?? (local && encodeURIComponent(local));
+  return sheet ? `${origin}/register#${sheet}.${code}` : null;
+}
+
+export function readRegistrationLink(hash: string): { sheetUrl: string; code: string } | null {
+  const match = /^#?(.+)\.([A-Z0-9-]{8,40})$/.exec(hash);
+  if (!match) return null;
+  const [, sheet, code] = match as unknown as [string, string, string];
+  // Only Google, so a changed link cannot send someone's details to another website.
+  if (/^[\w-]{20,}$/.test(sheet)) {
+    return { sheetUrl: `https://script.google.com/macros/s/${sheet}/exec`, code };
+  }
+  const local = decodeURIComponent(sheet);
+  return /^http:\/\/(localhost|127\.0\.0\.1):\d+\/exec$/.test(local)
+    ? { sheetUrl: local, code }
+    : null;
+}

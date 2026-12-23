@@ -13,6 +13,7 @@ import {
   Camera,
   ChevronRight,
   CircleHelp,
+  ClipboardCheck,
   Car,
   CheckCheck,
   Cpu,
@@ -163,6 +164,7 @@ import { StaffAccessPanel } from "./staff-access-panel";
 import { OperatorProfilePanel } from "./operator-profile-panel";
 import { VehicleDetailDrawer, type VehicleDetailTabId } from "./vehicle-detail-drawer";
 import { VehicleRegistryPanel } from "./vehicle-registry-panel";
+import { RegistrationsTab } from "./registrations-tab";
 import { VisitorsTab } from "./visitors-tab";
 import { MenuGuideDialog, type MenuGuideGroup } from "./menu-guide-dialog";
 import { VideoAnalysisDialog } from "./video-analysis-dialog";
@@ -215,6 +217,7 @@ const TAB_ICONS: Record<SocPrimaryTab, typeof Activity> = {
   crowd: UsersRound,
   visitors: UserCheck,
   kyc: IdCard,
+  registrations: ClipboardCheck,
   operations: Activity,
   vehicles: Car,
   incidents: AlertTriangle,
@@ -255,7 +258,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   },
   {
     title: "People",
-    items: [{ tab: "visitors" }, { tab: "kyc" }, { tab: "crowd" }],
+    items: [{ tab: "visitors" }, { tab: "registrations" }, { tab: "kyc" }, { tab: "crowd" }],
   },
   {
     title: "Insights",
@@ -273,6 +276,7 @@ const DAILY: NavItem[] = [
   { sheet: "camera-wall" },
   { tab: "incidents" },
   { tab: "visitors" },
+  { tab: "registrations" },
   { tab: "kyc" },
   { sheet: "vehicle-registry" },
   { sheet: "barrier-gates" },
@@ -1455,6 +1459,7 @@ export function OperationsDashboardContent({
           {activeTab === "visitors" && (
             <VisitorsTab searchTerm={searchTerm} onOpenKyc={() => setActiveTab("kyc")} />
           )}
+          {activeTab === "registrations" && <RegistrationsTab />}
           {activeTab === "kyc" && <KycTab />}
 
           {activeTab === "operations" && (

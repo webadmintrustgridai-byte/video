@@ -1,0 +1,509 @@
+import { Download, Pencil } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ALL_VEHICLE_TYPES } from "@/lib/anpr/anpr-types";
+import { AppsScriptClient } from "@/lib/anpr/apps-script-client";
+import { sheetError } from "@/lib/anpr/records-db";
+import {
+  checkPerson,
+  PERSON_LABEL,
+  readRegistrationLink,
+  rowToOwn,
+  today,
+  type OwnRegistration,
+  type PersonType,
+} from "@/lib/anpr/registration";
+import type { Row } from "@/lib/anpr/shared-store";
+
+import { opsPanel, opsSelect } from "./ops-ui";
+
+type Screen = "form" | "find" | "pass";
+type Send = (action: string, body: Record<string, unknown>) => Promise<Row>;
+
+const STATUS: Record<string, { label: string; text: string }> = {
+  expected: { label: "Expected", text: "Show this pass and your ID at the gate." },
+  waiting: {
+    label: "Waiting for approval",
+    text: "Your vehicle must be approved before you come. To check, open the link again and press I have a pass number.",
+  },
+  approved: { label: "Approved", text: "Show this pass and your driving licence at the gate." },
+  refused: { label: "Not approved", text: "Change your details, or contact the company." },
+  inside: { label: "Checked in", text: "You are checked in." },
+  left: { label: "Visit finished", text: "Register again for another visit." },
+  denied: { label: "Visit closed", text: "Register again, or contact the company." },
+};
+
+/** `2026-12-31T10:00` in the person's own time, for a date and time box. */
+function localTime(iso: string): string {
+  if (!iso) return "";
+  const at = new Date(iso);
+  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+const showDay = (day: string) =>
+  new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { dateStyle: "medium" });
+const showTime = (iso: string) =>
+  new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
+/** Lines shown on the pass, on screen and in the saved picture. */
+function passLines(own: OwnRegistration): string[] {
+  return [
+    `${own.name}, ${PERSON_LABEL[own.person_type]}`,
+    own.vehicle_number ? `Vehicle ${own.vehicle_number}` : "No vehicle",
+    own.site,
+    own.visit_at && showTime(own.visit_at),
+    own.work_from && `${showDay(own.work_from)} to ${showDay(own.work_until)}`,
+  ].filter(Boolean);
+}
+
+/** The page people open from the company's link or QR code. It needs no sign-in. */
+export function RegisterPage() {
+  const link = useMemo(() => readRegistrationLink(window.location.hash), []);
+  const isSample = window.location.hash.length < 2;
+  const [site, setSite] = useState<string | null>(isSample ? "Sample location" : null);
+  const [problem, setProblem] = useState<string | null>(
+    link || isSample ? null : "This link is not complete. Ask the company to send it again.",
+  );
+  const [screen, setScreen] = useState<Screen>("form");
+  const [own, setOwn] = useState<OwnRegistration | null>(null);
+  const [isChanging, setIsChanging] = useState(false);
+
+  const send = useMemo<Send>(() => {
+    const client = link && new AppsScriptClient({ webAppUrl: link.sheetUrl, apiKey: "" });
+    return async (action, body) => {
+      if (!client) throw new Error("This is only a sample. Ask the company for its link");
+      try {
+        return (await client.records<Row>(action, { ...body, link: link.code })).data ?? {};
+      } catch (error) {
+        throw new Error(sheetError(error, "The page could not connect. Try again"));
+      }
+    };
+  }, [link]);
+
+  useEffect(() => {
+    if (!link) return;
+    send("registrationSite", {}).then(
+      (data) => setSite(String(data["site"])),
+      (error: Error) => setProblem(error.message),
+    );
+  }, [link, send]);
+
+  function showPass(next: OwnRegistration) {
+    setOwn(next);
+    setIsChanging(false);
+    setScreen("pass");
+    window.scrollTo(0, 0);
+  }
+
+  return (
+    <div className="min-h-screen bg-background px-4 py-6 text-foreground">
+      <main className="mx-auto max-w-lg space-y-5">
+        <header className="flex items-center gap-3">
+          <img src="/trustgrid-logo.png" alt="TrustGrid.ai" className="h-10 rounded bg-white" />
+          <span className="font-semibold text-primary">Gatewatch</span>
+        </header>
+        {isSample && (
+          <p role="note" className={`${opsPanel} text-sm`}>
+            This is a sample form. Nothing you enter is saved or sent.
+          </p>
+        )}
+        {problem ? (
+          <p role="alert" className={opsPanel}>
+            {problem}
+          </p>
+        ) : !site ? (
+          <p role="status" className="text-muted-foreground">
+            Opening the form…
+          </p>
+        ) : screen === "pass" && own ? (
+          <Pass
+            own={own}
+            onChange={() => {
+              setIsChanging(true);
+              setScreen("form");
+            }}
+          />
+        ) : screen === "find" ? (
+          <FindPass send={send} onFound={showPass} onBack={() => setScreen("form")} />
+        ) : (
+          <RegisterForm
+            key={isChanging ? own?.pass_number : "new"}
+            site={site}
+            own={isChanging ? own : null}
+            isSample={isSample}
+            send={send}
+            onDone={showPass}
+            onFind={() => setScreen("find")}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Problem({ text }: { text: string | null }) {
+  return text ? (
+    <p role="alert" className="text-sm text-destructive">
+      {text}
+    </p>
+  ) : null;
+}
+
+function Field({ name, label, children }: { name: string; label: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={`reg-${name}`}>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+function RegisterForm({
+  site,
+  own,
+  isSample,
+  send,
+  onDone,
+  onFind,
+}: {
+  site: string;
+  /** Set when someone changes what they entered before. */
+  own: OwnRegistration | null;
+  isSample: boolean;
+  send: Send;
+  onDone: (own: OwnRegistration) => void;
+  onFind: () => void;
+}) {
+  const [type, setType] = useState<PersonType>(own?.person_type ?? "visitor");
+  const [noVehicle, setNoVehicle] = useState(Boolean(own) && !own?.vehicle_number);
+  const [error, setError] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const isVisitor = type === "visitor";
+  const needsApproval = !isVisitor;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const input = Object.fromEntries([...form].map(([key, value]) => [key, String(value)]));
+    const checked = checkPerson(type, {
+      vehicle_number: "",
+      ...input,
+      ...(own ? { phone: own.phone } : {}),
+    });
+    if (!checked.ok) return setError(checked.error);
+    const { person } = checked;
+    if (person["visit_at"]) person["visit_at"] = new Date(person["visit_at"]).toISOString();
+    setError(null);
+    if (isSample) {
+      const status = isVisitor ? "expected" : "waiting";
+      onDone(rowToOwn({ ...person, person_type: type, status, site, pass_number: "GW-SMPL-PASS" }));
+      return;
+    }
+    setIsSending(true);
+    try {
+      const data = own
+        ? await send("changeMyRegistration", { pass: own.pass_number, phone: own.phone, person })
+        : await send("register", { type, person, consent: input["consent"] === "on" });
+      onDone(rowToOwn(data));
+    } catch (e) {
+      setError((e as Error).message);
+      setIsSending(false);
+    }
+  }
+
+  const box = (
+    name: keyof OwnRegistration,
+    label: string,
+    props: React.ComponentProps<typeof Input> = {},
+  ) => (
+    <Field name={name} label={label}>
+      <Input
+        id={`reg-${name}`}
+        name={name}
+        required
+        maxLength={80}
+        className="h-11"
+        defaultValue={String(own?.[name] ?? "")}
+        {...props}
+      />
+    </Field>
+  );
+
+  return (
+    <>
+      <div>
+        <h1 className="text-2xl font-semibold">
+          {own ? "Change my details" : "Register before you arrive"}
+        </h1>
+        <p className="text-muted-foreground">{site}</p>
+      </div>
+      {!own && (
+        <div role="group" aria-label="I am a" className="grid grid-cols-3 gap-2">
+          {(Object.keys(PERSON_LABEL) as PersonType[]).map((t) => (
+            <Button
+              key={t}
+              type="button"
+              variant={t === type ? "default" : "outline"}
+              aria-pressed={t === type}
+              className="h-11 px-2"
+              onClick={() => {
+                setType(t);
+                setError(null);
+              }}
+            >
+              {PERSON_LABEL[t]}
+            </Button>
+          ))}
+        </div>
+      )}
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {box("name", "Your name", { autoComplete: "name" })}
+          {box("phone", "Mobile number", {
+            type: "tel",
+            autoComplete: "tel-national",
+            disabled: Boolean(own),
+          })}
+          {type === "contractor" && box("company", "Company", { autoComplete: "organization" })}
+          {isVisitor && box("company", "Company (optional)", { required: false })}
+          {type === "employee" && (
+            <>
+              {box("department", "Department")}
+              {box("employee_number", "Employee number (optional)", { required: false })}
+            </>
+          )}
+          {type !== "employee" && (
+            <>
+              {box("host", "Who are you meeting?")}
+              {box("purpose", "Purpose")}
+            </>
+          )}
+          {isVisitor &&
+            box("visit_at", "Date and time", {
+              type: "datetime-local",
+              defaultValue: localTime(own?.visit_at ?? ""),
+              min: localTime(new Date().toISOString()),
+            })}
+          {!(isVisitor && noVehicle) && (
+            <>
+              {box("vehicle_number", "Vehicle number", {
+                placeholder: "TN 01 AB 1234",
+                autoCapitalize: "characters",
+                autoComplete: "off",
+              })}
+              <Field
+                name="vehicle_type"
+                label={isVisitor ? "Vehicle type (optional)" : "Vehicle type"}
+              >
+                <select
+                  id="reg-vehicle_type"
+                  name="vehicle_type"
+                  required={!isVisitor}
+                  defaultValue={own?.vehicle_type ?? ""}
+                  className={`${opsSelect} h-11`}
+                >
+                  <option value="">Choose</option>
+                  {ALL_VEHICLE_TYPES.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </Field>
+            </>
+          )}
+          {!isVisitor && (
+            <>
+              {box("licence_last4", "Driving licence: last 4 characters only", {
+                maxLength: 4,
+                autoCapitalize: "characters",
+                autoComplete: "off",
+              })}
+              {box("licence_valid_until", "Driving licence valid until", {
+                type: "date",
+                min: today(),
+              })}
+            </>
+          )}
+          {type === "contractor" && (
+            <>
+              {box("work_from", "Work starts", { type: "date" })}
+              {box("work_until", "Work ends", { type: "date", min: today() })}
+            </>
+          )}
+        </div>
+        {isVisitor && (
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              className="size-5 accent-primary"
+              checked={noVehicle}
+              onChange={(e) => setNoVehicle(e.target.checked)}
+            />
+            I am coming without a vehicle
+          </label>
+        )}
+        {!own && (
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              name="consent"
+              required
+              className="mt-0.5 size-5 shrink-0 accent-primary"
+            />
+            <span>
+              I agree that the company uses these details to manage entry at the gate. They are
+              deleted 90 days after{" "}
+              {isVisitor ? "the visit" : "they were last used or the work ends"}.
+            </span>
+          </label>
+        )}
+        <Problem text={error} />
+        <Button type="submit" className="h-12 w-full text-base" disabled={isSending}>
+          {isSending
+            ? "Sending…"
+            : needsApproval
+              ? "Send for approval"
+              : own
+                ? "Save changes"
+                : "Register"}
+        </Button>
+        {!own && !isSample && (
+          <Button type="button" variant="ghost" className="h-11 w-full" onClick={onFind}>
+            I have a pass number
+          </Button>
+        )}
+      </form>
+    </>
+  );
+}
+
+function FindPass({
+  send,
+  onFound,
+  onBack,
+}: {
+  send: Send;
+  onFound: (own: OwnRegistration) => void;
+  onBack: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setIsSending(true);
+    setError(null);
+    try {
+      onFound(
+        rowToOwn(
+          await send("myRegistration", { pass: form.get("pass"), phone: form.get("phone") }),
+        ),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+      setIsSending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <h1 className="text-2xl font-semibold">Find my registration</h1>
+      <Field name="pass" label="Pass number">
+        <Input id="reg-pass" name="pass" required placeholder="GW-XXXX-XXXX" className="h-11" />
+      </Field>
+      <Field name="find-phone" label="Mobile number">
+        <Input id="reg-find-phone" name="phone" type="tel" required className="h-11" />
+      </Field>
+      <Problem text={error} />
+      <Button type="submit" className="h-12 w-full text-base" disabled={isSending}>
+        {isSending ? "Looking…" : "Find"}
+      </Button>
+      <Button type="button" variant="ghost" className="h-11 w-full" onClick={onBack}>
+        Back
+      </Button>
+    </form>
+  );
+}
+
+function Pass({ own, onChange }: { own: OwnRegistration; onChange: () => void }) {
+  const status = STATUS[own.status] ?? STATUS["waiting"]!;
+  const canChange = ["expected", "waiting", "approved", "refused"].includes(own.status);
+  const lines = passLines(own);
+
+  return (
+    <>
+      <div>
+        <h1 className="text-2xl font-semibold">
+          {own.status === "expected" ? "You are registered" : "Your registration"}
+        </h1>
+        <p className="text-muted-foreground">{status.text}</p>
+      </div>
+      <section aria-label="Pass" className={`${opsPanel} space-y-3 text-center`}>
+        <p className="text-sm text-muted-foreground">Your pass number</p>
+        <p className="text-3xl font-bold tracking-wide text-primary">{own.pass_number}</p>
+        <p className="inline-block rounded-md bg-primary/10 px-3 py-1 text-sm font-semibold">
+          {status.label}
+        </p>
+        <div className="border-t border-border pt-3 text-left">
+          {lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      </section>
+      {own.change_waiting && (
+        <p role="status" className={`${opsPanel} text-sm`}>
+          Your changes are waiting for approval. Your old vehicle stays valid until then.
+        </p>
+      )}
+      {own.note && (
+        <p role="status" className={`${opsPanel} text-sm`}>
+          Message from the company: {own.note}
+        </p>
+      )}
+      <Button
+        type="button"
+        className="h-12 w-full text-base"
+        onClick={() => savePass(own, status.label, lines)}
+      >
+        <Download className="size-4" aria-hidden="true" />
+        Save as picture
+      </Button>
+      {canChange && (
+        <Button type="button" variant="outline" className="h-11 w-full" onClick={onChange}>
+          <Pencil className="size-4" aria-hidden="true" />
+          Change my details
+        </Button>
+      )}
+      <p className="text-sm text-muted-foreground">
+        Keep the pass number. You need it to change your details. Registering does not guarantee
+        entry: the guard decides at the gate.
+      </p>
+    </>
+  );
+}
+
+function savePass(own: OwnRegistration, label: string, lines: string[]) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 800;
+  canvas.height = 330 + lines.length * 52;
+  const draw = canvas.getContext("2d");
+  if (!draw) return;
+  draw.fillStyle = "#ffffff";
+  draw.fillRect(0, 0, canvas.width, canvas.height);
+  const line = (text: string, y: number, font: string, color: string) => {
+    draw.font = font;
+    draw.fillStyle = color;
+    draw.fillText(text, 50, y, 700);
+  };
+  line("Gatewatch pass", 80, "600 34px sans-serif", "#00008b");
+  line(own.pass_number, 170, "700 74px sans-serif", "#00008b");
+  line(`${label} on ${showDay(today())}`, 230, "600 30px sans-serif", "#444444");
+  lines.forEach((text, i) => line(text, 300 + i * 52, "32px sans-serif", "#111111"));
+  const link = document.createElement("a");
+  link.href = canvas.toDataURL("image/png");
+  link.download = `gatewatch-pass-${own.pass_number}.png`;
+  link.click();
+}

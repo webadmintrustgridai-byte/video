@@ -1,6 +1,6 @@
 # Google Sheets as the Gatewatch database
 
-[`Code.gs`](./Code.gs) (v7.0.0) lets Gatewatch keep its records in a Google Sheet. No other server or database is needed.
+[`Code.gs`](./Code.gs) (v7.1.0) lets Gatewatch keep its records in a Google Sheet. No other server or database is needed.
 
 ## What goes in the sheet
 
@@ -15,6 +15,7 @@
 | `CROWD_ZONES`         | Areas with a people limit (needs sign-in)                   |
 | `CROWD_COUNTS`        | People counts, newest 20,000 kept (needs sign-in)           |
 | `VISITORS`            | Visitors and their ID checks (needs sign-in)                |
+| `REGISTRATIONS`       | People who registered before coming (needs sign-in)         |
 | `STAFF`               | Who may sign in, their role and locations                   |
 
 Do not rename tabs or reorder columns.
@@ -52,13 +53,29 @@ The admin manages everyone under **System & Tools → Staff**.
 
 Visitors and vehicle owners do not have accounts.
 
+## Registration before arrival
+
+Visitors, contractors and employees fill in one form on their own phone, without signing in.
+
+1. Staff sign-in must be on, and the location must be in the sheet.
+2. The admin opens **Pre-registrations** and presses **Create link** for the location.
+3. Share the link, or show the QR code.
+4. Visitors go straight to the **Expected** list. A supervisor or admin approves contractors and employees under **Pre-registrations**, which adds the vehicle to `VEHICLES`.
+5. At the gate, the guard opens **Visitor Tracking** and types the vehicle or pass number.
+
+- Anyone with the link can register for that location, so entries are not proof of who someone is. **Replace link** or **Switch off** stops the old link at once.
+- The form can only add a registration, or read and change one with its pass number and mobile number. Wrong tries and the number of registrations per hour are limited.
+- The link contains this script's web address, so never switch staff sign-in off while links are in use.
+- Only the last 4 characters and the end date of a driving licence are kept.
+- Registrations, and the visits and vehicles made from them, are deleted 90 days after they were last used. This happens when staff open the app. Records that staff typed in are not deleted. An employee who is never checked in at the gate counts as not coming.
+
 ## Good to know
 
 - **Keep the spreadsheet private.** Anyone who can edit it can change the `STAFF` tab and read every record. Share the app, not the sheet.
 - Passwords are not stored, only a one-way code of them. Five wrong tries lock an account for 15 minutes. People are signed out after 12 hours. This is weaker than a dedicated sign-in service: there is no two-step check, and no email is sent.
 - The script checks the person and their role on every request. Hidden menus in the app are only for convenience.
 - _Anyone_ in step 4 is needed because the app calls the script without a Google login; sign-in is what keeps others out.
-- Locations, crowd counts and visitors are shared between computers. Vehicles, the watchlist, movements and alerts are saved to the sheet, but each browser shows only its own.
+- Locations, crowd counts, visitors and vehicles with a known owner are shared between computers. The watchlist, movements and alerts are saved to the sheet, but each browser shows only its own.
 - Before sign-in is switched on, `API_KEY` in **Project Settings → Script Properties** (16 characters or more) can protect the sheet with one shared key. It is not used once sign-in is on.
 - The script checks the rules again before saving: one open visit per mobile number, no check-in for a watchlisted vehicle, only the last 4 characters of an ID, and no overwriting someone else's newer change.
 - Other computers' changes appear within about five minutes, or straight away when you return to the window.

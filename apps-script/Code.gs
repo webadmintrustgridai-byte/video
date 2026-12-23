@@ -1,5 +1,5 @@
 /**
- * Gatewatch database in Google Sheets (v7.0.0)
+ * Gatewatch database in Google Sheets (v7.1.0)
  *
  * Tabs:
  *   VEHICLES             Known vehicles, tags and the watchlist
@@ -8,6 +8,7 @@
  *   CAMERAS_AND_GATES    Cameras, their health, and gate status
  *   SECURITY_AND_ALERTS  Alerts and the activity log
  *   LOCATIONS, CROWD_ZONES, CROWD_COUNTS, VISITORS   Need sign-in or API_KEY, see below
+ *   REGISTRATIONS        People who registered before coming, needs sign-in
  *   STAFF                Who may sign in, and their role
  *
  * Set up: save this file, run initializeDatabase, deploy as a web app, then run
@@ -132,7 +133,7 @@ function doGet(e) {
     const action = (e && e.parameter && e.parameter.action) || "health";
     // Signed-in requests are sent as POST, so a session never appears in an address.
     if (signInIsOn_()) {
-      if (action === "health") return jsonResponse_({ ok: true, version: "7.0.0" });
+      if (action === "health") return jsonResponse_({ ok: true, version: "7.1.0" });
       throw new Error("Sign in again");
     }
     validateApiKey_(e && e.parameter && e.parameter.apiKey);
@@ -148,7 +149,7 @@ function answerRead_(action, params) {
     case "health":
       return jsonResponse_({
         ok: true,
-        version: "7.0.0",
+        version: "7.1.0",
         timestamp: new Date().toISOString(),
         cameraCount: readCameraRows_().length,
         alertCount: readAlertRows_().length,
@@ -171,6 +172,10 @@ function doPost(e) {
     if (action === "signInStatus") return jsonResponse_({ ok: true, data: { on: signInIsOn_() } });
     if (action === "signIn") return handleSignIn_(postData);
     if (action === "askForAccess") return handleAskForAccess_(postData);
+    if (Object.prototype.hasOwnProperty.call(PUBLIC_ACTIONS, action)) {
+      if (!signInIsOn_()) throw new Error("Registration is not open yet");
+      return PUBLIC_ACTIONS[action](postData);
+    }
     authorize_(action, postData);
 
     switch (action) {
@@ -188,6 +193,14 @@ function doPost(e) {
       case "listRecords": return handleListRecords_(postData.tables);
       case "addRecords": return handleAddRecords_(postData.table, postData.rows);
       case "updateRecord": return handleUpdateRecord_(postData.table, postData.id, postData.changes, postData.version);
+      case "listRegistrations": return handleListRegistrations_();
+      case "reviewRegistration": return handleReviewRegistration_(postData);
+      case "gateRegistration": return handleGateRegistration_(postData);
+      case "registrationLinks": return handleRegistrationLinks_();
+      case "setRegistrationLink": return handleSetRegistrationLink_(postData);
+      case "deleteVehicle": return withRecordsLock_(function () {
+        return handleDeleteVehicle_(postData.vehicle && postData.vehicle.id);
+      });
       case "deleteRecord": return handleDeleteRecord_(postData.table, postData.id);
       case "syncDetection": return handleSyncDetection_(postData.detection);
       case "syncMovement": return handleSyncMovement_(postData.movement);
@@ -799,6 +812,18 @@ const RECORD_TABLES = {
     json: [],
     numbers: ["version"],
   },
+  registrations: {
+    tab: "REGISTRATIONS",
+    columns: [
+      "id", "facility_id", "person_type", "status", "pass_number", "name", "phone", "company",
+      "department", "employee_number", "host", "purpose", "vehicle_number", "vehicle_type",
+      "licence_last4", "licence_valid_until", "visit_at", "work_from", "work_until", "consent_at",
+      "pending", "review_note", "reviewed_by", "reviewed_at", "last_seen_at", "created_at",
+      "updated_at", "version",
+    ],
+    json: ["pending"],
+    numbers: ["version"],
+  },
 };
 const MAX_CROWD_COUNT_ROWS = 20000;
 
@@ -929,12 +954,7 @@ function checkVisitorChange_(before, after, all) {
     const step = before.status + ">" + after.status;
     if (step === "expected>inside") {
       if (after.kyc_status === "rejected") throw new Error("The ID was rejected. Check it again before check-in");
-      const plate = normalizePlateKey_(after.vehicle_number);
-      const listed = plate && readBlacklistRows_().some(function (b) {
-        return normalizePlateKey_(b.Normalized_Plate || b.Vehicle_Number) === plate &&
-          String(b.Status || "").toUpperCase() === "ACTIVE";
-      });
-      if (listed) throw new Error("This vehicle is on the watchlist");
+      if (onWatchlist_(after.vehicle_number)) throw new Error("This vehicle is on the watchlist");
       after.check_in_at = now;
     } else if (step === "inside>left") {
       after.check_out_at = now;
@@ -994,6 +1014,7 @@ function handleListRecords_(names) {
 function handleAddRecords_(name, rows) {
   requireRecordsKey_();
   const table = recordTable_(name);
+  if (name === "registrations") throw new Error("Registrations are made with the form");
   return withRecordsLock_(function () {
     const all = readRecords_(table);
     const known = {};
@@ -1024,6 +1045,7 @@ function handleAddRecords_(name, rows) {
 function handleUpdateRecord_(name, id, changes, version) {
   requireRecordsKey_();
   const table = recordTable_(name);
+  if (name === "registrations") throw new Error("Registrations are changed with the form");
   return withRecordsLock_(function () {
     const all = readRecords_(table);
     const index = all.findIndex(function (r) { return r.id === id; });
@@ -1053,13 +1075,501 @@ function handleDeleteRecord_(name, id) {
   return withRecordsLock_(function () {
     if (name === "crowd_readings") throw new Error("Counts cannot be deleted");
     if (name === "manufacturing_facilities") {
-      const used = ["crowd_zones", "visitors"].some(function (child) {
+      const used = ["crowd_zones", "visitors", "registrations"].some(function (child) {
         return readRecords_(recordTable_(child)).some(function (r) { return r.facility_id === id; });
       });
       if (used) throw new Error("This location still has records and cannot be deleted");
     }
+    if (name === "registrations") handleDeleteVehicle_(REGISTRATION_VEHICLE + String(id).slice(REGISTRATION_ID.length));
+    if (name === "manufacturing_facilities") {
+      PropertiesService.getScriptProperties().deleteProperty(LINK_KEY + id);
+    }
     if (!deleteRowByColumn_(recordSheet_(table), 1, id)) throw new Error("This record no longer exists");
     return jsonResponse_({ ok: true, deleted: true });
+  });
+}
+
+// ============================================================================
+// REGISTRATION BEFORE ARRIVAL
+// Visitors, contractors and employees fill in a form without signing in. The four actions in
+// PUBLIC_ACTIONS are all they can reach: they add one registration, or read and change their own
+// with its pass number and mobile number. They work only while staff sign-in is on.
+// ============================================================================
+
+const PUBLIC_ACTIONS = {
+  registrationSite: handleRegistrationSite_,
+  register: handleRegister_,
+  myRegistration: handleMyRegistration_,
+  changeMyRegistration: handleChangeMyRegistration_,
+};
+const LINK_KEY = "REG_LINK_";
+const REGISTRATION_ID = "reg-"; // Also starts the ID of every visit made from a registration
+const REGISTRATION_VEHICLE = "REG-";
+const KEEP_DAYS = 90;
+const MAX_PER_HOUR = 200;
+const MAX_WAITING = 300;
+const PERSON_TYPES = ["visitor", "contractor", "employee"];
+const GATE_VEHICLE_TYPES = [
+  "Car", "SUV", "Truck", "Bus", "Motorcycle", "Van", "Auto Rickshaw", "Commercial", "Other",
+];
+/** What a person may enter. Everything else in the row is set by this script. */
+const REGISTRATION_FIELDS = [
+  "name", "company", "department", "employee_number", "host", "purpose", "vehicle_number",
+  "vehicle_type", "licence_last4", "licence_valid_until", "visit_at", "work_from", "work_until",
+];
+
+/** Counts start again each period, so a busy hour cannot block the next one. */
+function countKey_(key, seconds) {
+  return key + "-" + Math.floor(Date.now() / (seconds * 1000));
+}
+
+function tries_(key, seconds) {
+  return Number(CacheService.getScriptCache().get(countKey_(key, seconds)) || 0);
+}
+
+/** Counts one more try. True once there were too many. */
+function triedTooOften_(key, max, seconds) {
+  const count = tries_(key, seconds) + 1;
+  CacheService.getScriptCache().put(countKey_(key, seconds), String(count), seconds);
+  return count > max;
+}
+
+/** Today in India, as 2026-12-31. */
+function today_() {
+  return new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+}
+
+function newPass_() {
+  const letters = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const random = Utilities.getUuid().slice(0, 8) + Utilities.getUuid().slice(0, 8);
+  let pass = "";
+  for (let i = 0; i < 16; i += 2) pass += letters.charAt(parseInt(random.slice(i, i + 2), 16) % 32);
+  return "GW-" + pass.slice(0, 4) + "-" + pass.slice(4);
+}
+
+function samePass_(a, b) {
+  const plain = function (text) { return String(text || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^GW/, ""); };
+  return plain(a).length === 8 && plain(a) === plain(b);
+}
+
+function onWatchlist_(vehicleNumber) {
+  const plate = normalizePlateKey_(vehicleNumber);
+  return Boolean(plate) && readBlacklistRows_().some(function (b) {
+    return normalizePlateKey_(b.Normalized_Plate || b.Vehicle_Number) === plate &&
+      String(b.Status || "").toUpperCase() === "ACTIVE";
+  });
+}
+
+/** The location a link belongs to. */
+function linkLocation_(code) {
+  const saved = PropertiesService.getScriptProperties().getProperties();
+  const key = Object.keys(saved).find(function (k) {
+    return k.indexOf(LINK_KEY) === 0 && Boolean(code) && saved[k] === String(code);
+  });
+  const site = key && readRecords_(RECORD_TABLES.manufacturing_facilities)
+    .find(function (f) { return f.id === key.slice(LINK_KEY.length); });
+  if (!site) throw new Error("This link no longer works. Ask the company for a new one");
+  return site;
+}
+
+function handleRegistrationSite_(input) {
+  return jsonResponse_({ ok: true, data: { site: linkLocation_(input.link).name } });
+}
+
+/** Takes only the known fields, tidies them, and checks them for this kind of person. */
+function registrationDetails_(type, input) {
+  if (PERSON_TYPES.indexOf(type) === -1) throw new Error("Choose Visitor, Contractor or Employee");
+  const d = {};
+  REGISTRATION_FIELDS.forEach(function (key) {
+    d[key] = String((input && input[key]) || "").trim().slice(0, 120) || null;
+  });
+  d.vehicle_number = normalizePlateKey_(d.vehicle_number) || null;
+  d.licence_last4 = d.licence_last4 && d.licence_last4.toUpperCase();
+  const isDay = function (value) { return /^\d{4}-\d{2}-\d{2}$/.test(value || "") && !isNaN(Date.parse(value)); };
+  const need = function (key, message) { if (String(d[key] || "").length < 2) throw new Error(message); };
+  const drop = function (keys) { keys.forEach(function (key) { d[key] = null; }); };
+
+  need("name", "Enter your name");
+  if (type !== "employee") {
+    need("host", "Enter who you are meeting");
+    need("purpose", "Enter the purpose");
+  }
+  if (d.vehicle_number || type !== "visitor") {
+    if (!/^([A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$/.test(d.vehicle_number || "")) {
+      throw new Error("Check the vehicle number, for example TN 01 AB 1234");
+    }
+  }
+  if (d.vehicle_type && GATE_VEHICLE_TYPES.indexOf(d.vehicle_type) === -1) throw new Error("Choose the vehicle type");
+
+  if (type === "visitor") {
+    const at = Date.parse(d.visit_at || "");
+    if (isNaN(at) || at < Date.now() - 3600000 || at > Date.now() + KEEP_DAYS * 86400000) {
+      throw new Error("Choose a visit time within the next " + KEEP_DAYS + " days");
+    }
+    d.visit_at = new Date(at).toISOString();
+    drop(["department", "employee_number", "licence_last4", "licence_valid_until", "work_from", "work_until"]);
+    return d;
+  }
+
+  need("vehicle_type", "Choose the vehicle type");
+  // Four characters exactly, so a full licence number can never be stored.
+  if (!/^[A-Z0-9]{4}$/.test(d.licence_last4 || "")) throw new Error("Enter only the last 4 characters of the driving licence");
+  if (!isDay(d.licence_valid_until)) throw new Error("Enter the date your driving licence is valid until");
+  if (d.licence_valid_until < today_()) throw new Error("This driving licence has expired");
+  if (type === "contractor") {
+    need("company", "Enter your company");
+    if (!isDay(d.work_from) || !isDay(d.work_until)) throw new Error("Enter when the work starts and ends");
+    if (d.work_until < d.work_from || d.work_until < today_()) throw new Error("Check the work dates");
+    if (d.licence_valid_until < d.work_from) throw new Error("This driving licence expires before the work starts");
+    drop(["department", "employee_number", "visit_at"]);
+  } else {
+    need("department", "Enter your department");
+    drop(["company", "host", "purpose", "visit_at", "work_from", "work_until"]);
+  }
+  return d;
+}
+
+function visitFrom_(reg, id) {
+  return {
+    id: id, facility_id: reg.facility_id, name: reg.name, phone: reg.phone,
+    company: reg.company || reg.department || "",
+    purpose: reg.purpose || "Work", host: reg.host || reg.department || "",
+    vehicle_number: reg.vehicle_number || "", status: "expected",
+    expected_at: reg.visit_at || new Date().toISOString(),
+    kyc_status: "not_started", created_at: new Date().toISOString(), version: 1,
+  };
+}
+
+/** What the person sees of their own registration. */
+function ownRegistration_(reg, status) {
+  const mine = {
+    person_type: reg.person_type, phone: reg.phone, pass_number: reg.pass_number,
+    status: status || reg.status, change_waiting: Boolean(reg.pending), note: reg.review_note,
+  };
+  REGISTRATION_FIELDS.forEach(function (key) { mine[key] = (reg.pending || reg)[key]; });
+  const site = readRecords_(RECORD_TABLES.manufacturing_facilities)
+    .find(function (f) { return f.id === reg.facility_id; });
+  mine.site = site ? site.name : "";
+  return mine;
+}
+
+function handleRegister_(input) {
+  const site = linkLocation_(input.link);
+  const person = input.person || {};
+  const type = String(input.type || "");
+  const phone = String(person.phone || "").replace(/[\s-]/g, "").replace(/^\+?91(?=\d{10}$)/, "");
+  if (!/^[6-9]\d{9}$/.test(phone)) throw new Error("Enter a 10-digit mobile number");
+  const details = registrationDetails_(type, person);
+  if (input.consent !== true) throw new Error("Tick the box to agree first");
+  if (triedTooOften_("reg-all", MAX_PER_HOUR, 3600) || triedTooOften_("reg-" + phone, 5, 3600)) {
+    throw new Error("Too many registrations just now. Try again in an hour");
+  }
+
+  return withRecordsLock_(function () {
+    const table = RECORD_TABLES.registrations;
+    const all = readRecords_(table);
+    const now = new Date().toISOString();
+    const reg = Object.assign({
+      id: REGISTRATION_ID + Utilities.getUuid(), facility_id: site.id, person_type: type, phone: phone,
+      pass_number: newPass_(), consent_at: now, created_at: now, updated_at: now, version: 1,
+      status: type === "visitor" ? "registered" : "waiting",
+    }, details);
+
+    if (type === "visitor") {
+      const visits = readRecords_(RECORD_TABLES.visitors);
+      // Someone who never came must not be stopped from registering again.
+      visits.forEach(function (v, i) {
+        const old = v.phone === phone && v.status === "expected" && v.id.indexOf(REGISTRATION_ID) === 0 &&
+          v.expected_at < new Date(Date.now() - 86400000).toISOString();
+        if (!old) return;
+        v.status = "denied";
+        v.denied_reason = "Did not come";
+        v.version += 1;
+        writeRecords_(recordSheet_(RECORD_TABLES.visitors), RECORD_TABLES.visitors, i + 2, [v]);
+      });
+      const visit = visitFrom_(reg, reg.id);
+      checkVisitorDetails_(visit, visits);
+      writeRecords_(recordSheet_(RECORD_TABLES.visitors), RECORD_TABLES.visitors, visits.length + 2, [visit]);
+    } else {
+      const open = all.some(function (r) {
+        return r.person_type !== "visitor" && r.phone === phone && r.status !== "refused";
+      });
+      if (open) throw new Error("This mobile number is already registered. Use Change my details, or ask the gate for your pass number");
+      if (all.filter(function (r) { return r.status === "waiting"; }).length >= MAX_WAITING) {
+        throw new Error("Too many people are waiting. Ask the company");
+      }
+    }
+    writeRecords_(recordSheet_(table), table, all.length + 2, [reg]);
+    return jsonResponse_({ ok: true, data: ownRegistration_(reg, type === "visitor" ? "expected" : "waiting") });
+  });
+}
+
+/** Finds a registration by pass number and mobile number together. Wrong tries are limited. */
+function findMine_(input, all) {
+  const phone = String(input.phone || "").replace(/\D/g, "").slice(-10);
+  if (tries_("pass-" + phone, 900) >= 5 || tries_("pass-all", 900) >= 60) {
+    throw new Error("Too many wrong tries. Wait 15 minutes");
+  }
+  const index = all.findIndex(function (r) { return r.phone === phone && samePass_(r.pass_number, input.pass); });
+  if (index === -1) {
+    triedTooOften_("pass-" + phone, 5, 900);
+    triedTooOften_("pass-all", 60, 900);
+    throw new Error("The pass number or mobile number is wrong");
+  }
+  return index;
+}
+
+function handleMyRegistration_(input) {
+  const all = readRecords_(RECORD_TABLES.registrations);
+  const reg = all[findMine_(input, all)];
+  const visit = reg.person_type === "visitor" &&
+    readRecords_(RECORD_TABLES.visitors).find(function (v) { return v.id === reg.id; });
+  return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit ? visit.status : reg.status) });
+}
+
+function handleChangeMyRegistration_(input) {
+  return withRecordsLock_(function () {
+    const table = RECORD_TABLES.registrations;
+    const all = readRecords_(table);
+    const index = findMine_(input, all);
+    const reg = all[index];
+    if (triedTooOften_("change-" + reg.id, 10, 3600)) throw new Error("Too many changes just now. Try again in an hour");
+    const details = registrationDetails_(reg.person_type, input.person);
+
+    if (reg.person_type === "visitor") {
+      const visits = readRecords_(RECORD_TABLES.visitors);
+      const at = visits.findIndex(function (v) { return v.id === reg.id; });
+      if (at === -1 || visits[at].status !== "expected") throw new Error("This visit can no longer be changed. Register again");
+      Object.assign(reg, details);
+      const fresh = visitFrom_(reg, reg.id);
+      ["name", "company", "purpose", "host", "vehicle_number", "expected_at"].forEach(function (key) {
+        visits[at][key] = fresh[key];
+      });
+      visits[at].version += 1;
+      writeRecords_(recordSheet_(RECORD_TABLES.visitors), RECORD_TABLES.visitors, at + 2, [visits[at]]);
+    } else if (reg.status === "approved") {
+      reg.pending = details; // The approved details stay valid until someone approves these
+      reg.review_note = null;
+    } else {
+      Object.assign(reg, details, { status: "waiting", review_note: null });
+    }
+    reg.version += 1;
+    reg.updated_at = new Date().toISOString();
+    writeRecords_(recordSheet_(table), table, index + 2, [reg]);
+    return jsonResponse_({ ok: true, data: ownRegistration_(reg, reg.person_type === "visitor" ? "expected" : reg.status) });
+  });
+}
+
+/** Registrations at the person's locations, and every vehicle that has a known owner. */
+function handleListRegistrations_() {
+  cleanOldRegistrations_();
+  const mine = myLocations_();
+  const vehicles = readSheetRows_(SHEET_NAMES.VEHICLES, VEHICLES_HEADERS)
+    .filter(function (v) { return String(v.Owner_Name || "").trim() && normalizePlateKey_(v.Registration_Number); })
+    .map(function (v) {
+      const text = function (value) { return value instanceof Date ? value.toISOString() : String(value === undefined ? "" : value); };
+      return {
+        id: text(v.Vehicle_ID), number: text(v.Registration_Number), owner: text(v.Owner_Name),
+        phone: text(v.Contact_Number), category: text(v.Vehicle_Category), type: text(v.Vehicle_Type),
+        color: text(v.Vehicle_Color), department: text(v.Department),
+        registered_on: text(v.Registration_Date).slice(0, 10), status: text(v.Authorization_Status),
+        created_at: text(v.Created_At), updated_at: text(v.Updated_At),
+      };
+    });
+  return jsonResponse_({
+    ok: true,
+    data: {
+      registrations: readRecords_(RECORD_TABLES.registrations)
+        .filter(function (r) { return !mine || mine.indexOf(r.facility_id) !== -1; }).reverse(),
+      vehicles: vehicles,
+    },
+  });
+}
+
+function changeRegistration_(id, version, change) {
+  return withRecordsLock_(function () {
+    const table = RECORD_TABLES.registrations;
+    const all = readRecords_(table);
+    const index = all.findIndex(function (r) { return r.id === id; });
+    if (index === -1) throw new Error("This registration no longer exists");
+    const reg = all[index];
+    checkMyLocation_("registrations", reg);
+    if (Number(version) !== reg.version) throw new Error("This registration was just changed. Check it and try again");
+    change(reg, all);
+    reg.version += 1;
+    reg.updated_at = new Date().toISOString();
+    writeRecords_(recordSheet_(table), table, index + 2, [reg]);
+    return jsonResponse_({ ok: true, data: reg });
+  });
+}
+
+/** A supervisor or admin approves a contractor's or employee's vehicle, or does not. */
+function handleReviewRegistration_(input) {
+  return changeRegistration_(input.id, input.version, function (reg, all) {
+    if (reg.person_type === "visitor" || (reg.status !== "waiting" && !reg.pending)) {
+      throw new Error("There is nothing to approve");
+    }
+    const note = String(input.note || "").trim().slice(0, 200);
+    if (input.approve === true) {
+      const next = Object.assign({}, reg, reg.pending || {});
+      if (onWatchlist_(next.vehicle_number)) throw new Error("This vehicle is on the watchlist");
+      const other = all.find(function (r) {
+        return r.id !== reg.id && r.person_type !== "visitor" && r.status === "approved" &&
+          r.vehicle_number === next.vehicle_number;
+      });
+      if (other) throw new Error("This vehicle is already registered to " + other.name);
+      saveGateVehicle_(next);
+      Object.assign(reg, reg.pending || {}, { status: "approved" });
+    } else {
+      if (!note) throw new Error("Enter a reason");
+      // Saying no to a change keeps what was approved before.
+      if (!reg.pending) reg.status = "refused";
+    }
+    reg.pending = null;
+    reg.review_note = note || null;
+    reg.reviewed_by = currentStaff.full_name;
+    reg.reviewed_at = new Date().toISOString();
+  });
+}
+
+function gateVehicleId_(reg) {
+  return REGISTRATION_VEHICLE + reg.id.slice(REGISTRATION_ID.length);
+}
+
+/** Adds the approved vehicle to VEHICLES, or updates it, with the person's name. */
+function saveGateVehicle_(reg) {
+  const sheet = ensureSheet_(getSpreadsheet_(), SHEET_NAMES.VEHICLES, VEHICLES_HEADERS);
+  const id = gateVehicleId_(reg);
+  const last = sheet.getLastRow();
+  const rows = last > 1 ? sheet.getRange(2, 1, last - 1, VEHICLES_HEADERS.length).getValues() : [];
+  const mine = rows.findIndex(function (r) { return String(r[0]) === id; });
+  const samePlate = rows.findIndex(function (r) { return normalizePlateKey_(r[1]) === reg.vehicle_number; });
+  const at = samePlate !== -1 ? samePlate : mine;
+  const now = new Date().toISOString();
+  const b = at === -1 ? emptyVehicleRow_(now) : rows[at].slice();
+  if (at === -1) b[0] = id;
+  b[1] = reg.vehicle_number;
+  b[2] = reg.vehicle_number;
+  b[3] = reg.name;
+  b[4] = reg.phone;
+  b[5] = reg.person_type === "employee" ? "Employee" : "Contractor";
+  b[6] = reg.vehicle_type;
+  b[8] = reg.department || reg.company || "";
+  b[10] = "Active";
+  b[23] = now;
+  const cells = b.map(function (value) {
+    const text = value instanceof Date ? value.toISOString() : String(value === null || value === undefined ? "" : value);
+    return /^[=+\-@']/.test(text) ? "'" + text : text; // Typed text must never run as a formula
+  });
+  const row = at === -1 ? Math.max(last, 1) + 1 : at + 2;
+  if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 1);
+  const range = sheet.getRange(row, 1, 1, cells.length);
+  range.setNumberFormat("@");
+  range.setValues([cells]);
+  // The person changed to a vehicle that already had a row, so their old one goes.
+  if (mine !== -1 && mine !== at) handleDeleteVehicle_(id);
+}
+
+/** A watchlist entry is kept, without the owner. */
+function handleDeleteVehicle_(id) {
+  const sheet = ensureSheet_(getSpreadsheet_(), SHEET_NAMES.VEHICLES, VEHICLES_HEADERS);
+  const last = sheet.getLastRow();
+  const rows = last > 1 ? sheet.getRange(2, 1, last - 1, VEHICLES_HEADERS.length).getValues() : [];
+  const at = rows.findIndex(function (r) { return Boolean(id) && String(r[0]) === String(id); });
+  if (at === -1) return jsonResponse_({ ok: true, deleted: false });
+  if (rows[at][15]) {
+    const range = sheet.getRange(at + 2, 4, 1, 2);
+    range.setNumberFormat("@");
+    range.setValues([["", ""]]);
+  } else {
+    sheet.deleteRow(at + 2);
+  }
+  return jsonResponse_({ ok: true, deleted: true });
+}
+
+/** The guard saw the licence and lets an approved contractor or employee in, or refuses. */
+function handleGateRegistration_(input) {
+  return changeRegistration_(input.id, input.version, function (reg) {
+    if (reg.person_type === "visitor") throw new Error("Check visitors in from the visitor list");
+    const visits = readRecords_(RECORD_TABLES.visitors);
+    const before = visitFrom_(reg, REGISTRATION_ID + Utilities.getUuid());
+    const now = new Date().toISOString();
+    checkVisitorDetails_(before, visits);
+    const after = Object.assign({}, before);
+    if (input.enter === true) {
+      const today = today_();
+      if (reg.status !== "approved") throw new Error("This vehicle is not approved yet");
+      if (reg.work_from && reg.work_from > today) throw new Error("The work has not started yet");
+      if (reg.work_until && reg.work_until < today) throw new Error("The work period has ended");
+      if (reg.licence_valid_until < today) throw new Error("The driving licence has expired");
+      if (input.licence_seen !== true) throw new Error("Check the driving licence first");
+      after.status = "inside";
+      checkVisitorChange_(before, after, visits); // Also stops a vehicle on the watchlist
+      Object.assign(after, {
+        kyc_status: "id_seen", kyc_id_type: "Driving licence", kyc_id_last4: reg.licence_last4,
+        kyc_consent_at: reg.consent_at, kyc_reviewed_by: currentStaff.full_name, kyc_reviewed_at: now,
+      });
+      reg.last_seen_at = now;
+    } else {
+      after.status = "denied";
+      after.denied_reason = String(input.reason || "").trim().slice(0, 200);
+      checkVisitorChange_(before, after, visits);
+    }
+    writeRecords_(recordSheet_(RECORD_TABLES.visitors), RECORD_TABLES.visitors, visits.length + 2, [after]);
+  });
+}
+
+/** The link code of each location, for people who may share it. */
+function handleRegistrationLinks_() {
+  const saved = PropertiesService.getScriptProperties().getProperties();
+  const mine = myLocations_();
+  const links = {};
+  Object.keys(saved).forEach(function (key) {
+    const place = key.slice(LINK_KEY.length);
+    if (key.indexOf(LINK_KEY) === 0 && (!mine || mine.indexOf(place) !== -1)) links[place] = saved[key];
+  });
+  return jsonResponse_({ ok: true, data: links });
+}
+
+/** Makes a new link for a location, or switches it off. The old link stops working. */
+function handleSetRegistrationLink_(input) {
+  const place = String(input.facility_id || "");
+  const known = readRecords_(RECORD_TABLES.manufacturing_facilities).some(function (f) { return f.id === place; });
+  if (!known) throw new Error("This location is not in the sheet");
+  const props = PropertiesService.getScriptProperties();
+  if (input.on === true) props.setProperty(LINK_KEY + place, newPass_().slice(3) + newPass_().slice(3));
+  else props.deleteProperty(LINK_KEY + place);
+  return handleRegistrationLinks_();
+}
+
+/**
+ * Once a day, deletes registrations, and the visits and vehicles made from them, 90 days after
+ * they were last used. Visitors and vehicles that staff entered are not touched.
+ */
+function cleanOldRegistrations_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty("REG_CLEANED") === today_()) return;
+  withRecordsLock_(function () {
+    const oldest = new Date(Date.now() - KEEP_DAYS * 86400000).toISOString();
+    const isOld = function (dates) {
+      return dates.every(function (date) { return !date || date < oldest; });
+    };
+    const removeOld = function (table, old) {
+      const sheet = recordSheet_(table);
+      const rows = readRecords_(table);
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (!old(rows[i])) continue;
+        sheet.deleteRow(i + 2);
+        if (table === RECORD_TABLES.registrations) handleDeleteVehicle_(gateVehicleId_(rows[i]));
+      }
+    };
+    removeOld(RECORD_TABLES.visitors, function (v) {
+      return v.id.indexOf(REGISTRATION_ID) === 0 && isOld([v.expected_at, v.check_in_at, v.check_out_at]);
+    });
+    removeOld(RECORD_TABLES.registrations, function (r) {
+      return isOld([r.visit_at, r.work_until, r.last_seen_at, r.reviewed_at, r.updated_at]);
+    });
+    props.setProperty("REG_CLEANED", today_());
   });
 }
 
@@ -1112,6 +1622,11 @@ const ACTION_ROLE = {
   syncSecurityAudit: "security_operator",
   syncDailyReport: "security_operator",
   syncWeeklyReport: "security_operator",
+  listRegistrations: "security_operator",
+  gateRegistration: "security_operator",
+  reviewRegistration: "security_supervisor",
+  registrationLinks: "security_supervisor",
+  deleteVehicle: "security_supervisor",
   syncVehicleMaster: "security_supervisor",
   syncBlacklist: "security_supervisor",
   syncBarrierGate: "security_supervisor",
@@ -1119,6 +1634,7 @@ const ACTION_ROLE = {
 
 const STAFF_ACTIONS = [
   "mySession", "signOut", "updateMyProfile", "listStaff", "addStaff", "updateStaff", "newStaffCode",
+  "listRegistrations", "reviewRegistration", "gateRegistration", "registrationLinks", "setRegistrationLink",
 ];
 
 /** Records everyone at the gate may add or change. Locations and zones are for admins. */

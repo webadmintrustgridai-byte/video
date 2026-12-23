@@ -41,6 +41,12 @@ export interface RecordsDb {
     after: VisitorRecord,
   ) => Promise<{ visitor: VisitorRecord } | { error: string }>;
   remove: (table: RecordTable, id: string) => Promise<string | null>;
+  /** Registrations made before coming. Only a Google Sheet with staff sign-in has them. */
+  gate?: {
+    load: () => Promise<{ registrations: Row[]; vehicles: Row[] }>;
+    /** Throws with a message for the person when it was refused. */
+    send: (action: string, body: Record<string, unknown>) => Promise<unknown>;
+  };
   /** Calls back when another computer may have changed something. Returns how to stop. */
   watch: (tables: readonly string[], onChange: () => void) => () => void;
 }
@@ -74,7 +80,10 @@ export function supabaseRecords(client: SupabaseClient): RecordsDb {
 // Google limits how long scripts may run each day, so an open screen asks only now and then.
 const SHEET_REFRESH_MS = 5 * 60_000;
 
-function sheetError(error: unknown): string {
+export function sheetError(
+  error: unknown,
+  noAnswer = "Google Sheets did not answer. Check the connection and try again",
+): string {
   const text = error instanceof Error ? error.message : "";
   if (/Unknown POST action/.test(text)) {
     return "The Apps Script is an older version. Paste the new Code.gs and deploy it again";
@@ -82,7 +91,7 @@ function sheetError(error: unknown): string {
   if (/Invalid API Key/.test(text)) return "The Google Sheets key is wrong";
   // Messages from the script are already written for people; network ones are not.
   if (!text || /fetch|HTTP|abort|JSON|token/i.test(text)) {
-    return "Google Sheets did not answer. Check the connection and try again";
+    return noAnswer;
   }
   return text;
 }
@@ -106,8 +115,24 @@ export function sheetRecords(config: AppsScriptConfig, fetchFn?: typeof fetch): 
       throw new Error(sheetError(error));
     }
   };
+  const send = async (action: string, body: Record<string, unknown>) => {
+    try {
+      return (await client.records<unknown>(action, body)).data;
+    } catch (error) {
+      throw new Error(sheetError(error));
+    }
+  };
   return {
     name: "Google Sheets",
+    ...(readSheetSession(config.webAppUrl)
+      ? {
+          gate: {
+            load: async () =>
+              (await send("listRegistrations", {})) as { registrations: Row[]; vehicles: Row[] },
+            send,
+          },
+        }
+      : {}),
     loadFacilities: async () =>
       (await list("manufacturing_facilities"))["manufacturing_facilities"] ?? [],
     loadSiteOps: async () => {

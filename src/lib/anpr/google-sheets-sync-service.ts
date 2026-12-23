@@ -57,6 +57,7 @@ export interface SyncQueueItem {
     | "syncMovement"
     | "syncCurrentlyParked"
     | "syncVehicleMaster"
+    | "deleteVehicle"
     | "syncDailyReport"
     | "syncWeeklyReport"
     | "syncVehicleTags"
@@ -75,6 +76,7 @@ const ACTION_PAYLOAD_KEYS: Record<SyncQueueItem["action"], string> = {
   syncMovement: "movement",
   syncCurrentlyParked: "parkedVehicles",
   syncVehicleMaster: "vehicle",
+  deleteVehicle: "vehicle",
   syncDailyReport: "report",
   syncWeeklyReport: "report",
   syncVehicleTags: "tagRecord",

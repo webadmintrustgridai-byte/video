@@ -73,7 +73,14 @@ export function sheetServer() {
   };
   const props = new Map([["API_KEY", KEY]]);
   const logs: string[] = [];
+  const cache = new Map<string, string>();
   const sandbox: Record<string, unknown> = {
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k: string) => cache.get(k) ?? null,
+        put: (k: string, v: string) => void cache.set(k, v),
+      }),
+    },
     SpreadsheetApp: { getActiveSpreadsheet: () => book, flush: () => {} },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     PropertiesService: {
@@ -108,5 +115,5 @@ export function sheetServer() {
     urls.push(url);
     return new Response(post({ postData: { contents: init.body } }));
   }) as unknown as typeof fetch;
-  return { logs, book, tabs, props, urls, fetchFn, sandbox };
+  return { logs, book, tabs, props, cache, urls, fetchFn, sandbox };
 }

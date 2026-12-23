@@ -28,6 +28,7 @@ export type SocPrimaryTab =
   | "crowd"
   | "visitors"
   | "kyc"
+  | "registrations"
   | "operations"
   | "vehicles"
   | "incidents"
@@ -57,6 +58,7 @@ export const SOC_PRIMARY_TABS: Array<{
   { id: "sensors", label: "IoT & Sensors", tagline: "Safety" },
   { id: "crowd", label: "Crowd Analytics", tagline: "People" },
   { id: "visitors", label: "Visitor Tracking", tagline: "People" },
+  { id: "registrations", label: "Pre-registrations", tagline: "People" },
   { id: "kyc", label: "KYC Verification", tagline: "People" },
   { id: "calendar", label: "Calendar", tagline: "Weekly Activity" },
   { id: "heatmap", label: "Yearly Heatmap", tagline: "24/7 Activity" },

@@ -51,6 +51,8 @@ export interface VehicleRecord {
   notes: string;
   createdAt: string;
   updatedAt: string;
+  /** Read from the shared Google Sheet, so it is not kept in this browser. */
+  shared?: boolean;
 }
 
 export interface VehicleMovementRecord {

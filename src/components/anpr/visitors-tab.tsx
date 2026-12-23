@@ -1,4 +1,4 @@
-import { Plus, UserRound } from "lucide-react";
+import { Plus, RefreshCw, UserRound } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -17,6 +17,8 @@ import { isDemoSite } from "@/lib/anpr/demo-sites";
 import { useRecordsDb } from "@/lib/anpr/records-db";
 import { WEEKDAYS } from "@/lib/anpr/crowd-engine";
 import { useFacilities } from "@/lib/anpr/facility-context";
+import { matchesGateSearch, plateKey } from "@/lib/anpr/registration";
+import { useRegistrations } from "@/lib/anpr/registrations-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import { useSettings } from "@/lib/anpr/settings-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
@@ -32,8 +34,10 @@ import {
   type VisitorStatus,
 } from "@/lib/anpr/visitor-engine";
 import { DemoDataBar } from "./demo-data-bar";
+import { GatePassList } from "./gate-pass-list";
 import { HeatmapGrid } from "./heatmap-grid";
 import { opsPanel, opsSelect, opsTime, PageHeader, StatRow } from "./ops-ui";
+import { ReasonDialog } from "./reason-dialog";
 
 const STATUS_LABEL: Record<VisitorStatus, string> = {
   expected: "Expected",
@@ -67,13 +71,26 @@ export function VisitorsTab({
   );
   const counts = visitorCounts(visitors, timeZone);
   const week = useMemo(() => visitorWeekMatrix(visitors, timeZone), [visitors, timeZone]);
-  const needle = searchTerm.trim().toLowerCase();
+  const { registrations, isSample, reload } = useRegistrations();
+  const [find, setFind] = useState("");
+  const needle = (find || searchTerm).trim().toLowerCase();
+  const matches = registrations.filter(
+    (r) =>
+      matchesGateSearch(r, needle) && (!selectedFacility || r.facility_id === selectedFacility.id),
+  );
+  const matchedVisits = new Set(matches.map((r) => r.id));
+  const insidePhones = new Set(all.filter((v) => v.status === "inside").map((v) => v.phone));
+  // Someone already inside is in the visitor list, with the Check out button.
+  const passes = matches.filter((r) => r.person_type !== "visitor" && !insidePhones.has(r.phone));
   const rows = visitors
     .filter((v) => filter === "all" || v.status === filter)
-    .filter((v) =>
-      [v.name, v.phone, v.company, v.host, v.vehicleNumber].some((t) =>
-        t.toLowerCase().includes(needle),
-      ),
+    .filter(
+      (v) =>
+        matchedVisits.has(v.id) ||
+        [v.name, v.phone, v.company, v.host, v.vehicleNumber].some((t) =>
+          t.toLowerCase().includes(needle),
+        ) ||
+        (plateKey(needle).length >= 3 && plateKey(v.vehicleNumber).includes(plateKey(needle))),
     )
     .sort((a, b) => (b.checkInAt ?? b.expectedAt).localeCompare(a.checkInAt ?? a.expectedAt));
 
@@ -111,6 +128,35 @@ export function VisitorsTab({
         }
       />
       <DemoDataBar />
+
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="gate-find">Vehicle or pass number</Label>
+          <div className="flex gap-2">
+            <Input
+              id="gate-find"
+              type="search"
+              className="h-11 max-w-md"
+              placeholder="TN 01 AB 1234"
+              autoComplete="off"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+            />
+            {!isSample && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                onClick={() => void reload()}
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                Refresh
+              </Button>
+            )}
+          </div>
+        </div>
+        {passes.length > 0 && <GatePassList found={passes} />}
+      </div>
 
       <StatRow
         label="Visitor figures"
@@ -175,6 +221,11 @@ export function VisitorsTab({
                     <p className="truncate font-medium">
                       {v.name}
                       {v.demo && <span className="ml-2 text-xs text-muted-foreground">Demo</span>}
+                      {v.id.startsWith("reg-") && (
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                          Registered online
+                        </span>
+                      )}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
                       {[v.company, `••••••${v.phone.slice(-4)}`].filter(Boolean).join(" · ")}
@@ -285,34 +336,17 @@ export function VisitorsTab({
       )}
 
       <AddVisitorDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
-      <Dialog open={Boolean(denying)} onOpenChange={(open) => !open && setDenying(null)}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Deny entry</DialogTitle>
-            <DialogDescription>{denying?.name}</DialogDescription>
-          </DialogHeader>
-          <form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const reason = String(new FormData(event.currentTarget).get("reason") ?? "");
-              const { id, name } = denying!;
-              void report(
-                changeVisitor(id, (x) => denyVisitor(x, reason)),
-                `${name} denied`,
-              ).then((saved) => saved && setDenying(null));
-            }}
-          >
-            <div className="space-y-1">
-              <Label htmlFor="deny-reason">Reason</Label>
-              <Input id="deny-reason" name="reason" required />
-            </div>
-            <Button type="submit" variant="destructive" className="w-full">
-              Deny entry
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <ReasonDialog
+        title="Deny entry"
+        name={denying?.name}
+        onClose={() => setDenying(null)}
+        onSubmit={(reason) =>
+          report(
+            changeVisitor(denying!.id, (x) => denyVisitor(x, reason)),
+            `${denying!.name} denied`,
+          )
+        }
+      />
     </div>
   );
 }
