@@ -5,6 +5,7 @@ import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { useLeave } from "@/lib/anpr/login-context";
 
 import { AppLoading } from "./app-loading";
 
@@ -139,13 +140,14 @@ const SHEET_FORMS: Record<SheetForm, { title: string; text: string; button: stri
   },
 };
 
-/** Sign-in for staff kept in the Google Sheet, shown in a dialog. */
-export function SheetSignIn() {
+/** Sign-in for staff kept in the Google Sheet, in a dialog or on the Admin login page. */
+export function SheetSignIn({ onPage = false }: { onPage?: boolean }) {
   const { login, signInWithCode, askForAccess } = useAuth();
   const [form, setForm] = useState<SheetForm>("password");
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const { title, text, button } = SHEET_FORMS[form];
+  const { text, button } = SHEET_FORMS[form];
+  const title = onPage && form === "password" ? "Admin login" : SHEET_FORMS[form].title;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -182,10 +184,17 @@ export function SheetSignIn() {
 
   return (
     <div>
-      <DialogHeader className="mb-5">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{text}</DialogDescription>
-      </DialogHeader>
+      {onPage ? (
+        <div className="mb-5">
+          <h1 className="text-xl font-semibold">{title}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+        </div>
+      ) : (
+        <DialogHeader className="mb-5">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{text}</DialogDescription>
+        </DialogHeader>
+      )}
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {form === "ask" && field("name", "Your name", { autoComplete: "name", minLength: 2 })}
         {field("email", "Email", { type: "email", autoComplete: "username" })}
@@ -335,6 +344,7 @@ function Unavailable() {
 
 export function SignOutButton() {
   const { logout } = useAuth();
+  const leave = useLeave();
   const [error, setError] = useState<string | null>(null);
   return (
     <>
@@ -342,9 +352,12 @@ export function SignOutButton() {
         type="button"
         variant="outline"
         className="w-full"
-        onClick={() => void logout().catch((e: Error) => setError(e.message))}
+        onClick={() => {
+          leave?.();
+          void logout().catch((e: Error) => setError(e.message));
+        }}
       >
-        Sign out
+        {leave ? "Log out" : "Sign out"}
       </Button>
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">

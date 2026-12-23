@@ -196,7 +196,7 @@ function Screens() {
 
 export function MobileApp() {
   return (
-    <PlatformProviders>
+    <PlatformProviders withLogins>
       <DemoDataByDefault />
       <Screens />
       <Toaster position="top-center" richColors closeButton />

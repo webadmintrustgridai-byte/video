@@ -1819,13 +1819,16 @@ export function OperationsDashboardContent({
 export function OperationsDashboard({
   initialTab,
   demoByDefault = false,
+  withLogins = false,
 }: {
   initialTab?: SocPrimaryTab;
   /** Fills the screens with labelled sample data until someone removes it. */
   demoByDefault?: boolean;
+  /** Starts with a choice of Visitor or Admin login. */
+  withLogins?: boolean;
 }) {
   return (
-    <PlatformProviders>
+    <PlatformProviders withLogins={withLogins}>
       {demoByDefault && <DemoDataByDefault />}
       <OperationsDashboardContent {...(initialTab ? { initialTab } : {})} />
     </PlatformProviders>

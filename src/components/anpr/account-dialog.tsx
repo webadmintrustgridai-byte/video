@@ -9,6 +9,7 @@ import {
 import { useAuth } from "@/lib/anpr/auth-context";
 import { ROLE_DEFINITIONS, type AppRole } from "@/lib/anpr/auth-types";
 import { useFacilities } from "@/lib/anpr/facility-context";
+import { useLeave } from "@/lib/anpr/login-context";
 
 import { SignOutButton } from "./account-gate";
 
@@ -21,6 +22,7 @@ export function AccountDialog({
 }) {
   const { mode, currentUser, activeRole, demoRole, chooseDemoRole } = useAuth();
   const { facilities } = useFacilities();
+  const leave = useLeave();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -51,9 +53,7 @@ export function AccountDialog({
             </>
           )}
         </dl>
-        {mode === "shared" ? (
-          <SignOutButton />
-        ) : (
+        {mode === "local" && (
           <div role="group" aria-label="View as" className="grid gap-2 sm:grid-cols-3">
             {(Object.keys(ROLE_DEFINITIONS) as AppRole[]).map((role) => (
               <Button
@@ -69,6 +69,7 @@ export function AccountDialog({
             ))}
           </div>
         )}
+        {(mode === "shared" || leave) && <SignOutButton />}
       </DialogContent>
     </Dialog>
   );

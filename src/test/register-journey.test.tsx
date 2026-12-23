@@ -153,7 +153,7 @@ describe("from the link to the gate", () => {
     fireEvent.click(await screen.findByRole("button", { name: "I have a pass number" }));
     type("Pass number", pass);
     type("Mobile number", "9876543210");
-    press("Find");
+    press("Log in");
     fireEvent.click(await screen.findByRole("button", { name: "Change my details" }));
     fireEvent.click(screen.getByRole("checkbox", { name: /without a vehicle/ }));
     type("Vehicle number", "TN01AB1234");

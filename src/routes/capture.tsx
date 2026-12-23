@@ -21,7 +21,7 @@ export const Route = createFileRoute("/capture")({
 function CapturePwaRoutePage() {
   return (
     <ClientOnly fallback={<AppLoading />}>
-      <PlatformProviders>
+      <PlatformProviders withLogins>
         <div className="min-h-screen bg-background px-3 py-4 text-foreground sm:px-6">
           <div className="mx-auto max-w-5xl">
             <MobileCapturePWA standaloneRoute />

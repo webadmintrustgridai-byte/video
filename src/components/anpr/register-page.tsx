@@ -1,5 +1,5 @@
-import { Download, Pencil } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { ArrowLeft, Download, LogOut, Pencil } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { AppsScriptClient } from "@/lib/anpr/apps-script-client";
 import { sheetError } from "@/lib/anpr/records-db";
 import {
   checkPerson,
+  passKey,
   PERSON_LABEL,
   readRegistrationLink,
   rowToOwn,
@@ -59,8 +60,11 @@ function passLines(own: OwnRegistration): string[] {
   ].filter(Boolean);
 }
 
-/** The page people open from the company's link or QR code. It needs no sign-in. */
-export function RegisterPage() {
+/**
+ * The visitor side: register, or log in with a pass number and mobile number. People open it from
+ * the company's link or QR code, or from Visitor login on the first screen.
+ */
+export function RegisterPage({ onBack }: { onBack?: () => void }) {
   const link = useMemo(() => readRegistrationLink(window.location.hash), []);
   const isSample = window.location.hash.length < 2;
   const [site, setSite] = useState<string | null>(isSample ? "Sample location" : null);
@@ -71,10 +75,20 @@ export function RegisterPage() {
   const [own, setOwn] = useState<OwnRegistration | null>(null);
   const [isChanging, setIsChanging] = useState(false);
 
+  // The sample form remembers only the last person, until the page is closed.
+  const sample = useRef<OwnRegistration | null>(null);
+
   const send = useMemo<Send>(() => {
     const client = link && new AppsScriptClient({ webAppUrl: link.sheetUrl, apiKey: "" });
     return async (action, body) => {
-      if (!client) throw new Error("This is only a sample. Ask the company for its link");
+      if (!client) {
+        const mine = sample.current;
+        const same = (a: unknown, b: string) => passKey(String(a)) === passKey(b);
+        if (mine && same(body["pass"], mine.pass_number) && same(body["phone"], mine.phone)) {
+          return { ...mine };
+        }
+        throw new Error("This is only a sample. Register first, then use that pass number");
+      }
       try {
         return (await client.records<Row>(action, { ...body, link: link.code })).data ?? {};
       } catch (error) {
@@ -92,6 +106,7 @@ export function RegisterPage() {
   }, [link, send]);
 
   function showPass(next: OwnRegistration) {
+    if (isSample) sample.current = next;
     setOwn(next);
     setIsChanging(false);
     setScreen("pass");
@@ -104,11 +119,39 @@ export function RegisterPage() {
         <header className="flex items-center gap-3">
           <img src="/trustgrid-logo.png" alt="TrustGrid.ai" className="h-10 rounded bg-white" />
           <span className="font-semibold text-primary">Gatewatch</span>
+          {onBack && (
+            <Button type="button" variant="ghost" className="ml-auto h-11" onClick={onBack}>
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              Back
+            </Button>
+          )}
         </header>
         {isSample && (
           <p role="note" className={`${opsPanel} text-sm`}>
-            This is a sample form. Nothing you enter is saved or sent.
+            This is a sample form. Nothing you enter is saved or sent. For a real visit, open the
+            link the company sent you.
           </p>
+        )}
+        {site && !problem && screen !== "pass" && !isChanging && (
+          <div role="group" aria-label="Visitor login" className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ["form", "New registration"],
+                ["find", "I have a pass number"],
+              ] as const
+            ).map(([id, label]) => (
+              <Button
+                key={id}
+                type="button"
+                variant={screen === id ? "default" : "outline"}
+                aria-pressed={screen === id}
+                className="h-11 px-2"
+                onClick={() => setScreen(id)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
         )}
         {problem ? (
           <p role="alert" className={opsPanel}>
@@ -125,9 +168,13 @@ export function RegisterPage() {
               setIsChanging(true);
               setScreen("form");
             }}
+            onLogOut={() => {
+              setOwn(null);
+              setScreen("find");
+            }}
           />
         ) : screen === "find" ? (
-          <FindPass send={send} onFound={showPass} onBack={() => setScreen("form")} />
+          <FindPass send={send} onFound={showPass} />
         ) : (
           <RegisterForm
             key={isChanging ? own?.pass_number : "new"}
@@ -136,7 +183,6 @@ export function RegisterPage() {
             isSample={isSample}
             send={send}
             onDone={showPass}
-            onFind={() => setScreen("find")}
           />
         )}
       </main>
@@ -167,7 +213,6 @@ function RegisterForm({
   isSample,
   send,
   onDone,
-  onFind,
 }: {
   site: string;
   /** Set when someone changes what they entered before. */
@@ -175,7 +220,6 @@ function RegisterForm({
   isSample: boolean;
   send: Send;
   onDone: (own: OwnRegistration) => void;
-  onFind: () => void;
 }) {
   const [type, setType] = useState<PersonType>(own?.person_type ?? "visitor");
   const [noVehicle, setNoVehicle] = useState(Boolean(own) && !own?.vehicle_number);
@@ -369,25 +413,12 @@ function RegisterForm({
                 ? "Save changes"
                 : "Register"}
         </Button>
-        {!own && !isSample && (
-          <Button type="button" variant="ghost" className="h-11 w-full" onClick={onFind}>
-            I have a pass number
-          </Button>
-        )}
       </form>
     </>
   );
 }
 
-function FindPass({
-  send,
-  onFound,
-  onBack,
-}: {
-  send: Send;
-  onFound: (own: OwnRegistration) => void;
-  onBack: () => void;
-}) {
+function FindPass({ send, onFound }: { send: Send; onFound: (own: OwnRegistration) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
 
@@ -410,7 +441,7 @@ function FindPass({
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-      <h1 className="text-2xl font-semibold">Find my registration</h1>
+      <h1 className="text-2xl font-semibold">Visitor login</h1>
       <Field name="pass" label="Pass number">
         <Input id="reg-pass" name="pass" required placeholder="GW-XXXX-XXXX" className="h-11" />
       </Field>
@@ -419,16 +450,21 @@ function FindPass({
       </Field>
       <Problem text={error} />
       <Button type="submit" className="h-12 w-full text-base" disabled={isSending}>
-        {isSending ? "Looking…" : "Find"}
-      </Button>
-      <Button type="button" variant="ghost" className="h-11 w-full" onClick={onBack}>
-        Back
+        {isSending ? "Looking…" : "Log in"}
       </Button>
     </form>
   );
 }
 
-function Pass({ own, onChange }: { own: OwnRegistration; onChange: () => void }) {
+function Pass({
+  own,
+  onChange,
+  onLogOut,
+}: {
+  own: OwnRegistration;
+  onChange: () => void;
+  onLogOut: () => void;
+}) {
   const status = STATUS[own.status] ?? STATUS["waiting"]!;
   const canChange = ["expected", "waiting", "approved", "refused"].includes(own.status);
   const lines = passLines(own);
@@ -477,6 +513,10 @@ function Pass({ own, onChange }: { own: OwnRegistration; onChange: () => void })
           Change my details
         </Button>
       )}
+      <Button type="button" variant="ghost" className="h-11 w-full" onClick={onLogOut}>
+        <LogOut className="size-4" aria-hidden="true" />
+        Log out
+      </Button>
       <p className="text-sm text-muted-foreground">
         Keep the pass number. You need it to change your details. Registering does not guarantee
         entry: the guard decides at the gate.

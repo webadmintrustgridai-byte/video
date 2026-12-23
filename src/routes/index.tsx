@@ -28,7 +28,7 @@ export const Route = createFileRoute("/")({
 function Index() {
   return (
     <ClientOnly fallback={<AppLoading />}>
-      <OperationsDashboard demoByDefault />
+      <OperationsDashboard demoByDefault withLogins />
     </ClientOnly>
   );
 }
