@@ -85,7 +85,6 @@ export function sheetServer() {
   const props = new Map([["API_KEY", KEY]]);
   const logs: string[] = [];
   const cache = new Map<string, string>();
-  const mails: Array<{ to: string; subject: string; body: string }> = [];
   const sandbox: Record<string, unknown> = {
     CacheService: {
       getScriptCache: () => ({
@@ -93,7 +92,6 @@ export function sheetServer() {
         put: (k: string, v: string) => void cache.set(k, v),
       }),
     },
-    MailApp: { sendEmail: (mail: (typeof mails)[number]) => void mails.push(mail) },
     SpreadsheetApp: { getActiveSpreadsheet: () => book, flush: () => {} },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     PropertiesService: {
@@ -129,5 +127,5 @@ export function sheetServer() {
     urls.push(url);
     return new Response(post({ postData: { contents: init.body } }));
   }) as unknown as typeof fetch;
-  return { logs, mails, book, tabs, props, cache, urls, fetchFn, sandbox };
+  return { logs, book, tabs, props, cache, urls, fetchFn, sandbox };
 }

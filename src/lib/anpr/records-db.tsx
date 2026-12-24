@@ -50,8 +50,6 @@ export interface RecordsDb {
     send: (action: string, body: Record<string, unknown>) => Promise<unknown>;
     /** Which database the links for visitors belong to. */
     linkAddress: string;
-    /** When false, staff send the host the link to answer with. */
-    emailsHosts: boolean;
   };
   /** Calls back when another computer may have changed something. Returns how to stop. */
   watch: (tables: readonly string[], onChange: () => void) => () => void;
@@ -70,7 +68,6 @@ export function supabaseRecords(client: SupabaseClient): RecordsDb {
         (await send("listRegistrations", {})) as { registrations: Row[]; vehicles: Row[] },
       send,
       linkAddress: SUPABASE_LINK,
-      emailsHosts: false,
     },
     loadFacilities: () => loadFacilityRows(client),
     loadSiteOps: () => loadSiteOps(client),
@@ -133,7 +130,6 @@ export function sheetRecords(config: AppsScriptConfig, fetchFn?: typeof fetch): 
               (await send("listRegistrations", {})) as { registrations: Row[]; vehicles: Row[] },
             send,
             linkAddress: config.webAppUrl,
-            emailsHosts: true,
           },
         }
       : {}),

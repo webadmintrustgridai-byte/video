@@ -1,7 +1,7 @@
 # Connect the shared database
 
-This uses Supabase for staff sign-in, locations, crowd counts, visitors, ID checks,
-pre-registrations and hosts. No server of your own is needed. Until it is done, the app keeps
+This uses Supabase for staff sign-in, locations, crowd counts, visitors, ID checks
+and pre-registrations. No server of your own is needed. Until it is done, the app keeps
 working as before.
 
 ## 1. Set up the database
@@ -19,12 +19,6 @@ stop working until it signs in or runs on a server.
 
 Visitors do not sign in. Their page can only call `gatewatch_visitor`, which adds one registration,
 or opens one with its pass number and mobile number.
-
-## Host approval
-
-Supabase cannot send these emails by itself. Under **Pre-registrations**, press **Copy link for
-host** and send the link to the host. They approve or reject without signing in. A supervisor can
-also answer for them.
 
 ## 2. Create the first administrator
 

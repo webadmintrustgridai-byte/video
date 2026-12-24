@@ -16,7 +16,6 @@ import { useFacilities } from "@/lib/anpr/facility-context";
 import { useRecordsDb } from "@/lib/anpr/records-db";
 import {
   PERSON_LABEL,
-  hostLink,
   registrationLink,
   visitorAppUrl,
   type Registration,
@@ -24,7 +23,6 @@ import {
 } from "@/lib/anpr/registration";
 import { useRegistrations } from "@/lib/anpr/registrations-context";
 
-import { HostsPanel } from "./hosts-panel";
 import { opsPanel, opsTime, PageHeader } from "./ops-ui";
 import { QrImage } from "./qr-image";
 import { ReasonDialog } from "./reason-dialog";
@@ -38,21 +36,16 @@ const FILTERS: Record<Filter, string> = {
 const inFilter = (r: Registration, filter: Filter) =>
   filter === "waiting" ? r.status === "waiting" || r.pending !== null : r.status === filter;
 
-/** Visitors only when someone must agree, and not once the day of the visit has passed. */
-const needsAnswer = (r: Registration) =>
-  r.person_type !== "visitor" ||
-  (r.status !== "registered" &&
-    (r.status !== "waiting" || Date.parse(r.visit_at) > Date.now() - 86_400_000));
-
-/** Approving people before they come, the hosts, and the link each location shares. */
+/** Approving contractors and employees before they come, and the link each location shares. */
 export function RegistrationsTab() {
-  const { registrations, isSample, loadError, review, reload } = useRegistrations();
+  const { registrations, isSample, loadError, review } = useRegistrations();
   const { facilities, selectedFacility } = useFacilities();
   const [filter, setFilter] = useState<Filter>("waiting");
   const [refusing, setRefusing] = useState<Registration | null>(null);
   const gate = useRecordsDb()?.gate;
   const here = registrations.filter(
-    (r) => needsAnswer(r) && (!selectedFacility || r.facility_id === selectedFacility.id),
+    (r) =>
+      r.person_type !== "visitor" && (!selectedFacility || r.facility_id === selectedFacility.id),
   );
   const rows = here.filter((r) => inFilter(r, filter));
 
@@ -63,29 +56,11 @@ export function RegistrationsTab() {
     return !error;
   };
 
-  /** A new link each time, because only its hash is kept. The one before stops working. */
-  const copyHostLink = async (r: Registration) => {
-    try {
-      const made = (await gate!.send("hostLink", { id: r.id, version: r.version })) as {
-        code: string;
-      };
-      const link = hostLink(made.code);
-      await navigator.clipboard.writeText(link).then(
-        () => toast.success(`Link copied. Send it to ${r.host}`),
-        // Some phones refuse to copy after waiting for an answer.
-        () => window.prompt(`Copy this link and send it to ${r.host}`, link),
-      );
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-    await reload();
-  };
-
   return (
     <div className="space-y-5" aria-label="Pre-registrations">
       <PageHeader
         title="Pre-registrations"
-        description="People who registered before coming and need approval."
+        description="Contractors and employees who need approval. Visitors need none: they are in Visitor Tracking."
       />
       {isSample && (
         <p role="note" className={`${opsPanel} text-sm`}>
@@ -101,7 +76,6 @@ export function RegistrationsTab() {
         </p>
       )}
       <Links />
-      <HostsPanel />
       <section aria-label="Registrations" className={opsPanel}>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
           {(Object.keys(FILTERS) as Filter[]).map((f) => (
@@ -135,7 +109,7 @@ export function RegistrationsTab() {
                   </p>
                   <p className="text-muted-foreground">
                     {[
-                      r.visitor_type || PERSON_LABEL[r.person_type],
+                      PERSON_LABEL[r.person_type],
                       r.phone,
                       facilities.find((f) => f.id === r.facility_id)?.name,
                       `pass ${r.pass_number}`,
@@ -144,7 +118,7 @@ export function RegistrationsTab() {
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
-                  {r.person_type === "visitor" ? <VisitDetails r={r} /> : <Details d={r} />}
+                  <Details d={r} />
                   {r.pending && filter === "waiting" && (
                     <div className="rounded-md border border-border p-2">
                       <p className="font-medium">Wants to change to</p>
@@ -155,17 +129,6 @@ export function RegistrationsTab() {
                 </div>
                 {filter === "waiting" && (
                   <div className="flex shrink-0 flex-wrap gap-2">
-                    {gate?.emailsHosts === false && r.person_type === "visitor" && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-11"
-                        onClick={() => void copyHostLink(r)}
-                      >
-                        <Copy className="size-4" aria-hidden="true" />
-                        Copy link for host
-                      </Button>
-                    )}
                     <Button type="button" className="h-11" onClick={() => void decide(r, true)}>
                       Approve
                     </Button>
@@ -191,28 +154,6 @@ export function RegistrationsTab() {
         onSubmit={(reason) => decide(refusing!, false, reason)}
       />
     </div>
-  );
-}
-
-function VisitDetails({ r }: { r: Registration }) {
-  return (
-    <>
-      <p>
-        <span className="font-medium">Meeting {r.host}</span> · {r.purpose}
-        {r.company && ` · ${r.company}`}
-        {r.vehicle_number && ` · ${r.vehicle_number}`}
-      </p>
-      <p className="text-muted-foreground">
-        Coming {opsTime(r.visit_at)}
-        {r.status !== "waiting"
-          ? r.reviewed_by && ` · answered by ${r.reviewed_by}`
-          : r.host_emailed === "yes"
-            ? " · host emailed, no answer yet"
-            : r.host_emailed === "link"
-              ? " · link made for the host, no answer yet"
-              : " · host not asked yet, so ask them and answer here"}
-      </p>
-    </>
   );
 }
 

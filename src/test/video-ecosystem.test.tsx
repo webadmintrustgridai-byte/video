@@ -613,7 +613,6 @@ describe("Enterprise Video Analytics Ecosystem", () => {
       "CROWD_COUNTS",
       "VISITORS",
       "REGISTRATIONS",
-      "HOSTS",
       "STAFF",
     ]);
 

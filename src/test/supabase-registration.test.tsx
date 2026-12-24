@@ -1,21 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { HostPage } from "@/components/anpr/host-page";
 import { RegisterPage } from "@/components/anpr/register-page";
 import { supabaseRecords } from "@/lib/anpr/records-db";
-import {
-  hostLink,
-  readHostLink,
-  readRegistrationLink,
-  registrationLink,
-  SUPABASE_LINK,
-} from "@/lib/anpr/registration";
+import { readRegistrationLink, registrationLink, SUPABASE_LINK } from "@/lib/anpr/registration";
 import { visitorRequests } from "@/lib/anpr/visitor-requests";
 
 // The rules themselves are in docs/database/shared-access.sql. These check what the app sends.
-const CODE = "a1".repeat(20);
 let sent: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }>;
 let answer: (body: { action: string }) => { status?: number; data: unknown };
 
@@ -44,10 +36,6 @@ describe("links for a Supabase database", () => {
     expect(readRegistrationLink(new URL(link).hash)).toEqual({
       sheetUrl: SUPABASE_LINK,
       code: "ABCD-EFGHJKLM-NPQR",
-    });
-    expect(readHostLink(new URL(hostLink(CODE)).hash)).toEqual({
-      sheetUrl: SUPABASE_LINK,
-      code: CODE,
     });
     expect(link).not.toMatch(/example\.test|public-key/);
   });
@@ -84,7 +72,7 @@ describe("visitor requests", () => {
   });
 });
 
-describe("the visitor and host pages", () => {
+describe("the visitor page", () => {
   it("opens the registration form for the link's location", async () => {
     answer = () => ({ data: { site: "Site One" } });
     window.location.hash = `#${SUPABASE_LINK}.ABCD-EFGHJKLM-NPQR`;
@@ -93,19 +81,6 @@ describe("the visitor and host pages", () => {
     expect(sent[0]!.body).toEqual({
       action: "registrationSite",
       body: { link: "ABCD-EFGHJKLM-NPQR" },
-    });
-  });
-
-  it("lets a host approve", async () => {
-    answer = ({ action }) => ({
-      data: { name: "Test Visitor", status: action === "hostDecision" ? "approved" : "waiting" },
-    });
-    render(<HostPage sheetUrl={SUPABASE_LINK} code={CODE} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
-    await screen.findByText(/You approved this visit/);
-    expect(sent.at(-1)!.body).toEqual({
-      action: "hostDecision",
-      body: { approve: true, code: CODE },
     });
   });
 });

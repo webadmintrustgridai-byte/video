@@ -55,7 +55,6 @@ const STATUS_LABEL: Record<VisitorStatus, string> = {
 };
 const FILTERS: Array<VisitorStatus | "all"> = ["all", "expected", "inside", "left", "denied"];
 const PAGE = 25;
-const isWaiting = (v: VisitorRecord) => v.status === "expected" && v.hostApproval === "waiting";
 
 export function VisitorsTab({
   searchTerm,
@@ -294,11 +293,7 @@ export function VisitorsTab({
                           : "font-medium"
                       }
                     >
-                      {isOverstaying(v)
-                        ? "Overstaying"
-                        : isWaiting(v)
-                          ? "Waiting for host"
-                          : STATUS_LABEL[v.status]}
+                      {isOverstaying(v) ? "Overstaying" : STATUS_LABEL[v.status]}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {v.status === "denied"
@@ -315,7 +310,6 @@ export function VisitorsTab({
                         <Button
                           type="button"
                           size="sm"
-                          disabled={isWaiting(v)}
                           onClick={() =>
                             void report(
                               changeVisitor(v.id, (x) => checkInVisitor(x, blacklist)),
@@ -350,7 +344,7 @@ export function VisitorsTab({
                         Check out
                       </Button>
                     )}
-                    {(v.status === "inside" || (v.status === "expected" && !isWaiting(v))) && (
+                    {(v.status === "inside" || v.status === "expected") && (
                       <Button
                         type="button"
                         size="sm"

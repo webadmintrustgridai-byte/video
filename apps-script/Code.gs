@@ -1,5 +1,5 @@
 /**
- * Gatewatch database in Google Sheets (v7.2.0)
+ * Gatewatch database in Google Sheets (v7.3.0)
  *
  * Tabs:
  *   VEHICLES             Known vehicles, tags and the watchlist
@@ -9,7 +9,6 @@
  *   SECURITY_AND_ALERTS  Alerts and the activity log
  *   LOCATIONS, CROWD_ZONES, CROWD_COUNTS, VISITORS   Need sign-in or API_KEY, see below
  *   REGISTRATIONS        People who registered before coming, needs sign-in
- *   HOSTS                Who visitors may meet, and their email, needs sign-in
  *   STAFF                Who may sign in, and their role
  *
  * Set up: save this file, run initializeDatabase, deploy as a web app, then run
@@ -81,7 +80,6 @@ function initializeDatabase() {
   ensureSheet_(ss, SHEET_NAMES.CAMERAS_AND_GATES, CAMERAS_AND_GATES_HEADERS);
   ensureSheet_(ss, SHEET_NAMES.SECURITY_AND_ALERTS, SECURITY_AND_ALERTS_HEADERS);
   Object.keys(RECORD_TABLES).forEach(function (name) { recordSheet_(RECORD_TABLES[name]); });
-  recordSheet_(HOSTS_TABLE);
   recordSheet_(STAFF_TABLE);
 }
 
@@ -90,6 +88,7 @@ const OLD_TABS = [
   "VEHICLE_MASTER", "VEHICLE_TAGS", "BLACKLIST", "DAILY_INGRESS_EGRESS", "CURRENTLY_PARKED",
   "VEHICLE_DETECTIONS", "Cameras", "CameraHealthLogs", "BARRIER_GATES", "SECURITY_ALERTS",
   "CameraAlerts", "SECURITY_AUDIT", "DAILY_REPORT", "WEEKLY_REPORT", "SYSTEM_LOGS",
+  "HOSTS",
 ];
 
 /**
@@ -101,7 +100,7 @@ function removeUnusedTabs() {
   const ss = getSpreadsheet_();
   const inUse = Object.keys(SHEET_NAMES).map(function (key) { return SHEET_NAMES[key]; })
     .concat(Object.keys(RECORD_TABLES).map(function (key) { return RECORD_TABLES[key].tab; }))
-    .concat(HOSTS_TABLE.tab, STAFF_TABLE.tab);
+    .concat(STAFF_TABLE.tab);
   const removed = [], hasRecords = [], notOurs = [];
   ss.getSheets().forEach(function (sheet) {
     const name = sheet.getName();
@@ -135,7 +134,7 @@ function doGet(e) {
     const action = (e && e.parameter && e.parameter.action) || "health";
     // Signed-in requests are sent as POST, so a session never appears in an address.
     if (signInIsOn_()) {
-      if (action === "health") return jsonResponse_({ ok: true, version: "7.2.0" });
+      if (action === "health") return jsonResponse_({ ok: true, version: "7.3.0" });
       throw new Error("Sign in again");
     }
     validateApiKey_(e && e.parameter && e.parameter.apiKey);
@@ -151,7 +150,7 @@ function answerRead_(action, params) {
     case "health":
       return jsonResponse_({
         ok: true,
-        version: "7.2.0",
+        version: "7.3.0",
         timestamp: new Date().toISOString(),
         cameraCount: readCameraRows_().length,
         alertCount: readAlertRows_().length,
@@ -200,9 +199,6 @@ function doPost(e) {
       case "gateRegistration": return handleGateRegistration_(postData);
       case "registrationLinks": return handleRegistrationLinks_();
       case "setRegistrationLink": return handleSetRegistrationLink_(postData);
-      case "listHosts": return handleListHosts_();
-      case "addHost": return handleAddHost_(postData);
-      case "removeHost": return handleRemoveHost_(postData.id);
       case "deleteVehicle": return withRecordsLock_(function () {
         return handleDeleteVehicle_(postData.vehicle && postData.vehicle.id);
       });
@@ -812,7 +808,8 @@ const RECORD_TABLES = {
       "id", "facility_id", "name", "phone", "company", "purpose", "host", "vehicle_number", "status",
       "expected_at", "check_in_at", "check_out_at", "denied_reason", "kyc_status", "kyc_id_type",
       "kyc_id_last4", "kyc_consent_at", "kyc_reviewed_by", "kyc_reviewed_at", "kyc_note", "created_at",
-      "version", "visitor_type", "host_approval",
+      "version", "visitor_type",
+      "host_approval", // Not used any more. Kept so the columns after it stay in place
     ],
     json: [],
     numbers: ["version"],
@@ -824,7 +821,8 @@ const RECORD_TABLES = {
       "department", "employee_number", "host", "purpose", "vehicle_number", "vehicle_type",
       "licence_last4", "licence_valid_until", "visit_at", "work_from", "work_until", "consent_at",
       "pending", "review_note", "reviewed_by", "reviewed_at", "last_seen_at", "created_at",
-      "updated_at", "version", "visitor_type", "host_code_hash", "host_emailed",
+      "updated_at", "version", "visitor_type",
+      "host_code_hash", "host_emailed", // Not used any more, kept for the same reason
     ],
     json: ["pending"],
     numbers: ["version"],
@@ -964,14 +962,12 @@ function checkVisitorChange_(before, after, all) {
   const now = new Date().toISOString();
   after.created_at = before.created_at;
   after.visitor_type = before.visitor_type;
-  after.host_approval = before.host_approval; // Only decideVisit_ changes this
   after.check_in_at = before.check_in_at;
   after.check_out_at = before.check_out_at;
 
   if (after.status !== before.status) {
     const step = before.status + ">" + after.status;
     if (step === "expected>inside") {
-      if (after.host_approval === "waiting") throw new Error("The person they are meeting has not approved this visit yet");
       if (after.kyc_status === "rejected") throw new Error("The ID was rejected. Check it again before check-in");
       if (onWatchlist_(after.vehicle_number)) throw new Error("This vehicle is on the watchlist");
       after.check_in_at = now;
@@ -1049,7 +1045,6 @@ function handleAddRecords_(name, rows) {
       if (name === "visitors") {
         checkVisitorDetails_(row, all);
         row.version = 1;
-        row.host_approval = null;
       }
       known[row.id] = true;
       all.push(row);
@@ -1098,8 +1093,7 @@ function handleDeleteRecord_(name, id) {
       const used = ["crowd_zones", "visitors", "registrations"].some(function (child) {
         return readRecords_(recordTable_(child)).some(function (r) { return r.facility_id === id; });
       });
-      const hasHosts = readRecords_(HOSTS_TABLE).some(function (h) { return h.facility_id === id; });
-      if (used || hasHosts) throw new Error("This location still has records and cannot be deleted");
+      if (used) throw new Error("This location still has records and cannot be deleted");
     }
     if (name === "registrations") handleDeleteVehicle_(REGISTRATION_VEHICLE + String(id).slice(REGISTRATION_ID.length));
     if (name === "manufacturing_facilities") {
@@ -1114,8 +1108,7 @@ function handleDeleteRecord_(name, id) {
 // REGISTRATION BEFORE ARRIVAL
 // Visitors, contractors and employees fill in a form without signing in. The actions in
 // PUBLIC_ACTIONS are all they can reach: they add one registration, or read and change their own
-// with its pass number and mobile number. The person being visited can answer one visit with the
-// secret link from their email. All of it works only while staff sign-in is on.
+// with its pass number and mobile number. All of it works only while staff sign-in is on.
 // ============================================================================
 
 const PUBLIC_ACTIONS = {
@@ -1123,24 +1116,13 @@ const PUBLIC_ACTIONS = {
   register: handleRegister_,
   myRegistration: handleMyRegistration_,
   changeMyRegistration: handleChangeMyRegistration_,
-  hostVisit: handleHostVisit_,
-  hostDecision: handleHostDecision_,
 };
 const LINK_KEY = "REG_LINK_";
-const HOSTS_TABLE = {
-  tab: "HOSTS",
-  columns: ["id", "facility_id", "name", "email", "created_at"],
-  json: [],
-  numbers: [],
-};
 const REGISTRATION_ID = "reg-"; // Also starts the ID of every visit made from a registration
 const REGISTRATION_VEHICLE = "REG-";
 const KEEP_DAYS = 90;
 const MAX_PER_HOUR = 200;
 const MAX_WAITING = 300;
-/** Where the link in the email to a host opens. */
-const VISITOR_APP = "https://gatewatch-visitor.vercel.app/";
-const MAX_HOST_EMAILS_PER_HOUR = 20;
 const VISITOR_TYPES = [
   "Guest", "Vendor", "Delivery", "Interview candidate", "VIP", "Government official", "Service engineer",
 ];
@@ -1278,13 +1260,7 @@ function visitFrom_(reg, id) {
     expected_at: reg.visit_at || new Date().toISOString(),
     kyc_status: "not_started", created_at: new Date().toISOString(), version: 1,
     visitor_type: reg.visitor_type,
-    host_approval: reg.person_type === "visitor" && reg.status === "waiting" ? "waiting" : null,
   };
-}
-
-/** A visitor's own status comes from their visit. */
-function visitStatus_(visit) {
-  return visit.status === "expected" && visit.host_approval === "waiting" ? "host_waiting" : visit.status;
 }
 
 /** What the person sees of their own registration. */
@@ -1336,7 +1312,6 @@ function handleRegister_(input) {
         writeRecords_(recordSheet_(RECORD_TABLES.visitors), RECORD_TABLES.visitors, i + 2, [v]);
       });
       checkVisitorDetails_(visitFrom_(reg, reg.id), visits);
-      askHost_(reg, site);
       visit = visitFrom_(reg, reg.id);
       writeRecords_(recordSheet_(RECORD_TABLES.visitors), RECORD_TABLES.visitors, visits.length + 2, [visit]);
     } else {
@@ -1344,12 +1319,12 @@ function handleRegister_(input) {
         return r.person_type !== "visitor" && r.phone === phone && r.status !== "refused";
       });
       if (open) throw new Error("This mobile number is already registered. Use Change my details, or ask the gate for your pass number");
-      if (all.filter(function (r) { return r.status === "waiting"; }).length >= MAX_WAITING) {
+      if (all.filter(function (r) { return r.person_type !== "visitor" && r.status === "waiting"; }).length >= MAX_WAITING) {
         throw new Error("Too many people are waiting. Ask the company");
       }
     }
     writeRecords_(recordSheet_(table), table, all.length + 2, [reg]);
-    return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit ? visitStatus_(visit) : "waiting") });
+    return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit ? visit.status : "waiting") });
   });
 }
 
@@ -1373,7 +1348,7 @@ function handleMyRegistration_(input) {
   const reg = all[findMine_(input, all)];
   const visit = reg.person_type === "visitor" &&
     readRecords_(RECORD_TABLES.visitors).find(function (v) { return v.id === reg.id; });
-  return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit ? visitStatus_(visit) : reg.status) });
+  return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit ? visit.status : reg.status) });
 }
 
 function handleChangeMyRegistration_(input) {
@@ -1391,11 +1366,9 @@ function handleChangeMyRegistration_(input) {
       const at = visits.findIndex(function (v) { return v.id === reg.id; });
       visit = visits[at];
       if (at === -1 || visits[at].status !== "expected") throw new Error("This visit can no longer be changed. Register again");
-      Object.assign(reg, details);
-      // What the host agreed to has changed, so they are asked again.
-      askHost_(reg, readRecords_(RECORD_TABLES.manufacturing_facilities).find(function (f) { return f.id === reg.facility_id; }));
+      Object.assign(reg, details, { status: "registered", review_note: null });
       const fresh = visitFrom_(reg, reg.id);
-      ["name", "company", "purpose", "host", "vehicle_number", "expected_at", "visitor_type", "host_approval"].forEach(function (key) {
+      ["name", "company", "purpose", "host", "vehicle_number", "expected_at", "visitor_type"].forEach(function (key) {
         visits[at][key] = fresh[key];
       });
       visits[at].version += 1;
@@ -1409,7 +1382,7 @@ function handleChangeMyRegistration_(input) {
     reg.version += 1;
     reg.updated_at = new Date().toISOString();
     writeRecords_(recordSheet_(table), table, index + 2, [reg]);
-    return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit ? visitStatus_(visit) : reg.status) });
+    return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit ? visit.status : reg.status) });
   });
 }
 
@@ -1434,7 +1407,7 @@ function handleListRegistrations_() {
     data: {
       registrations: readRecords_(RECORD_TABLES.registrations)
         .filter(function (r) { return !mine || mine.indexOf(r.facility_id) !== -1; })
-        .map(function (r) { delete r.host_code_hash; return r; }).reverse(),
+        .map(function (r) { delete r.host_code_hash; delete r.host_emailed; return r; }).reverse(),
       vehicles: vehicles,
     },
   });
@@ -1457,14 +1430,10 @@ function changeRegistration_(id, version, change) {
   });
 }
 
-/** A supervisor or admin approves a contractor's or employee's vehicle, or a visit for its host. */
+/** A supervisor or admin approves a contractor's or employee's vehicle. Visitors need no approval. */
 function handleReviewRegistration_(input) {
   return changeRegistration_(input.id, input.version, function (reg, all) {
-    if (reg.person_type === "visitor") {
-      decideVisit_(reg, input.approve === true, input.note, currentStaff.full_name);
-      return;
-    }
-    if (reg.status !== "waiting" && !reg.pending) {
+    if (reg.person_type === "visitor" || (reg.status !== "waiting" && !reg.pending)) {
       throw new Error("There is nothing to approve");
     }
     const note = String(input.note || "").trim().slice(0, 200);
@@ -1487,149 +1456,6 @@ function handleReviewRegistration_(input) {
     reg.review_note = note || null;
     reg.reviewed_by = currentStaff.full_name;
     reg.reviewed_at = new Date().toISOString();
-  });
-}
-
-/**
- * Asks the person being visited, by email. Only locations with at least one host do this; at the
- * others a visitor is expected straight away. The visitor is never told if the name was found,
- * so the form cannot be used to look up who works here. Then a supervisor answers instead.
- */
-function askHost_(reg, site) {
-  const hosts = readRecords_(HOSTS_TABLE).filter(function (h) { return h.facility_id === reg.facility_id; });
-  Object.assign(reg, {
-    status: hosts.length ? "waiting" : "registered", host_code_hash: null,
-    host_emailed: hosts.length ? "no" : null, review_note: null, reviewed_by: null, reviewed_at: null,
-  });
-  const host = hosts.find(function (h) { return sameText_(h.name, reg.host) || sameText_(h.email, reg.host); });
-  const sheet = PropertiesService.getScriptProperties().getProperty("SHEET_LINK");
-  if (!host || !sheet || triedTooOften_("host-" + host.id, MAX_HOST_EMAILS_PER_HOUR, 3600)) return;
-
-  const code = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "").slice(0, 40);
-  // The visitor typed these, so nothing in them may become a link in the email.
-  const plain = function (text) { return String(text || "").replace(/[\r\n<>:\/@]|\.(?=\S)/g, " ").trim(); };
-  const when = Utilities.formatDate(new Date(reg.visit_at), "Asia/Kolkata", "d MMM yyyy, h:mm a");
-  try {
-    MailApp.sendEmail({
-      to: host.email,
-      name: "Gatewatch",
-      subject: "Visitor to approve: " + plain(reg.name) + ", " + when,
-      body: [
-        "Someone registered to visit you.", "",
-        "Name: " + plain(reg.name),
-        "Type: " + reg.visitor_type,
-        "Company: " + (plain(reg.company) || "Not given"),
-        "Purpose: " + plain(reg.purpose),
-        "When: " + when,
-        "Where: " + (site ? site.name : ""), "",
-        "Approve or reject the visit here:",
-        VISITOR_APP + "#host:" + sheet + "." + code, "",
-        "Do not forward this email. Anyone with the link can answer for you.",
-      ].join("\n"),
-    });
-    reg.host_code_hash = digest_(code);
-    reg.host_emailed = "yes";
-  } catch (err) {
-    console.error("askHost", err); // The registration is kept, and a supervisor can answer
-  }
-}
-
-/** Approves or rejects a visit. A rejected visit is closed. */
-function decideVisit_(reg, approve, reason, by) {
-  const visits = readRecords_(RECORD_TABLES.visitors);
-  const at = visits.findIndex(function (v) { return v.id === reg.id; });
-  if (reg.status !== "waiting" || at === -1 || visits[at].status !== "expected") {
-    throw new Error("This visit was already answered or closed");
-  }
-  const note = String(reason || "").trim().slice(0, 200);
-  if (!approve && !note) throw new Error("Enter a reason");
-  const visit = visits[at];
-  visit.host_approval = approve ? "approved" : "refused";
-  if (!approve) {
-    visit.status = "denied";
-    visit.denied_reason = "Not approved: " + note;
-  }
-  visit.version += 1;
-  writeRecords_(recordSheet_(RECORD_TABLES.visitors), RECORD_TABLES.visitors, at + 2, [visit]);
-  reg.status = approve ? "approved" : "refused";
-  reg.review_note = note || null;
-  reg.reviewed_by = by;
-  reg.reviewed_at = new Date().toISOString();
-}
-
-/** The registration a host's email is about. */
-function hostRegistration_(code) {
-  const hash = String(code || "").length === 40 && digest_(String(code));
-  const reg = hash && readRecords_(RECORD_TABLES.registrations)
-    .find(function (r) { return r.host_code_hash === hash; });
-  if (!reg) throw new Error("This link no longer works. Look for a newer email about this visit");
-  return reg;
-}
-
-/** What the host needs to decide. The visitor's mobile number and pass number are left out. */
-function handleHostVisit_(input) {
-  const reg = hostRegistration_(input.code);
-  const site = readRecords_(RECORD_TABLES.manufacturing_facilities).find(function (f) { return f.id === reg.facility_id; });
-  const visit = readRecords_(RECORD_TABLES.visitors).find(function (v) { return v.id === reg.id; });
-  return jsonResponse_({
-    ok: true,
-    data: {
-      name: reg.name, visitor_type: reg.visitor_type, company: reg.company, purpose: reg.purpose,
-      host: reg.host, vehicle_number: reg.vehicle_number, visit_at: reg.visit_at, note: reg.review_note,
-      site: site ? site.name : "",
-      status: reg.status === "waiting" && (!visit || visit.status !== "expected") ? "closed" : reg.status,
-    },
-  });
-}
-
-function handleHostDecision_(input) {
-  const reg = hostRegistration_(input.code);
-  changeRegistration_(reg.id, reg.version, function (fresh) {
-    decideVisit_(fresh, input.approve === true, input.note, fresh.host + " (by email link)");
-  });
-  return handleHostVisit_(input);
-}
-
-/** Hosts at the person's locations. */
-function handleListHosts_() {
-  const mine = myLocations_();
-  return jsonResponse_({
-    ok: true,
-    data: readRecords_(HOSTS_TABLE).filter(function (h) { return !mine || mine.indexOf(h.facility_id) !== -1; }),
-  });
-}
-
-/** Adds someone visitors may meet. `sheet` is this script's own ID, for the link in the email. */
-function handleAddHost_(input) {
-  const host = input.host || {};
-  const row = {
-    id: Utilities.getUuid(), facility_id: String(host.facility_id || ""),
-    name: String(host.name || "").trim().replace(/\s+/g, " ").slice(0, 80),
-    email: String(host.email || "").trim().toLowerCase().slice(0, 120),
-    created_at: new Date().toISOString(),
-  };
-  if (row.name.length < 2) throw new Error("Enter the name");
-  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(row.email)) throw new Error("Check the email address");
-  const known = readRecords_(RECORD_TABLES.manufacturing_facilities).some(function (f) { return f.id === row.facility_id; });
-  if (!known) throw new Error("This location is not in the sheet");
-  return withRecordsLock_(function () {
-    const all = readRecords_(HOSTS_TABLE);
-    const taken = all.some(function (h) {
-      return h.facility_id === row.facility_id && (sameText_(h.name, row.name) || sameText_(h.email, row.email));
-    });
-    if (taken) throw new Error("Someone with this name or email is already on the list");
-    if (/^[\w-]{20,}$/.test(String(input.sheet || ""))) {
-      PropertiesService.getScriptProperties().setProperty("SHEET_LINK", String(input.sheet));
-    }
-    writeRecords_(recordSheet_(HOSTS_TABLE), HOSTS_TABLE, all.length + 2, [row]);
-    return handleListHosts_();
-  });
-}
-
-function handleRemoveHost_(id) {
-  return withRecordsLock_(function () {
-    if (!deleteRowByColumn_(recordSheet_(HOSTS_TABLE), 1, id)) throw new Error("This person is no longer on the list");
-    return handleListHosts_();
   });
 }
 
@@ -1827,7 +1653,6 @@ const ACTION_ROLE = {
   gateRegistration: "security_operator",
   reviewRegistration: "security_supervisor",
   registrationLinks: "security_supervisor",
-  listHosts: "security_supervisor",
   deleteVehicle: "security_supervisor",
   syncVehicleMaster: "security_supervisor",
   syncBlacklist: "security_supervisor",
@@ -1837,7 +1662,6 @@ const ACTION_ROLE = {
 const STAFF_ACTIONS = [
   "mySession", "signOut", "updateMyProfile", "listStaff", "addStaff", "updateStaff", "newStaffCode",
   "listRegistrations", "reviewRegistration", "gateRegistration", "registrationLinks", "setRegistrationLink",
-  "listHosts", "addHost", "removeHost",
 ];
 
 /** Records everyone at the gate may add or change. Locations and zones are for admins. */

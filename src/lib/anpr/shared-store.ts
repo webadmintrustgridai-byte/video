@@ -129,7 +129,6 @@ export const rowToVisitor = (r: Row): VisitorRecord => ({
   version: Number(r["version"]),
   visitorType: (r["visitor_type"] as VisitorType | null) ?? undefined,
   ...(r["registration_id"] || text(r["id"]).startsWith("reg-") ? { registeredOnline: true } : {}),
-  hostApproval: (r["host_approval"] as VisitorRecord["hostApproval"] | null) ?? undefined,
 });
 
 const DAY = 24 * 60 * 60_000;

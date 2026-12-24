@@ -56,8 +56,6 @@ export interface Registration extends RegistrationDetails {
   pending: RegistrationDetails | null;
   review_note: string;
   reviewed_by: string;
-  /** For a visitor who waits for the host: "yes" once emailed, "link" once staff made a link, else "no". */
-  host_emailed: string;
   created_at: string;
   version: number;
   demo?: boolean;
@@ -208,7 +206,6 @@ export const rowToRegistration = (r: Row): Registration => ({
   pending: r["pending"] ? rowToDetails(r["pending"] as Row) : null,
   review_note: text(r["review_note"]),
   reviewed_by: text(r["reviewed_by"]),
-  host_emailed: text(r["host_emailed"]),
   created_at: text(r["created_at"]),
   version: Number(r["version"]),
 });
@@ -275,10 +272,6 @@ export function registrationLink(app: string, address: string, code: string): st
   return sheet ? `${app}#${sheet}.${code}` : null;
 }
 
-/** For a host to answer one visit, when the database cannot send emails itself. */
-export const hostLink = (code: string) =>
-  `${visitorAppUrl("mobile")}#host:${SUPABASE_LINK}.${code}`;
-
 /** Only Google, so a changed link cannot send someone's details to another website. */
 function sheetAddress(sheet: string): string | null {
   if (sheet === SUPABASE_LINK) return sheet;
@@ -290,13 +283,6 @@ function sheetAddress(sheet: string): string | null {
 
 export function readRegistrationLink(hash: string): { sheetUrl: string; code: string } | null {
   const [, sheet, code] = /^#?(.+)\.([A-Z0-9-]{8,40})$/.exec(hash) ?? [];
-  const sheetUrl = sheet && sheetAddress(sheet);
-  return sheetUrl && code ? { sheetUrl, code } : null;
-}
-
-/** The link sent to someone who is being visited. */
-export function readHostLink(hash: string): { sheetUrl: string; code: string } | null {
-  const [, sheet, code] = /^#host:(.+)\.([a-f0-9]{40})$/.exec(hash) ?? [];
   const sheetUrl = sheet && sheetAddress(sheet);
   return sheetUrl && code ? { sheetUrl, code } : null;
 }

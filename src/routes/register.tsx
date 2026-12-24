@@ -2,7 +2,7 @@ import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { AppLoading } from "@/components/anpr/app-loading";
-import { VisitorApp } from "@/components/anpr/visitor-app";
+import { RegisterPage } from "@/components/anpr/register-page";
 import { visitorAppUrl } from "@/lib/anpr/registration";
 
 export const Route = createFileRoute("/register")({
@@ -32,5 +32,5 @@ function VisitorAppHere() {
   useEffect(() => {
     if (!isHere) window.location.replace(app + window.location.hash);
   }, [app, isHere]);
-  return isHere ? <VisitorApp /> : <AppLoading />;
+  return isHere ? <RegisterPage /> : <AppLoading />;
 }

@@ -1,12 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { VisitorApp } from "@/components/anpr/visitor-app";
+import { RegisterPage } from "@/components/anpr/register-page";
 
 import "./styles.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <VisitorApp view="web" />
+    <RegisterPage view="web" />
   </StrictMode>,
 );

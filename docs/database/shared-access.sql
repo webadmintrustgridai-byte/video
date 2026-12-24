@@ -417,8 +417,6 @@ create table if not exists public.registrations (
   details jsonb not null,
   pending jsonb,
   consent_at timestamptz not null default now(),
-  host_code_hash text,
-  host_emailed text,
   review_note text,
   reviewed_by text,
   reviewed_at timestamptz,
@@ -433,23 +431,12 @@ create unique index if not exists registrations_one_per_vehicle
   on public.registrations ((details ->> 'vehicle_number'))
   where person_type <> 'visitor' and status = 'approved';
 
-create table if not exists public.hosts (
-  id uuid primary key default gen_random_uuid(),
-  facility_id uuid not null references public.manufacturing_facilities(id) on delete restrict,
-  name text not null check (length(name) between 2 and 80),
-  email text not null check (email ~ '^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$'),
-  created_at timestamptz not null default now()
-);
-create unique index if not exists hosts_name_key on public.hosts (facility_id, lower(name));
-create unique index if not exists hosts_email_key on public.hosts (facility_id, lower(email));
-
 create table if not exists public.registration_links (
   facility_id uuid primary key references public.manufacturing_facilities(id) on delete cascade,
   code text not null unique
 );
 
 alter table public.registrations enable row level security;
-alter table public.hosts enable row level security;
 alter table public.registration_links enable row level security;
 -- Reading is needed for live updates. Every change goes through the functions below.
 drop policy if exists "Read own locations" on public.registrations;
@@ -457,34 +444,29 @@ create policy "Read own locations" on public.registrations for select to authent
   using (public.can_access_location(facility_id));
 
 alter table public.visitors add column if not exists visitor_type text;
-alter table public.visitors add column if not exists host_approval text
-  check (host_approval in ('waiting', 'approved', 'refused'));
 alter table public.visitors add column if not exists registration_id uuid
   references public.registrations(id) on delete set null;
 
 -- Runs as the person saving, so it can tell a browser from the functions below.
-create or replace function public.guard_visitor_approval() returns trigger
+create or replace function public.guard_visitor_registration() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   if current_user in ('anon', 'authenticated') then
     if tg_op = 'INSERT' then
-      new.host_approval := null;
       new.registration_id := null;
     else
-      new.host_approval := old.host_approval;
       new.registration_id := old.registration_id;
       new.visitor_type := old.visitor_type;
     end if;
   end if;
-  if tg_op = 'UPDATE' and new.status = 'inside' and old.status <> 'inside'
-      and old.host_approval = 'waiting' then
-    raise exception 'The person they are meeting has not approved this visit yet';
-  end if;
   return new;
 end $$;
+-- An earlier version of this file made visitors wait for the person they are meeting.
 drop trigger if exists guard_visitor_approval on public.visitors;
-create trigger guard_visitor_approval before insert or update on public.visitors
-  for each row execute function public.guard_visitor_approval();
+drop function if exists public.guard_visitor_approval();
+drop trigger if exists guard_visitor_registration on public.visitors;
+create trigger guard_visitor_registration before insert or update on public.visitors
+  for each row execute function public.guard_visitor_registration();
 
 -- Helpers live in a schema the website cannot call.
 create schema if not exists gatewatch;
@@ -638,43 +620,14 @@ language sql stable set search_path = '' as $$
     'person_type', reg.person_type, 'phone', reg.phone, 'pass_number', reg.pass_number,
     'change_waiting', reg.pending is not null, 'note', reg.review_note,
     'site', (select f.name from public.manufacturing_facilities f where f.id = reg.facility_id),
-    'status', coalesce((select case when v.status = 'expected' and v.host_approval = 'waiting'
-        then 'host_waiting' else v.status end
-      from public.visitors v where v.id = reg.id and reg.person_type = 'visitor'), reg.status))
+    'status', coalesce((select v.status from public.visitors v where v.id = reg.id and reg.person_type = 'visitor'), reg.status))
 $$;
 
--- What staff see. The hash of the host's link is left out.
+-- What staff see.
 create or replace function gatewatch.for_staff(reg public.registrations) returns jsonb
 language sql stable set search_path = '' as $$
-  select reg.details || (to_jsonb(reg) - 'details' - 'host_code_hash')
+  select reg.details || (to_jsonb(reg) - 'details')
 $$;
-
-create or replace function gatewatch.has_hosts(place uuid) returns boolean
-language sql stable set search_path = '' as $$
-  select exists (select 1 from public.hosts h where h.facility_id = place)
-$$;
-
--- Approves or rejects a visit. A rejected visit is closed.
-create or replace function gatewatch.decide_visit(
-  reg public.registrations, approve boolean, reason text, answered_by text)
-returns void language plpgsql set search_path = '' as $$
-declare note text := left(trim(coalesce(reason, '')), 200);
-begin
-  if not approve and note = '' then raise exception 'Enter a reason'; end if;
-  update public.visitors set
-    host_approval = case when approve then 'approved' else 'refused' end,
-    status = case when approve then status else 'denied' end,
-    denied_reason = case when approve then denied_reason else 'Not approved: ' || note end
-  where id = reg.id and status = 'expected' and host_approval = 'waiting';
-  if not found or reg.status <> 'waiting' then
-    raise exception 'This visit was already answered or closed';
-  end if;
-  update public.registrations set
-    status = case when approve then 'approved' else 'refused' end,
-    review_note = nullif(note, ''), reviewed_by = answered_by, reviewed_at = now(),
-    version = version + 1, updated_at = now()
-  where id = reg.id;
-end $$;
 
 -- 90 days after they were last used, registrations and the visits made from them are deleted.
 -- Visitors that staff entered are not touched.
@@ -699,7 +652,6 @@ declare
   kind text := body ->> 'type';
   mobile text;
   d jsonb;
-  asks boolean;
 begin
   if action in ('registrationSite', 'register') then
     select f.* into site from public.registration_links l
@@ -719,7 +671,6 @@ begin
       raise exception 'Too many registrations just now. Try again in an hour';
     end if;
 
-    asks := kind = 'visitor' and gatewatch.has_hosts(site.id);
     if kind <> 'visitor' then
       if exists (select 1 from public.registrations r where r.person_type <> 'visitor'
           and r.phone = mobile and r.status <> 'refused') then
@@ -730,9 +681,9 @@ begin
         raise exception 'Too many people are waiting. Ask the company';
       end if;
     end if;
-    insert into public.registrations (facility_id, person_type, status, pass_number, phone, details, host_emailed)
-    values (site.id, kind, case when kind <> 'visitor' or asks then 'waiting' else 'registered' end,
-      'GW-' || gatewatch.new_pass(), mobile, d, case when asks then 'no' end)
+    insert into public.registrations (facility_id, person_type, status, pass_number, phone, details)
+    values (site.id, kind, case when kind = 'visitor' then 'registered' else 'waiting' end,
+      'GW-' || gatewatch.new_pass(), mobile, d)
     returning * into reg;
     if kind = 'visitor' then
       -- Someone who never came must not be stopped from registering again.
@@ -740,10 +691,9 @@ begin
       where phone = mobile and status = 'expected' and registration_id is not null
         and expected_at < now() - interval '1 day';
       insert into public.visitors (id, registration_id, facility_id, name, phone, company, purpose, host,
-        vehicle_number, expected_at, visitor_type, host_approval)
+        vehicle_number, expected_at, visitor_type)
       values (reg.id, reg.id, site.id, d ->> 'name', mobile, d ->> 'company', d ->> 'purpose', d ->> 'host',
-        d ->> 'vehicle_number', (d ->> 'visit_at')::timestamptz, d ->> 'visitor_type',
-        case when asks then 'waiting' end);
+        d ->> 'vehicle_number', (d ->> 'visit_at')::timestamptz, d ->> 'visitor_type');
     end if;
     return gatewatch.own(reg);
   end if;
@@ -770,17 +720,13 @@ begin
     end if;
     d := gatewatch.details(reg.person_type, person);
     if reg.person_type = 'visitor' then
-      -- What the host agreed to has changed, so they are asked again.
-      asks := gatewatch.has_hosts(reg.facility_id);
       update public.visitors set name = d ->> 'name', company = d ->> 'company', purpose = d ->> 'purpose',
         host = d ->> 'host', vehicle_number = d ->> 'vehicle_number',
-        expected_at = (d ->> 'visit_at')::timestamptz, visitor_type = d ->> 'visitor_type',
-        host_approval = case when asks then 'waiting' end
+        expected_at = (d ->> 'visit_at')::timestamptz, visitor_type = d ->> 'visitor_type'
       where id = reg.id and status = 'expected';
       if not found then raise exception 'This visit can no longer be changed. Register again'; end if;
-      update public.registrations set details = d, status = case when asks then 'waiting' else 'registered' end,
-        host_emailed = case when asks then 'no' end, host_code_hash = null, review_note = null,
-        reviewed_by = null, reviewed_at = null, version = version + 1, updated_at = now()
+      update public.registrations set details = d, status = 'registered', review_note = null,
+        version = version + 1, updated_at = now()
       where id = reg.id returning * into reg;
     else
       -- Approved details stay valid until someone approves the new ones.
@@ -794,25 +740,6 @@ begin
     return gatewatch.own(reg);
   end if;
 
-  if action in ('hostVisit', 'hostDecision') then
-    select r.* into reg from public.registrations r
-      where length(body ->> 'code') = 40 and r.host_code_hash = gatewatch.hash(body ->> 'code') for update;
-    if reg.id is null then
-      raise exception 'This link no longer works. Look for a newer one about this visit';
-    end if;
-    if action = 'hostDecision' then
-      perform gatewatch.decide_visit(reg, coalesce(body -> 'approve' = 'true'::jsonb, false), body ->> 'note',
-        (reg.details ->> 'host') || ' (by link)');
-      select r.* into reg from public.registrations r where r.id = reg.id;
-    end if;
-    -- The visitor's mobile number and pass number are left out.
-    return (select jsonb_object_agg(k, reg.details -> k) from unnest(array['name', 'visitor_type', 'company',
-        'purpose', 'host', 'vehicle_number', 'visit_at']) k)
-      || jsonb_build_object('note', reg.review_note,
-        'site', (select f.name from public.manufacturing_facilities f where f.id = reg.facility_id),
-        'status', case when reg.status = 'waiting' and not exists (select 1 from public.visitors v
-          where v.id = reg.id and v.status = 'expected') then 'closed' else reg.status end);
-  end if;
   raise exception 'Unknown request';
 end $$;
 
@@ -833,7 +760,7 @@ declare
 begin
   if not coalesce(public.is_admin()
       or (public.is_supervisor()
-        and action in ('reviewRegistration', 'hostLink', 'registrationLinks', 'listHosts'))
+        and action in ('reviewRegistration', 'registrationLinks'))
       or (public.is_staff() and action in ('listRegistrations', 'gateRegistration')), false) then
     raise exception 'You do not have permission to do this';
   end if;
@@ -854,7 +781,7 @@ begin
         from public.registrations r where r.person_type <> 'visitor' and r.status = 'approved'));
   end if;
 
-  if action in ('reviewRegistration', 'gateRegistration', 'hostLink') then
+  if action in ('reviewRegistration', 'gateRegistration') then
     select r.* into reg from public.registrations r where r.id = (body ->> 'id')::uuid for update;
     if reg.id is null then raise exception 'This registration no longer exists'; end if;
     if not public.can_access_location(reg.facility_id) then
@@ -865,22 +792,9 @@ begin
     end if;
   end if;
 
-  if action = 'hostLink' then
-    -- Makes a link the host can answer with. Staff send it; an older link stops working.
-    if reg.person_type <> 'visitor' or reg.status <> 'waiting' then
-      raise exception 'This visit was already answered or closed';
-    end if;
-    secret := left(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 40);
-    update public.registrations set host_code_hash = gatewatch.hash(secret), host_emailed = 'link' where id = reg.id;
-    return jsonb_build_object('code', secret);
-  end if;
-
   if action = 'reviewRegistration' then
-    if reg.person_type = 'visitor' then
-      perform gatewatch.decide_visit(reg, yes, note, me);
-      return '{}';
-    end if;
-    if reg.status <> 'waiting' and reg.pending is null then raise exception 'There is nothing to approve'; end if;
+    -- Visitors need no approval.
+    if reg.person_type = 'visitor' or (reg.status <> 'waiting' and reg.pending is null) then raise exception 'There is nothing to approve'; end if;
     d := coalesce(reg.pending, reg.details);
     if yes then
       if gatewatch.on_watchlist(d ->> 'vehicle_number') then raise exception 'This vehicle is on the watchlist'; end if;
@@ -938,31 +852,12 @@ begin
     if yes then
       insert into public.registration_links values (place, gatewatch.new_pass() || gatewatch.new_pass());
     end if;
-  elsif action = 'addHost' then
-    d := body -> 'host';
-    place := (d ->> 'facility_id')::uuid;
-    other := left(regexp_replace(trim(coalesce(d ->> 'name', '')), '\s+', ' ', 'g'), 80);
-    secret := left(lower(trim(coalesce(d ->> 'email', ''))), 120);
-    if length(other) < 2 then raise exception 'Enter the name'; end if;
-    if secret !~ '^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$' then raise exception 'Check the email address'; end if;
-    if exists (select 1 from public.hosts h where h.facility_id = place
-        and (lower(h.name) = lower(other) or h.email = secret)) then
-      raise exception 'Someone with this name or email is already on the list';
-    end if;
-    insert into public.hosts (facility_id, name, email) values (place, other, secret);
-  elsif action = 'removeHost' then
-    delete from public.hosts where id = (body ->> 'id')::uuid;
-    if not found then raise exception 'This person is no longer on the list'; end if;
-  elsif action not in ('registrationLinks', 'listHosts') then
+  elsif action <> 'registrationLinks' then
     raise exception 'Unknown request';
   end if;
 
-  if action in ('registrationLinks', 'setRegistrationLink') then
-    return (select coalesce(jsonb_object_agg(l.facility_id, l.code), '{}')
-      from public.registration_links l where public.can_access_location(l.facility_id));
-  end if;
-  return (select coalesce(jsonb_agg(to_jsonb(h) order by h.name), '[]')
-    from public.hosts h where public.can_access_location(h.facility_id));
+  return (select coalesce(jsonb_object_agg(l.facility_id, l.code), '{}')
+    from public.registration_links l where public.can_access_location(l.facility_id));
 end $$;
 
 revoke execute on function public.gatewatch_visitor(text, jsonb) from public;

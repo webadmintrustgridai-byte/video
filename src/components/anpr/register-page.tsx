@@ -32,10 +32,6 @@ type Send = (action: string, body: Record<string, unknown>) => Promise<Row>;
 
 const STATUS: Record<string, { label: string; text: string }> = {
   expected: { label: "Expected", text: "Show this pass and your ID at the gate." },
-  host_waiting: {
-    label: "Waiting for approval",
-    text: "The person you are meeting must approve the visit before you come. To check, open the link again and press I have a pass number.",
-  },
   waiting: {
     label: "Waiting for approval",
     text: "Your vehicle must be approved before you come. To check, open the link again and press I have a pass number.",
@@ -230,7 +226,7 @@ function Steps() {
       <h2 className="text-base font-semibold">How it works</h2>
       <ol className="mt-3 list-decimal space-y-3 pl-5">
         <li>Enter your details and vehicle number, and get a pass number.</li>
-        <li>Wait for approval, if the company asks for it.</li>
+        <li>Contractors and employees wait for approval. Visitors do not.</li>
         <li>Show the pass and your ID at the gate.</li>
       </ol>
     </aside>
@@ -527,9 +523,7 @@ function Pass({
   onLogOut: () => void;
 }) {
   const status = STATUS[own.status] ?? STATUS["waiting"]!;
-  const canChange = ["expected", "host_waiting", "waiting", "approved", "refused"].includes(
-    own.status,
-  );
+  const canChange = ["expected", "waiting", "approved", "refused"].includes(own.status);
   const lines = passLines(own);
 
   return (

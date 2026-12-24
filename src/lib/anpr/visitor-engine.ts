@@ -65,8 +65,6 @@ export interface VisitorRecord {
   /** Set by the shared database, to notice when two people edit at once. */
   version?: number;
   visitorType?: VisitorType | undefined;
-  /** Set only by the Google Sheet, when the person being visited has to agree. */
-  hostApproval?: "waiting" | "approved" | "refused" | undefined;
   /** Made from a registration, not typed in by staff. */
   registeredOnline?: boolean;
 }
@@ -146,9 +144,6 @@ export function checkInVisitor(
 ): VisitorResult {
   if (visitor.status !== "expected") {
     return { ok: false, error: `${visitor.name} cannot check in: already ${visitor.status}` };
-  }
-  if (visitor.hostApproval === "waiting") {
-    return { ok: false, error: `${visitor.host} has not approved this visit yet` };
   }
   if (visitor.kyc.status === "rejected") {
     return {
