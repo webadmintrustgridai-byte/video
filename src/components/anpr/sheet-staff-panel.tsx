@@ -18,7 +18,8 @@ type StaffAnswer = { staff: StaffRow; code: string | null };
 const ROLE_HELP: Record<StaffRole, string> = {
   admin: "Everything: locations, cameras, settings and staff.",
   security_supervisor: "Incidents, watchlist, vehicle list, reports and gate control.",
-  security_operator: "Watch cameras, check number plates, look up vehicles, register visitors.",
+  security_operator:
+    "Watch cameras, check number plates, look up vehicles, check visitors in and out.",
 };
 const ROLES = STAFF_ROLES;
 

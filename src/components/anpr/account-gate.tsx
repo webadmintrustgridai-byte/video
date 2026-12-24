@@ -37,7 +37,7 @@ function WrongApp({ app }: { app: StaffOrUserApp }) {
       text={
         app === "user"
           ? "Your account is a staff account. Open the Admin app instead."
-          : "Your account is a client account. Open the User app instead."
+          : "This account is not a staff account. Ask an administrator to change its role."
       }
     >
       <SignOutButton />

@@ -3,5 +3,12 @@
   "framework": "vite",
   "installCommand": "npm ci --prefix ..",
   "buildCommand": "npm run build",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/(.*)",
+      "destination": "https://gatewatch-visitor-mobile.vercel.app/",
+      "permanent": false
+    }
+  ]
 }

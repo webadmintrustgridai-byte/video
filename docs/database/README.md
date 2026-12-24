@@ -43,15 +43,13 @@ select email, role, is_active from public.user_profiles where is_active;
 2. In the app, open **System & Tools**, then **Operator Profile**.
 3. Under **Staff access**, choose their role and locations, then **Switch on**.
 
-| Role                | Sees                | Can do                                                  |
-| ------------------- | ------------------- | ------------------------------------------------------- |
-| Security operator   | Their own locations | Count people, register and check in visitors, check IDs |
-| Security supervisor | Their own locations | The same, and manage vehicles, the watchlist and gates  |
-| Administrator       | Every location      | Everything, including locations, crowd zones and staff  |
-| Client              | Their own locations | Uses the User app only. Looks, but never sees visitors  |
+| Role                | Sees                | Can do                                                 |
+| ------------------- | ------------------- | ------------------------------------------------------ |
+| Security operator   | Their own locations | Count people, check visitors in and out, check IDs     |
+| Security supervisor | Their own locations | The same, and manage vehicles, the watchlist and gates |
+| Administrator       | Every location      | Everything, including locations, crowd zones and staff |
 
-A client account opens only the User app, and a staff account opens only the Admin app. A client can
-read its own locations, crowd zones and crowd counts. The database refuses everything else.
+Visitors have no account. They use the Visitor app with the link of the location.
 
 ## 4. Move records already typed in
 
@@ -62,7 +60,7 @@ records. Only records the database accepted are removed from the browser. Demo d
 
 - **Vehicles, alerts, gates and recordings** need sign-in, but are not split by location: every
   signed-in member of staff sees them all. Cameras and vehicle history are still kept in each browser.
-- **The User app** shows a client its locations and crowd counts from the database. Cameras, vehicles,
+- **The client dashboard** (User app) is switched off: its links open the Visitor app. If it returns, it shows a client its locations and crowd counts from the database. Cameras, vehicles,
   sensors, alerts and incidents are not in the database yet, so it cannot show real ones.
 - **Vehicle photos** can be opened by anyone who has the exact link. The same may be true of
   recordings.

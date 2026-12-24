@@ -3,7 +3,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/anpr/auth-context";
-import { ROLE_DEFINITIONS, type AppRole } from "@/lib/anpr/auth-types";
+import { ROLE_DEFINITIONS, STAFF_ROLES, type AppRole } from "@/lib/anpr/auth-types";
 import { isDemoSite } from "@/lib/anpr/demo-sites";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import {
@@ -62,9 +62,8 @@ export function StaffAccessPanel() {
         Staff access
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Invite staff and clients from the Supabase dashboard. They appear here switched off until
-        you choose their role and locations. A client signs in to the User app and sees only the
-        locations ticked here.
+        Invite staff from the Supabase dashboard. They appear here switched off until you choose
+        their role and locations.
       </p>
       {error && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 text-sm">
@@ -100,7 +99,7 @@ export function StaffAccessPanel() {
                     void save((c) => saveStaffAccess(c, person.id, { role }));
                   }}
                 >
-                  {(Object.keys(ROLE_DEFINITIONS) as AppRole[]).map((role) => (
+                  {[...new Set<AppRole>([...STAFF_ROLES, person.role])].map((role) => (
                     <option key={role} value={role}>
                       {ROLE_DEFINITIONS[role].title}
                     </option>
