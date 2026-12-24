@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth, useWhichApp, type StaffOrUserApp } from "@/lib/anpr/auth-context";
 import { useLeave } from "@/lib/anpr/login-context";
+import { visitorAppUrl } from "@/lib/anpr/registration";
 
 import { TrustgridLogo } from "./app-brand";
 import { AppLoading } from "./app-loading";
@@ -59,7 +60,19 @@ function Frame({ title, text, children }: { title: string; text: string; childre
   );
 }
 
+/** Visitors have no staff account: they register, or log in with their pass, in their own app. */
+export function VisitorWay() {
+  return (
+    <div className="mt-5 border-t border-border pt-5">
+      <Button asChild variant="outline" className="h-12 w-full text-base">
+        <a href={visitorAppUrl(window.innerWidth < 768 ? "mobile" : "web")}>Visitor login</a>
+      </Button>
+    </div>
+  );
+}
+
 function SignInForm() {
+  const app = useWhichApp();
   const { login, requestPasswordReset, linkError } = useAuth();
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(
@@ -133,6 +146,7 @@ function SignInForm() {
           Forgot password
         </Button>
       </form>
+      {app !== "user" && <VisitorWay />}
     </Frame>
   );
 }

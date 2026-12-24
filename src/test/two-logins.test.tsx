@@ -120,7 +120,11 @@ it("opens sample data from Admin login, stays open, and logs out", async () => {
   open();
   expect(staffShown()).toBe(false);
   expect(screen.getByText("Gatewatch Admin")).toBeVisible();
-  expect(screen.queryByText(/visitor/i)).toBeNull();
+  // Visitors go from here to their own page; it never opens the staff screens.
+  expect(screen.getByRole("link", { name: "Visitor login" })).toHaveAttribute(
+    "href",
+    `${window.location.origin}/register`,
+  );
   type("Email", "admin@test.in");
   type("Password", "not the password");
   press("Log in");

@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/anpr/auth-context";
 import { LeaveContext } from "@/lib/anpr/login-context";
 
-import { SheetSignIn } from "./account-gate";
+import { SheetSignIn, VisitorWay } from "./account-gate";
 import { AppBrand } from "./app-brand";
 
 const ENTERED_KEY = "gatewatch_staff_entered_v1";
@@ -36,6 +36,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
       <div className="w-full max-w-md space-y-5 rounded-lg border border-border bg-card p-6">
         <AppBrand app="admin" />
         {sheetNeedsSignIn ? <SheetSignIn onPage /> : <PasswordForm onEnter={enter} />}
+        <VisitorWay />
       </div>
     </main>
   );
