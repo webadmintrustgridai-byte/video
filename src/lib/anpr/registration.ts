@@ -24,6 +24,20 @@ export const VISITOR_TYPES = [
 ] as const;
 export type VisitorType = (typeof VISITOR_TYPES)[number];
 
+export const ID_TYPES = [
+  "Aadhaar",
+  "Driving licence",
+  "Passport",
+  "Voter ID",
+  "PAN card",
+  "Company ID",
+] as const;
+export type IdType = (typeof ID_TYPES)[number];
+
+/** How long a visit may be, and how far ahead it can be booked. */
+export const MAX_STAY_DAYS = 30;
+export const BOOK_AHEAD_DAYS = 90;
+
 /** `registered` is a visitor nobody had to approve; the visit itself is in the visitor list. */
 export type RegistrationStatus = "registered" | "waiting" | "approved" | "refused";
 
@@ -41,8 +55,15 @@ export interface RegistrationDetails {
   visit_at: string;
   work_from: string;
   work_until: string;
-  /** Only for visitors. */
+  /** From here on only for visitors. */
   visitor_type: string;
+  email: string;
+  /** When they expect to leave. */
+  leave_at: string;
+  /** "yes" when they need a parking place. */
+  parking: string;
+  /** The document they will show at the gate. Never its number. */
+  id_type: string;
 }
 
 export interface Registration extends RegistrationDetails {
@@ -107,19 +128,34 @@ const vehicleAndLicence = {
 };
 
 const schemas = {
-  visitor: z.object({
-    name: needed("Enter your name"),
-    phone,
-    company: optional,
-    host: needed("Enter who you are meeting"),
-    purpose: needed("Enter the purpose"),
-    vehicle_number: z.union([z.literal(""), plate], {
-      message: "Check the vehicle number, for example TN 01 AB 1234",
-    }),
-    vehicle_type: optional,
-    visit_at: z.string().min(1, "Choose the visit date and time"),
-    visitor_type: z.enum(VISITOR_TYPES, { message: "Choose the type of visitor" }).default("Guest"),
-  }),
+  visitor: z
+    .object({
+      name: needed("Enter your name"),
+      phone,
+      company: optional,
+      host: needed("Enter who you are meeting"),
+      purpose: needed("Enter the purpose"),
+      vehicle_number: z.union([z.literal(""), plate], {
+        message: "Check the vehicle number, for example TN 01 AB 1234",
+      }),
+      vehicle_type: optional,
+      visit_at: z.string().min(1, "Choose the visit date and time"),
+      leave_at: z.string().min(1, "Choose when you will leave"),
+      email: z.string().trim().email("Check the email address").max(120),
+      parking: z.enum(["yes", ""]).default(""),
+      id_type: z.enum(ID_TYPES, { message: "Choose the ID you will bring" }),
+      visitor_type: z
+        .enum(VISITOR_TYPES, { message: "Choose the type of visitor" })
+        .default("Guest"),
+    })
+    .refine(
+      (d) => Date.parse(d.leave_at) > Date.parse(d.visit_at),
+      "The check-out time must be after the check-in time",
+    )
+    .refine(
+      (d) => Date.parse(d.leave_at) - Date.parse(d.visit_at) <= MAX_STAY_DAYS * 86_400_000,
+      `A visit can be ${MAX_STAY_DAYS} days at most`,
+    ),
   contractor: z
     .object({
       name: needed("Enter your name"),
@@ -144,6 +180,41 @@ const schemas = {
     ...vehicleAndLicence,
   }),
 };
+
+/** `2026-12-31T10:00` in the person's own time, for a date and time box. */
+export function localTime(iso: string): string {
+  if (!iso) return "";
+  const at = new Date(iso);
+  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+export const STAYS = {
+  "1": "1 hour",
+  "2": "2 hours",
+  "4": "4 hours",
+  "8": "8 hours",
+  "24": "24 hours",
+  overnight: "Overnight, until 9 am the next day",
+  custom: "Several days, or another time",
+} as const;
+export type Stay = keyof typeof STAYS;
+
+/** Check-in and expected check-out. An empty text means that part is not chosen yet. */
+export function visitTimes(
+  chosen: { now: boolean; day: string; time: string; stay: Stay; leave: string },
+  now = Date.now(),
+): { visit_at: string; leave_at: string } {
+  const iso = (at: Date) => (Number.isNaN(at.getTime()) ? "" : at.toISOString());
+  const start = chosen.now ? new Date(now) : new Date(`${chosen.day}T${chosen.time}`);
+  let leave = new Date(start.getTime() + Number(chosen.stay) * 3_600_000);
+  if (chosen.stay === "custom") leave = new Date(chosen.leave);
+  if (chosen.stay === "overnight") {
+    leave = new Date(start);
+    leave.setDate(leave.getDate() + 1);
+    leave.setHours(9, 0, 0, 0);
+  }
+  return { visit_at: iso(start), leave_at: iso(leave) };
+}
 
 export type CheckedPerson =
   { ok: true; person: Record<string, string> } | { ok: false; error: string };
@@ -189,6 +260,10 @@ const DETAILS = [
   "work_from",
   "work_until",
   "visitor_type",
+  "email",
+  "leave_at",
+  "parking",
+  "id_type",
 ] as const satisfies readonly (keyof RegistrationDetails)[];
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));

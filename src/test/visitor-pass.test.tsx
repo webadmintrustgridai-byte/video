@@ -123,6 +123,28 @@ describe("a visitor needs no approval", () => {
     }
   });
 
+  it("keeps the check-out time and parking for the gate, and checks them", () => {
+    const leave = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+    const more = {
+      email: "asha@test.in",
+      id_type: "Passport",
+      vehicle_number: "TN01AB1234",
+      parking: "yes",
+    };
+    expect(register({ ...more, leave_at: leave(0.5) }).error).toMatch(/after the check-in/);
+    expect(register({ ...more, leave_at: leave(32) }).error).toMatch(/30 days at most/);
+    expect(register({ ...more, email: "asha" }).error).toBe("Check the email address");
+    expect(register({ ...more, id_type: "Library card" }).error).toMatch(/ID you will bring/);
+    const until = leave(3);
+    expect(register({ ...more, leave_at: until }).data).toMatchObject({ ...more, leave_at: until });
+    expect(visits()).toMatchObject([{ leave_at: until, parking: "yes" }]);
+  });
+
+  it("gives no parking without a vehicle, and still takes the older form", () => {
+    expect(register({ parking: "yes" }).data).toMatchObject({ parking: null, leave_at: null });
+    expect(checkIn().ok).toBe(true);
+  });
+
   it("refuses an unknown visitor type", () => {
     expect(register({ visitor_type: "Boss" }).error).toBe("Choose the type of visitor");
     expect(register({ visitor_type: "" }).data).toMatchObject({ visitor_type: "Guest" });
@@ -137,9 +159,11 @@ it("adds the new columns to a sheet that already has records", () => {
     rows.forEach((row) => row.splice(old));
   }
   expect(visits()).toMatchObject([{ name: "Asha Sample", visitor_type: null }]);
-  expect(server.tabs.get("VISITORS")!.rows[0]!.slice(-2)).toEqual([
+  expect(server.tabs.get("VISITORS")!.rows[0]!.slice(-4)).toEqual([
     "visitor_type",
     "host_approval",
+    "leave_at",
+    "parking",
   ]);
   expect(checkIn().ok).toBe(true);
 });

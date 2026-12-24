@@ -139,7 +139,9 @@ describe("from the link to the gate", () => {
     type("Mobile number", "9876543210");
     type("Who are you meeting?", "Ravi");
     type("Purpose", "Meeting");
-    type("Date and time", new Date(Date.now() + 86_400_000).toISOString().slice(0, 16));
+    type("Email", "asha@test.in");
+    type("ID you will bring", "Passport");
+    type("How long will you stay?", "4");
     type("Vehicle number", "HELLO");
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
     press("Register");
@@ -157,10 +159,49 @@ describe("from the link to the gate", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Change my details" }));
     fireEvent.click(screen.getByRole("checkbox", { name: /without a vehicle/ }));
     type("Vehicle number", "TN01AB1234");
+    fireEvent.click(screen.getByRole("checkbox", { name: /parking place/ }));
+    expect(screen.getByLabelText("Email")).toHaveValue("asha@test.in");
     press("Save changes");
     await screen.findByText("Vehicle TN01AB1234");
+    expect(screen.getByText("Parking asked for")).toBeVisible();
+    expect(screen.getByText("Bring your Passport")).toBeVisible();
     const { data } = post("listRecords", { session: admin, tables: ["visitors"] });
-    expect(data?.["visitors"]).toMatchObject([{ vehicle_number: "TN01AB1234" }]);
+    expect(data?.["visitors"]).toMatchObject([{ vehicle_number: "TN01AB1234", parking: "yes" }]);
+    const visit = (data!["visitors"] as Array<Record<string, string>>)[0]!;
+    const hours = Date.parse(visit["leave_at"]!) - Date.parse(visit["expected_at"]!);
+    expect(hours).toBe(4 * 3_600_000);
+    cleanup();
+
+    render(<VisitorsTab searchTerm="" onOpenKyc={() => {}} />, { wrapper: PlatformProviders });
+    await screen.findByText("Needs parking · Bringing Passport · asha@test.in");
+    expect(screen.getByText(/leaves by/)).toBeVisible();
+  });
+
+  it("books a day on the calendar, or now", async () => {
+    render(<RegisterPage />);
+    type("Your name", "Asha Sample");
+    type("Mobile number", "9876543210");
+    type("Email", "asha@test.in");
+    type("Who are you meeting?", "Ravi");
+    type("Purpose", "Meeting");
+    type("ID you will bring", "Aadhaar");
+    fireEvent.click(screen.getByRole("checkbox", { name: /without a vehicle/ }));
+    expect(screen.queryByRole("checkbox", { name: /parking/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /next month/i }));
+    const day = screen.getAllByRole("button", { name: /15th/ }).at(-1)!;
+    fireEvent.click(day);
+    type("Check-in time", "10:30");
+    type("How long will you stay?", "overnight");
+    fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
+    press("Register");
+    const line = await screen.findByText(/\d{4}, .* to /);
+    expect(line).toHaveTextContent(/^15 .* 10:30 am to 16 .* 9:00 am$/i);
+    press("Change my details");
+    press("I am coming now");
+    expect(screen.queryByRole("grid")).toBeNull();
+    type("How long will you stay?", "1");
+    press("Save changes");
+    expect(await screen.findByText(/\d{4}, .* to /)).not.toHaveTextContent(/^15 /);
   });
 
   it("saves nothing from the sample form", async () => {

@@ -16,6 +16,7 @@ import { normalizePlateKey } from "@/lib/anpr/analytics-engine";
 import { isDemoSite } from "@/lib/anpr/demo-sites";
 import { useRecordsDb } from "@/lib/anpr/records-db";
 import { WEEKDAYS } from "@/lib/anpr/crowd-engine";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import type { BadgeDetails } from "@/lib/anpr/badge";
 import {
@@ -33,6 +34,7 @@ import {
   checkOutVisitor,
   denyVisitor,
   isOverstaying,
+  stayEnds,
   KYC_LABEL,
   visitorCounts,
   visitorWeekMatrix,
@@ -67,6 +69,7 @@ export function VisitorsTab({
   const { facilities, selectedFacility } = useFacilities();
   const { blacklist, visits } = useRegistry();
   const { config } = useSettings();
+  const canSeeContact = useAuth().hasPermission("registry:manage");
   const timeZone = config.timezone || "Asia/Kolkata";
   const [filter, setFilter] = useState<VisitorStatus | "all">("all");
   const [limit, setLimit] = useState(PAGE);
@@ -207,7 +210,7 @@ export function VisitorsTab({
           {
             label: "Overstaying",
             value: counts.overstaying,
-            note: "over 8 hours",
+            note: "past their time",
             alert: counts.overstaying > 0,
           },
         ]}
@@ -250,6 +253,7 @@ export function VisitorsTab({
           <ul className="mt-3 divide-y divide-border">
             {rows.slice(0, limit).map((v) => {
               const seen = vehicleSeen(v);
+              const online = registrations.find((r) => r.id === v.id);
               return (
                 <li
                   key={v.id}
@@ -284,6 +288,17 @@ export function VisitorsTab({
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    {(v.needsParking || online?.id_type) && (
+                      <p className="break-words text-xs text-muted-foreground">
+                        {[
+                          v.needsParking && "Needs parking",
+                          online?.id_type && `Bringing ${online.id_type}`,
+                          canSeeContact && online?.email,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <p
@@ -302,6 +317,12 @@ export function VisitorsTab({
                           ? `in ${opsTime(v.checkInAt)}${v.checkOutAt ? `, out ${opsTime(v.checkOutAt)}` : ""}`
                           : `due ${opsTime(v.expectedAt)}`}
                     </p>
+                    {v.leaveAt && (v.status === "expected" || v.status === "inside") && (
+                      <p className="text-xs text-muted-foreground">
+                        leaves by{" "}
+                        {opsTime(new Date(v.checkInAt ? stayEnds(v) : v.leaveAt).toISOString())}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">ID: {KYC_LABEL[v.kyc.status]}</p>
                   </div>
                   <div className="flex flex-wrap gap-2 md:justify-end">

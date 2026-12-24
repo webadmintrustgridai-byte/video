@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { visitTimes } from "@/lib/anpr/registration";
+import { isOverstaying, type VisitorRecord } from "@/lib/anpr/visitor-engine";
+
 import { sheetServer } from "./sheet-server";
 
 type Row = Record<string, unknown>;
@@ -250,5 +253,41 @@ describe("keeping it safe", () => {
     server.props.delete("REG_CLEANED");
     expect(listed()).toEqual({ registrations: [], vehicles: [] });
     expect(visits().map((v) => v["id"])).toEqual(["staff-1"]);
+  });
+});
+
+describe("the time of a visit", () => {
+  const now = Date.parse("2026-12-24T10:00:00Z");
+  const later = { now: false, day: "2026-12-30", time: "22:00", leave: "" };
+  const hours = (t: { visit_at: string; leave_at: string }) =>
+    (Date.parse(t.leave_at) - Date.parse(t.visit_at)) / 3_600_000;
+
+  it("works out the check-out time", () => {
+    expect(visitTimes({ ...later, now: true, stay: "2" }, now)).toEqual({
+      visit_at: "2026-12-24T10:00:00.000Z",
+      leave_at: "2026-12-24T12:00:00.000Z",
+    });
+    expect(hours(visitTimes({ ...later, stay: "24" }))).toBe(24);
+    expect(hours(visitTimes({ ...later, stay: "overnight" }))).toBe(11);
+    expect(hours(visitTimes({ ...later, stay: "custom", leave: "2027-01-02T22:00" }))).toBe(72);
+  });
+
+  it("leaves out what was not chosen", () => {
+    expect(visitTimes({ ...later, day: "", stay: "2" })).toEqual({ visit_at: "", leave_at: "" });
+    expect(visitTimes({ ...later, stay: "custom" }).leave_at).toBe("");
+  });
+
+  it("knows who stayed too long", () => {
+    const visit = {
+      status: "inside",
+      expectedAt: "2026-12-24T04:00:00Z",
+      checkInAt: "2026-12-24T04:00:00Z",
+      leaveAt: "2026-12-24T06:00:00Z",
+    } as VisitorRecord;
+    expect(isOverstaying(visit, now)).toBe(true);
+    // Came late, but stays only as long as planned.
+    expect(isOverstaying({ ...visit, checkInAt: "2026-12-24T09:00:00Z" }, now)).toBe(false);
+    expect(isOverstaying({ ...visit, leaveAt: "2026-12-26T04:00:00Z" }, now)).toBe(false);
+    expect(isOverstaying({ ...visit, leaveAt: null }, now)).toBe(false);
   });
 });

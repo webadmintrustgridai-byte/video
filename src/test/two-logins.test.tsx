@@ -65,7 +65,8 @@ it("lets a visitor register, log out and log in again with the pass", async () =
   type("Mobile number", "9876543210");
   type("Who are you meeting?", "Ravi");
   type("Purpose", "Meeting");
-  type("Date and time", new Date(Date.now() + 86_400_000).toISOString().slice(0, 16));
+  type("Email", "asha@test.in");
+  type("ID you will bring", "Passport");
   type("Vehicle number", "TN 01 AB 1234");
   fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
   press("Register");

@@ -4,7 +4,7 @@ import { normalizePlateKey } from "./analytics-engine";
 import { WEEKDAYS, weekdayIndex } from "./crowd-engine";
 import type { ManufacturingFacility } from "./facility-types";
 import { localDayHour } from "./gate-counts";
-import { VISITOR_TYPES, type VisitorType } from "./registration";
+import { ID_TYPES, VISITOR_TYPES, type IdType, type VisitorType } from "./registration";
 import type { BlacklistRecord } from "./registry-types";
 import type { EnterpriseIncidentRecord } from "./soc-engine";
 
@@ -24,15 +24,7 @@ export const KYC_LABEL: Record<KycStatus, string> = {
   rejected: "Rejected",
 };
 
-export const ID_TYPES = [
-  "Aadhaar",
-  "Driving licence",
-  "Passport",
-  "Voter ID",
-  "PAN card",
-  "Company ID",
-] as const;
-export type IdType = (typeof ID_TYPES)[number];
+export { ID_TYPES, type IdType };
 
 export interface KycRecord {
   status: KycStatus;
@@ -65,6 +57,9 @@ export interface VisitorRecord {
   /** Set by the shared database, to notice when two people edit at once. */
   version?: number;
   visitorType?: VisitorType | undefined;
+  /** When they plan to leave, if they said so. */
+  leaveAt?: string | null;
+  needsParking?: boolean;
   /** Made from a registration, not typed in by staff. */
   registeredOnline?: boolean;
 }
@@ -229,8 +224,16 @@ export function reviewKyc(
   };
 }
 
+/** When they should have left. Someone who came late keeps the length of visit they asked for. */
+export function stayEnds(v: VisitorRecord): number {
+  const from = Date.parse(v.checkInAt!);
+  if (!v.leaveAt) return from + VISITOR_OVERSTAY_MS;
+  const leave = Date.parse(v.leaveAt);
+  return Math.max(leave, from + leave - Date.parse(v.expectedAt));
+}
+
 export const isOverstaying = (v: VisitorRecord, now = Date.now()) =>
-  v.status === "inside" && now - Date.parse(v.checkInAt!) > VISITOR_OVERSTAY_MS;
+  v.status === "inside" && now > stayEnds(v);
 
 export function visitorCounts(visitors: VisitorRecord[], timeZone: string, now = new Date()) {
   const today = localDayHour(now.toISOString(), timeZone).day;
@@ -285,9 +288,11 @@ export function visitorIncidents(
         classification: "Security Incidents",
         category: "Visitor overstay",
         severity: "High",
-        timestamp: new Date(Date.parse(v.checkInAt!) + VISITOR_OVERSTAY_MS).toISOString(),
+        timestamp: new Date(stayEnds(v)).toISOString(),
         title: `${demo}Visitor overstay: ${v.name}`,
-        description: `Inside for more than ${VISITOR_OVERSTAY_MS / 3_600_000} hours, meeting ${v.host}.`,
+        description: v.leaveAt
+          ? `Still inside after their check-out time, meeting ${v.host}.`
+          : `Inside for more than ${VISITOR_OVERSTAY_MS / 3_600_000} hours, meeting ${v.host}.`,
       });
     }
     if (v.kyc.status === "not_started" || v.kyc.status === "rejected") {

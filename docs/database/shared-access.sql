@@ -444,6 +444,9 @@ create policy "Read own locations" on public.registrations for select to authent
   using (public.can_access_location(facility_id));
 
 alter table public.visitors add column if not exists visitor_type text;
+-- When they plan to leave, and if they asked for a parking place.
+alter table public.visitors add column if not exists leave_at timestamptz;
+alter table public.visitors add column if not exists parking boolean not null default false;
 alter table public.visitors add column if not exists registration_id uuid
   references public.registrations(id) on delete set null;
 
@@ -545,13 +548,14 @@ declare
   d jsonb := '{}';
   field text;
   at timestamptz;
+  leave timestamptz;
 begin
   if kind is null or kind not in ('visitor', 'contractor', 'employee') then
     raise exception 'Choose Visitor, Contractor or Employee';
   end if;
   foreach field in array array['name', 'company', 'department', 'employee_number', 'host', 'purpose',
     'vehicle_number', 'vehicle_type', 'licence_last4', 'licence_valid_until', 'visit_at', 'work_from',
-    'work_until', 'visitor_type'] loop
+    'work_until', 'visitor_type', 'email', 'leave_at', 'parking', 'id_type'] loop
     d := d || jsonb_build_object(field, left(trim(coalesce(typed ->> field, '')), 120));
   end loop;
   d := d || jsonb_build_object('vehicle_number', gatewatch.plate(d ->> 'vehicle_number'),
@@ -584,10 +588,31 @@ begin
     if at is null or at < now() - interval '1 hour' or at > now() + interval '90 days' then
       raise exception 'Choose a visit time within the next 90 days';
     end if;
+    -- These may be missing: an older copy of the visitor app does not ask for them.
+    if d ->> 'email' <> '' and d ->> 'email' !~ '^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$' then
+      raise exception 'Check the email address';
+    end if;
+    -- Only the kind of document. Its number is never asked for.
+    if d ->> 'id_type' not in ('', 'Aadhaar', 'Driving licence', 'Passport', 'Voter ID', 'PAN card', 'Company ID') then
+      raise exception 'Choose the ID you will bring';
+    end if;
+    if d ->> 'parking' <> 'yes' or d ->> 'vehicle_number' = '' then d := d || '{"parking": ""}'; end if;
+    if d ->> 'leave_at' <> '' then
+      begin
+        leave := (d ->> 'leave_at')::timestamptz;
+      exception when others then leave := null;
+      end;
+      if leave is null or leave <= at then
+        raise exception 'The check-out time must be after the check-in time';
+      end if;
+      if leave > at + interval '30 days' then raise exception 'A visit can be 30 days at most'; end if;
+      d := d || jsonb_build_object('leave_at', to_char(leave at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+    end if;
     return d || jsonb_build_object('visit_at', to_char(at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
       || '{"department": "", "employee_number": "", "licence_last4": "", "licence_valid_until": "", "work_from": "", "work_until": ""}';
   end if;
 
+  d := d || '{"email": "", "leave_at": "", "parking": "", "id_type": ""}';
   -- Four characters exactly, so a full licence number can never be stored.
   if d ->> 'licence_last4' !~ '^[A-Z0-9]{4}$' then
     raise exception 'Enter only the last 4 characters of the driving licence';
@@ -637,9 +662,10 @@ declare oldest timestamptz := now() - interval '90 days';
 begin
   if gatewatch.tried_too_often('clean', 1, 86400) then return; end if;
   delete from public.visitors v where v.registration_id is not null
-    and greatest(v.expected_at, v.check_in_at, v.check_out_at) < oldest;
+    and greatest(v.expected_at, v.leave_at, v.check_in_at, v.check_out_at) < oldest;
   delete from public.registrations r where greatest(r.updated_at, r.reviewed_at, r.last_seen_at,
     nullif(r.details ->> 'visit_at', '')::timestamptz,
+    nullif(r.details ->> 'leave_at', '')::timestamptz,
     nullif(r.details ->> 'work_until', '')::timestamptz) < oldest;
 end $$;
 
@@ -691,9 +717,10 @@ begin
       where phone = mobile and status = 'expected' and registration_id is not null
         and expected_at < now() - interval '1 day';
       insert into public.visitors (id, registration_id, facility_id, name, phone, company, purpose, host,
-        vehicle_number, expected_at, visitor_type)
+        vehicle_number, expected_at, visitor_type, leave_at, parking)
       values (reg.id, reg.id, site.id, d ->> 'name', mobile, d ->> 'company', d ->> 'purpose', d ->> 'host',
-        d ->> 'vehicle_number', (d ->> 'visit_at')::timestamptz, d ->> 'visitor_type');
+        d ->> 'vehicle_number', (d ->> 'visit_at')::timestamptz, d ->> 'visitor_type',
+        nullif(d ->> 'leave_at', '')::timestamptz, d ->> 'parking' = 'yes');
     end if;
     return gatewatch.own(reg);
   end if;
@@ -722,7 +749,8 @@ begin
     if reg.person_type = 'visitor' then
       update public.visitors set name = d ->> 'name', company = d ->> 'company', purpose = d ->> 'purpose',
         host = d ->> 'host', vehicle_number = d ->> 'vehicle_number',
-        expected_at = (d ->> 'visit_at')::timestamptz, visitor_type = d ->> 'visitor_type'
+        expected_at = (d ->> 'visit_at')::timestamptz, visitor_type = d ->> 'visitor_type',
+        leave_at = nullif(d ->> 'leave_at', '')::timestamptz, parking = d ->> 'parking' = 'yes'
       where id = reg.id and status = 'expected';
       if not found then raise exception 'This visit can no longer be changed. Register again'; end if;
       update public.registrations set details = d, status = 'registered', review_note = null,

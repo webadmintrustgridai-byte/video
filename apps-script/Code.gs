@@ -1,5 +1,5 @@
 /**
- * Gatewatch database in Google Sheets (v7.3.0)
+ * Gatewatch database in Google Sheets (v7.4.0)
  *
  * Tabs:
  *   VEHICLES             Known vehicles, tags and the watchlist
@@ -134,7 +134,7 @@ function doGet(e) {
     const action = (e && e.parameter && e.parameter.action) || "health";
     // Signed-in requests are sent as POST, so a session never appears in an address.
     if (signInIsOn_()) {
-      if (action === "health") return jsonResponse_({ ok: true, version: "7.3.0" });
+      if (action === "health") return jsonResponse_({ ok: true, version: "7.4.0" });
       throw new Error("Sign in again");
     }
     validateApiKey_(e && e.parameter && e.parameter.apiKey);
@@ -150,7 +150,7 @@ function answerRead_(action, params) {
     case "health":
       return jsonResponse_({
         ok: true,
-        version: "7.3.0",
+        version: "7.4.0",
         timestamp: new Date().toISOString(),
         cameraCount: readCameraRows_().length,
         alertCount: readAlertRows_().length,
@@ -810,6 +810,7 @@ const RECORD_TABLES = {
       "kyc_id_last4", "kyc_consent_at", "kyc_reviewed_by", "kyc_reviewed_at", "kyc_note", "created_at",
       "version", "visitor_type",
       "host_approval", // Not used any more. Kept so the columns after it stay in place
+      "leave_at", "parking",
     ],
     json: [],
     numbers: ["version"],
@@ -823,6 +824,7 @@ const RECORD_TABLES = {
       "pending", "review_note", "reviewed_by", "reviewed_at", "last_seen_at", "created_at",
       "updated_at", "version", "visitor_type",
       "host_code_hash", "host_emailed", // Not used any more, kept for the same reason
+      "email", "leave_at", "parking", "id_type",
     ],
     json: ["pending"],
     numbers: ["version"],
@@ -1126,6 +1128,9 @@ const MAX_WAITING = 300;
 const VISITOR_TYPES = [
   "Guest", "Vendor", "Delivery", "Interview candidate", "VIP", "Government official", "Service engineer",
 ];
+/** The document a visitor will show at the gate. Its number is never asked for. */
+const ID_TYPES = ["Aadhaar", "Driving licence", "Passport", "Voter ID", "PAN card", "Company ID"];
+const MAX_STAY_DAYS = 30;
 const PERSON_TYPES = ["visitor", "contractor", "employee"];
 const GATE_VEHICLE_TYPES = [
   "Car", "SUV", "Truck", "Bus", "Motorcycle", "Van", "Auto Rickshaw", "Commercial", "Other",
@@ -1134,7 +1139,7 @@ const GATE_VEHICLE_TYPES = [
 const REGISTRATION_FIELDS = [
   "name", "company", "department", "employee_number", "host", "purpose", "vehicle_number",
   "vehicle_type", "licence_last4", "licence_valid_until", "visit_at", "work_from", "work_until",
-  "visitor_type",
+  "visitor_type", "email", "leave_at", "parking", "id_type",
 ];
 
 /** Counts start again each period, so a busy hour cannot block the next one. */
@@ -1228,11 +1233,21 @@ function registrationDetails_(type, input) {
       throw new Error("Choose a visit time within the next " + KEEP_DAYS + " days");
     }
     d.visit_at = new Date(at).toISOString();
+    // These may be missing: an older copy of the visitor app does not ask for them.
+    if (d.email && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(d.email)) throw new Error("Check the email address");
+    if (d.id_type && ID_TYPES.indexOf(d.id_type) === -1) throw new Error("Choose the ID you will bring");
+    d.parking = d.parking === "yes" && d.vehicle_number ? "yes" : null;
+    if (d.leave_at) {
+      const leave = Date.parse(d.leave_at);
+      if (isNaN(leave) || leave <= at) throw new Error("The check-out time must be after the check-in time");
+      if (leave > at + MAX_STAY_DAYS * 86400000) throw new Error("A visit can be " + MAX_STAY_DAYS + " days at most");
+      d.leave_at = new Date(leave).toISOString();
+    }
     drop(["department", "employee_number", "licence_last4", "licence_valid_until", "work_from", "work_until"]);
     return d;
   }
 
-  d.visitor_type = null;
+  drop(["visitor_type", "email", "leave_at", "parking", "id_type"]);
   need("vehicle_type", "Choose the vehicle type");
   // Four characters exactly, so a full licence number can never be stored.
   if (!/^[A-Z0-9]{4}$/.test(d.licence_last4 || "")) throw new Error("Enter only the last 4 characters of the driving licence");
@@ -1259,7 +1274,7 @@ function visitFrom_(reg, id) {
     vehicle_number: reg.vehicle_number || "", status: "expected",
     expected_at: reg.visit_at || new Date().toISOString(),
     kyc_status: "not_started", created_at: new Date().toISOString(), version: 1,
-    visitor_type: reg.visitor_type,
+    visitor_type: reg.visitor_type, leave_at: reg.leave_at || null, parking: reg.parking || null,
   };
 }
 
@@ -1368,7 +1383,7 @@ function handleChangeMyRegistration_(input) {
       if (at === -1 || visits[at].status !== "expected") throw new Error("This visit can no longer be changed. Register again");
       Object.assign(reg, details, { status: "registered", review_note: null });
       const fresh = visitFrom_(reg, reg.id);
-      ["name", "company", "purpose", "host", "vehicle_number", "expected_at", "visitor_type"].forEach(function (key) {
+      ["name", "company", "purpose", "host", "vehicle_number", "expected_at", "visitor_type", "leave_at", "parking"].forEach(function (key) {
         visits[at][key] = fresh[key];
       });
       visits[at].version += 1;
@@ -1591,10 +1606,10 @@ function cleanOldRegistrations_() {
       }
     };
     removeOld(RECORD_TABLES.visitors, function (v) {
-      return v.id.indexOf(REGISTRATION_ID) === 0 && isOld([v.expected_at, v.check_in_at, v.check_out_at]);
+      return v.id.indexOf(REGISTRATION_ID) === 0 && isOld([v.expected_at, v.leave_at, v.check_in_at, v.check_out_at]);
     });
     removeOld(RECORD_TABLES.registrations, function (r) {
-      return isOld([r.visit_at, r.work_until, r.last_seen_at, r.reviewed_at, r.updated_at]);
+      return isOld([r.visit_at, r.leave_at, r.work_until, r.last_seen_at, r.reviewed_at, r.updated_at]);
     });
     props.setProperty("REG_CLEANED", today_());
   });

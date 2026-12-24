@@ -8,14 +8,17 @@ import { ALL_VEHICLE_TYPES } from "@/lib/anpr/anpr-types";
 import { promptPwaInstall, usePwaStatus } from "@/lib/anpr/pwa-service";
 import {
   checkPerson,
+  ID_TYPES,
   passKey,
   PERSON_LABEL,
   readRegistrationLink,
   rowToOwn,
   today,
   VISITOR_TYPES,
+  visitTimes,
   type OwnRegistration,
   type PersonType,
+  type Stay,
 } from "@/lib/anpr/registration";
 import { saveBadge } from "@/lib/anpr/badge";
 import type { Row } from "@/lib/anpr/shared-store";
@@ -24,6 +27,7 @@ import { visitorRequests } from "@/lib/anpr/visitor-requests";
 import { AppBrand } from "./app-brand";
 import { opsPanel, opsSelect } from "./ops-ui";
 import { QrImage } from "./qr-image";
+import { VisitTime } from "./visit-time";
 
 type Screen = "form" | "find" | "pass";
 /** The location's link only. Nothing about the person is kept on the phone. */
@@ -43,17 +47,20 @@ const STATUS: Record<string, { label: string; text: string }> = {
   denied: { label: "Visit closed", text: "Register again, or contact the company." },
 };
 
-/** `2026-12-31T10:00` in the person's own time, for a date and time box. */
-function localTime(iso: string): string {
-  if (!iso) return "";
-  const at = new Date(iso);
-  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
-
 const showDay = (day: string) =>
   new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { dateStyle: "medium" });
 const showTime = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
+/** "24 Dec 2026, 10:00 am to 12:00 pm", with the second date only when it is another day. */
+function showVisit(from: string, until: string): string {
+  if (!until) return showTime(from);
+  const isSameDay = new Date(from).toDateString() === new Date(until).toDateString();
+  const end = isSameDay
+    ? new Date(until).toLocaleTimeString("en-IN", { timeStyle: "short" })
+    : showTime(until);
+  return `${showTime(from)} to ${end}`;
+}
 
 const typeName = (own: OwnRegistration) => own.visitor_type || PERSON_LABEL[own.person_type];
 
@@ -64,7 +71,9 @@ function passLines(own: OwnRegistration): string[] {
     own.host && `Meeting ${own.host}`,
     own.vehicle_number ? `Vehicle ${own.vehicle_number}` : "No vehicle",
     own.site,
-    own.visit_at && showTime(own.visit_at),
+    own.visit_at && showVisit(own.visit_at, own.leave_at),
+    own.parking && "Parking asked for",
+    own.id_type && `Bring your ${own.id_type}`,
     own.work_from && `${showDay(own.work_from)} to ${showDay(own.work_until)}`,
   ].filter(Boolean);
 }
@@ -275,14 +284,23 @@ function RegisterForm({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const input = Object.fromEntries([...form].map(([key, value]) => [key, String(value)]));
+    const times = isVisitor
+      ? visitTimes({
+          now: input["when"] === "now",
+          day: input["day"] ?? "",
+          time: input["time"] ?? "",
+          stay: input["stay"] as Stay,
+          leave: input["leave"] ?? "",
+        })
+      : {};
     const checked = checkPerson(type, {
       vehicle_number: "",
       ...input,
+      ...times,
       ...(own ? { phone: own.phone } : {}),
     });
     if (!checked.ok) return setError(checked.error);
     const { person } = checked;
-    if (person["visit_at"]) person["visit_at"] = new Date(person["visit_at"]).toISOString();
     setError(null);
     if (isSample) {
       const status = isVisitor ? "expected" : "waiting";
@@ -368,6 +386,8 @@ function RegisterForm({
             autoComplete: "tel-national",
             disabled: Boolean(own),
           })}
+          {isVisitor &&
+            box("email", "Email", { type: "email", autoComplete: "email", maxLength: 120 })}
           {type === "contractor" && box("company", "Company", { autoComplete: "organization" })}
           {isVisitor && box("company", "Company (optional)", { required: false })}
           {type === "employee" && (
@@ -382,12 +402,23 @@ function RegisterForm({
               {box("purpose", "Purpose")}
             </>
           )}
-          {isVisitor &&
-            box("visit_at", "Date and time", {
-              type: "datetime-local",
-              defaultValue: localTime(own?.visit_at ?? ""),
-              min: localTime(new Date().toISOString()),
-            })}
+          {isVisitor && (
+            <Field name="id_type" label="ID you will bring">
+              <select
+                id="reg-id_type"
+                name="id_type"
+                required
+                defaultValue={own?.id_type ?? ""}
+                className={`${opsSelect} h-11`}
+              >
+                <option value="">Choose</option>
+                {ID_TYPES.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {isVisitor && <VisitTime from={own?.visit_at ?? ""} until={own?.leave_at ?? ""} />}
           {!(isVisitor && noVehicle) && (
             <>
               {box("vehicle_number", "Vehicle number", {
@@ -443,6 +474,18 @@ function RegisterForm({
               onChange={(e) => setNoVehicle(e.target.checked)}
             />
             I am coming without a vehicle
+          </label>
+        )}
+        {isVisitor && !noVehicle && (
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              name="parking"
+              value="yes"
+              defaultChecked={own?.parking === "yes"}
+              className="size-5 accent-primary"
+            />
+            I need a parking place
           </label>
         )}
         {!own && (
