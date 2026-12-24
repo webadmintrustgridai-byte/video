@@ -1,6 +1,6 @@
 {
-  "name": "Gatewatch Mobile",
-  "short_name": "Gatewatch",
+  "name": "Gatewatch Admin",
+  "short_name": "Admin",
   "description": "Gatewatch for guards: visitors, vehicles, photos and alerts.",
   "start_url": "/",
   "scope": "/",

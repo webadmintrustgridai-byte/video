@@ -234,11 +234,21 @@ export function rowToVehicle(r: Row): VehicleRecord {
 // The link carries the sheet address after the #, which browsers never send to the website.
 
 /** The link a company shares, or null when the sheet address is not a usable one. */
-export function registrationLink(origin: string, sheetUrl: string, code: string): string | null {
+const isLocal = () => /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+
+/** Visitors have their own web and mobile apps, apart from the admin ones. */
+export function visitorAppUrl(view: "web" | "mobile"): string {
+  if (isLocal()) return `${window.location.origin}/register`;
+  return view === "web"
+    ? "https://gatewatch-visitor.vercel.app/"
+    : "https://gatewatch-visitor-mobile.vercel.app/";
+}
+
+export function registrationLink(app: string, sheetUrl: string, code: string): string | null {
   const id = /\/s\/([\w-]{20,})\/exec/.exec(sheetUrl)?.[1];
   const local = /^http:\/\/(localhost|127\.0\.0\.1):\d+\/exec$/.test(sheetUrl) ? sheetUrl : null;
   const sheet = id ?? (local && encodeURIComponent(local));
-  return sheet ? `${origin}/register#${sheet}.${code}` : null;
+  return sheet ? `${app}#${sheet}.${code}` : null;
 }
 
 export function readRegistrationLink(hash: string): { sheetUrl: string; code: string } | null {

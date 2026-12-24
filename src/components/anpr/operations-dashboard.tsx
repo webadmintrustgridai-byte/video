@@ -156,6 +156,7 @@ import { SocVehiclesTab } from "./soc-vehicles-tab";
 import { SystemSettingsPanel } from "./system-settings-panel";
 import { DemoDataByDefault } from "./demo-data-bar";
 import { AccountDialog } from "./account-dialog";
+import { AppLogo } from "./app-brand";
 import { OfflineBar } from "./pwa-bar";
 import { SharedDataNotice } from "./shared-data-notice";
 import { GuardHome } from "./guard-home";
@@ -982,11 +983,9 @@ export function OperationsDashboardContent({
       >
         <div className="flex h-14 items-center border-b border-sidebar-border px-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white px-1">
-              <img src="/trustgrid-logo.png" alt="" className="h-8 w-auto object-contain" />
-            </div>
+            <AppLogo app="admin" className="size-9" />
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-primary">Gatewatch</p>
+              <p className="truncate text-sm font-bold text-primary">Gatewatch Admin</p>
               <p className="truncate text-xs text-muted-foreground">by TrustGrid.ai</p>
             </div>
           </div>
@@ -1824,7 +1823,7 @@ export function OperationsDashboard({
   initialTab?: SocPrimaryTab;
   /** Fills the screens with labelled sample data until someone removes it. */
   demoByDefault?: boolean;
-  /** Starts with a choice of Visitor or Admin login. */
+  /** Asks for the Admin login first. */
   withLogins?: boolean;
 }) {
   return (

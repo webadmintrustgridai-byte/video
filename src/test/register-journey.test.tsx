@@ -132,7 +132,7 @@ describe("from the link to the gate", () => {
   it("lets a visitor find and change a registration", async () => {
     const link = post("setRegistrationLink", { session: admin, facility_id: "site-a", on: true })
       .data!["site-a"] as string;
-    window.location.hash = new URL(registrationLink("https://x.test", URL_, link)!).hash;
+    window.location.hash = new URL(registrationLink("https://x.test/", URL_, link)!).hash;
     render(<RegisterPage />);
     await screen.findByText("Plant A");
     type("Your name", "Asha Sample");
@@ -181,7 +181,7 @@ describe("from the link to the gate", () => {
   });
 
   it("explains a link that was switched off", async () => {
-    const link = registrationLink("https://x.test", URL_, "ABCD-2345WXYZ-6789")!;
+    const link = registrationLink("https://x.test/", URL_, "ABCD-2345WXYZ-6789")!;
     window.location.hash = new URL(link).hash;
     render(<RegisterPage />);
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("no longer works"));

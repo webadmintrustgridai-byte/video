@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, LogOut, Pencil } from "lucide-react";
+import { Download, LogOut, Pencil } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ALL_VEHICLE_TYPES } from "@/lib/anpr/anpr-types";
 import { AppsScriptClient } from "@/lib/anpr/apps-script-client";
-import { sheetError } from "@/lib/anpr/records-db";
+import { promptPwaInstall, usePwaStatus } from "@/lib/anpr/pwa-service";
 import {
   checkPerson,
   passKey,
@@ -18,10 +18,14 @@ import {
   type PersonType,
 } from "@/lib/anpr/registration";
 import type { Row } from "@/lib/anpr/shared-store";
+import { sheetError } from "@/lib/anpr/sheet-error";
 
+import { AppBrand } from "./app-brand";
 import { opsPanel, opsSelect } from "./ops-ui";
 
 type Screen = "form" | "find" | "pass";
+/** The location's link only. Nothing about the person is kept on the phone. */
+const LINK_KEY = "gatewatch_visitor_link_v1";
 type Send = (action: string, body: Record<string, unknown>) => Promise<Row>;
 
 const STATUS: Record<string, { label: string; text: string }> = {
@@ -61,12 +65,16 @@ function passLines(own: OwnRegistration): string[] {
 }
 
 /**
- * The visitor side: register, or log in with a pass number and mobile number. People open it from
- * the company's link or QR code, or from Visitor login on the first screen.
+ * The visitor app: register, or log in with a pass number and mobile number. People open it from
+ * the company's link or QR code. The link is remembered, so the app can be opened again without it.
  */
-export function RegisterPage({ onBack }: { onBack?: () => void }) {
-  const link = useMemo(() => readRegistrationLink(window.location.hash), []);
-  const isSample = window.location.hash.length < 2;
+export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
+  const [hash] = useState(() =>
+    window.location.hash.length > 1 ? window.location.hash : (localStorage.getItem(LINK_KEY) ?? ""),
+  );
+  const link = useMemo(() => readRegistrationLink(hash), [hash]);
+  const isSample = hash.length < 2;
+  const { canInstall } = usePwaStatus();
   const [site, setSite] = useState<string | null>(isSample ? "Sample location" : null);
   const [problem, setProblem] = useState<string | null>(
     link || isSample ? null : "This link is not complete. Ask the company to send it again.",
@@ -100,10 +108,16 @@ export function RegisterPage({ onBack }: { onBack?: () => void }) {
   useEffect(() => {
     if (!link) return;
     send("registrationSite", {}).then(
-      (data) => setSite(String(data["site"])),
-      (error: Error) => setProblem(error.message),
+      (data) => {
+        localStorage.setItem(LINK_KEY, hash);
+        setSite(String(data["site"]));
+      },
+      (error: Error) => {
+        if (/no longer works/.test(error.message)) localStorage.removeItem(LINK_KEY);
+        setProblem(error.message);
+      },
     );
-  }, [link, send]);
+  }, [link, send, hash]);
 
   function showPass(next: OwnRegistration) {
     if (isSample) sample.current = next;
@@ -114,79 +128,107 @@ export function RegisterPage({ onBack }: { onBack?: () => void }) {
   }
 
   return (
-    <div className="min-h-screen bg-background px-4 py-6 text-foreground">
-      <main className="mx-auto max-w-lg space-y-5">
-        <header className="flex items-center gap-3">
-          <img src="/trustgrid-logo.png" alt="TrustGrid.ai" className="h-10 rounded bg-white" />
-          <span className="font-semibold text-primary">Gatewatch</span>
-          {onBack && (
-            <Button type="button" variant="ghost" className="ml-auto h-11" onClick={onBack}>
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              Back
+    <div className="min-h-screen bg-background text-foreground">
+      <header
+        className="border-b border-border bg-card px-4 py-3"
+        style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
+      >
+        <div
+          className={`mx-auto flex items-center justify-between gap-3 ${view === "web" ? "max-w-5xl" : "max-w-lg"}`}
+        >
+          <AppBrand app="visitor" />
+          {view === "mobile" && canInstall && (
+            <Button type="button" variant="outline" onClick={() => void promptPwaInstall()}>
+              Install app
             </Button>
           )}
-        </header>
-        {isSample && (
-          <p role="note" className={`${opsPanel} text-sm`}>
-            This is a sample form. Nothing you enter is saved or sent. For a real visit, open the
-            link the company sent you.
-          </p>
-        )}
-        {site && !problem && screen !== "pass" && !isChanging && (
-          <div role="group" aria-label="Visitor login" className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ["form", "New registration"],
-                ["find", "I have a pass number"],
-              ] as const
-            ).map(([id, label]) => (
-              <Button
-                key={id}
-                type="button"
-                variant={screen === id ? "default" : "outline"}
-                aria-pressed={screen === id}
-                className="h-11 px-2"
-                onClick={() => setScreen(id)}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-        )}
-        {problem ? (
-          <p role="alert" className={opsPanel}>
-            {problem}
-          </p>
-        ) : !site ? (
-          <p role="status" className="text-muted-foreground">
-            Opening the form…
-          </p>
-        ) : screen === "pass" && own ? (
-          <Pass
-            own={own}
-            onChange={() => {
-              setIsChanging(true);
-              setScreen("form");
-            }}
-            onLogOut={() => {
-              setOwn(null);
-              setScreen("find");
-            }}
-          />
-        ) : screen === "find" ? (
-          <FindPass send={send} onFound={showPass} />
-        ) : (
-          <RegisterForm
-            key={isChanging ? own?.pass_number : "new"}
-            site={site}
-            own={isChanging ? own : null}
-            isSample={isSample}
-            send={send}
-            onDone={showPass}
-          />
-        )}
-      </main>
+        </div>
+      </header>
+      <div
+        className={
+          view === "web"
+            ? "mx-auto grid max-w-5xl gap-8 px-4 py-8 lg:grid-cols-[1fr_18rem]"
+            : "mx-auto max-w-lg px-4 py-5"
+        }
+      >
+        <main className="space-y-5">
+          {isSample && (
+            <p role="note" className={`${opsPanel} text-sm`}>
+              This is a sample form. Nothing you enter is saved or sent. For a real visit, open the
+              link the company sent you.
+            </p>
+          )}
+          {site && !problem && screen !== "pass" && !isChanging && (
+            <div role="group" aria-label="Visitor login" className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["form", "New registration"],
+                  ["find", "I have a pass number"],
+                ] as const
+              ).map(([id, label]) => (
+                <Button
+                  key={id}
+                  type="button"
+                  variant={screen === id ? "default" : "outline"}
+                  aria-pressed={screen === id}
+                  className="h-11 px-2"
+                  onClick={() => setScreen(id)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
+          {problem ? (
+            <p role="alert" className={opsPanel}>
+              {problem}
+            </p>
+          ) : !site ? (
+            <p role="status" className="text-muted-foreground">
+              Opening the form…
+            </p>
+          ) : screen === "pass" && own ? (
+            <Pass
+              own={own}
+              onChange={() => {
+                setIsChanging(true);
+                setScreen("form");
+              }}
+              onLogOut={() => {
+                setOwn(null);
+                setScreen("find");
+              }}
+            />
+          ) : screen === "find" ? (
+            <FindPass send={send} onFound={showPass} />
+          ) : (
+            <RegisterForm
+              key={isChanging ? own?.pass_number : "new"}
+              site={site}
+              own={isChanging ? own : null}
+              isSample={isSample}
+              send={send}
+              onDone={showPass}
+            />
+          )}
+        </main>
+        {view === "web" && <Steps />}
+      </div>
     </div>
+  );
+}
+
+/** Shown beside the form where there is room for it. */
+function Steps() {
+  return (
+    <aside aria-label="How it works" className={`${opsPanel} hidden self-start text-sm lg:block`}>
+      <h2 className="text-base font-semibold">How it works</h2>
+      <ol className="mt-3 list-decimal space-y-3 pl-5">
+        <li>Enter your details and vehicle number, and get a pass number.</li>
+        <li>Contractors and employees wait until the company approves the vehicle.</li>
+        <li>Show the pass and your ID at the gate.</li>
+      </ol>
+    </aside>
   );
 }
 

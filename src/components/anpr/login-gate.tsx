@@ -1,119 +1,43 @@
-import { ArrowLeft, Car, ShieldCheck, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { APPS_SCRIPT_CHANGED, APPS_SCRIPT_STORAGE_KEY } from "@/lib/anpr/apps-script-client";
 import { useAuth } from "@/lib/anpr/auth-context";
 import { LeaveContext } from "@/lib/anpr/login-context";
 
 import { SheetSignIn } from "./account-gate";
-import { RegisterPage } from "./register-page";
+import { AppBrand } from "./app-brand";
 
 const ENTERED_KEY = "gatewatch_staff_entered_v1";
-/** Kept while the page is open, because connecting a sheet starts this screen again. */
-const SIDE_KEY = "gatewatch_login_side_v1";
-type Side = "visitor" | "admin" | null;
-
-function readSide(): Side {
-  if (localStorage.getItem(ENTERED_KEY) === "yes") return "admin";
-  const saved = sessionStorage.getItem(SIDE_KEY);
-  return saved === "visitor" || saved === "admin" ? saved : null;
-}
 
 /**
- * The first screen: Visitor login or Admin login. A connected Google Sheet checks staff passwords
- * and protects its records itself. Before that, one admin account opens the sample data.
+ * The first screen of the admin apps. A connected Google Sheet checks staff passwords and protects
+ * its records itself. Before that, one admin account opens the sample data.
  */
 export function LoginGate({ children }: { children: ReactNode }) {
-  const { mode, provider, sheetNeedsSignIn } = useAuth();
+  const { mode, sheetNeedsSignIn } = useAuth();
   const [entered, setEntered] = useState(() => localStorage.getItem(ENTERED_KEY) === "yes");
-  const [who, setWho] = useState<Side>(readSide);
-  const isInside = mode === "shared" || (entered && !sheetNeedsSignIn);
 
-  const choose = (side: "visitor" | "admin") => {
-    sessionStorage.setItem(SIDE_KEY, side);
-    setWho(side);
-  };
   const enter = useCallback(() => {
     localStorage.setItem(ENTERED_KEY, "yes");
     setEntered(true);
   }, []);
   const leave = useCallback(() => {
     localStorage.removeItem(ENTERED_KEY);
-    sessionStorage.removeItem(SIDE_KEY);
     setEntered(false);
-    setWho(null);
   }, []);
-  // So that a session that runs out comes back to the Admin login.
-  useEffect(() => {
-    if (provider === "sheets") enter();
-  }, [provider, enter]);
 
-  if (isInside) return <LeaveContext.Provider value={leave}>{children}</LeaveContext.Provider>;
-  if (who === "visitor") return <RegisterPage onBack={leave} />;
+  if (mode === "shared" || (entered && !sheetNeedsSignIn)) {
+    return <LeaveContext.Provider value={leave}>{children}</LeaveContext.Provider>;
+  }
   return (
     <main className="flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
-      <div className="w-full max-w-md rounded-lg border border-border bg-card p-6">
-        <div className="mb-5 flex items-center gap-3">
-          <img src="/trustgrid-logo.png" alt="TrustGrid.ai" className="h-10 rounded bg-white" />
-          <span className="font-semibold text-primary">Gatewatch</span>
-        </div>
-        {who === "admin" ? (
-          <AdminLogin onEnter={enter} onBack={leave} />
-        ) : (
-          <>
-            <h1 className="sr-only">Log in to Gatewatch</h1>
-            <div className="grid gap-3">
-              <Choice icon={Car} title="Visitor login" onClick={() => choose("visitor")} />
-              <Choice icon={ShieldCheck} title="Admin login" onClick={() => choose("admin")} />
-            </div>
-          </>
-        )}
+      <div className="w-full max-w-md space-y-5 rounded-lg border border-border bg-card p-6">
+        <AppBrand app="admin" />
+        {sheetNeedsSignIn ? <SheetSignIn onPage /> : <PasswordForm onEnter={enter} />}
       </div>
     </main>
-  );
-}
-
-function Choice({
-  icon: Icon,
-  title,
-  onClick,
-}: {
-  icon: LucideIcon;
-  title: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-center gap-4 rounded-lg border border-border bg-background p-4 text-left hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-    >
-      <Icon className="size-8 shrink-0 text-primary" aria-hidden="true" />
-      <span className="text-lg font-semibold">{title}</span>
-    </button>
-  );
-}
-
-function AdminLogin({ onEnter, onBack }: { onEnter: () => void; onBack: () => void }) {
-  const { sheetNeedsSignIn } = useAuth();
-  return (
-    <div className="space-y-4">
-      {sheetNeedsSignIn ? (
-        <>
-          <SheetSignIn onPage />
-          <ConnectSheet />
-        </>
-      ) : (
-        <PasswordForm onEnter={onEnter} />
-      )}
-      <Button type="button" variant="ghost" className="h-11 w-full" onClick={onBack}>
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        Back
-      </Button>
-    </div>
   );
 }
 
@@ -176,48 +100,5 @@ function PasswordForm({ onEnter }: { onEnter: () => void }) {
         {isChecking ? "Please wait…" : "Log in"}
       </Button>
     </form>
-  );
-}
-
-/** For a computer or phone connected to the wrong sheet, where nobody can log in. */
-function ConnectSheet() {
-  const [error, setError] = useState<string | null>(null);
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const webAppUrl = String(new FormData(event.currentTarget).get("sheet") ?? "").trim();
-    // Passwords are typed after this, so only Google (or this computer) may receive them.
-    if (
-      !/^https:\/\/script\.google\.com\/\S+\/exec$/.test(webAppUrl) &&
-      !/^http:\/\/(localhost|127\.0\.0\.1):\d+\/exec$/.test(webAppUrl)
-    ) {
-      setError("Paste the web app address from Apps Script. It ends in /exec");
-      return;
-    }
-    localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, JSON.stringify({ webAppUrl, apiKey: "" }));
-    window.dispatchEvent(new Event(APPS_SCRIPT_CHANGED));
-    setError(null);
-  }
-
-  return (
-    <details className="border-t border-border pt-3">
-      <summary className="min-h-8 cursor-pointer text-sm font-medium text-primary">
-        Use another Google Sheet
-      </summary>
-      <form onSubmit={handleSubmit} className="mt-2 space-y-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="login-sheet">Web app address from Apps Script</Label>
-          <Input id="login-sheet" name="sheet" type="url" required autoComplete="off" />
-        </div>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <Button type="submit" variant="outline" className="h-11 w-full">
-          Connect
-        </Button>
-      </form>
-    </details>
   );
 }

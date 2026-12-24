@@ -1,6 +1,6 @@
 {
-  "name": "Gatewatch Vehicle Intelligence & ANPR Platform",
-  "short_name": "Gatewatch",
+  "name": "Gatewatch Admin",
+  "short_name": "Admin",
   "description": "ISI Security Operations, Automated Number Plate Recognition, CCTV Monitoring & Access Control.",
   "start_url": "/",
   "scope": "/",

@@ -120,9 +120,9 @@ export function SheetStaffPanel() {
           <p className="font-semibold">One-time code for {given.name}</p>
           <p className="my-2 select-all font-mono text-xl tracking-wider">{given.code}</p>
           <p>
-            Give it to them yourself. They open Gatewatch, choose “I have a code”, enter{" "}
-            {given.email} and this code, and choose their own password. It works once, for 7 days,
-            and is not shown again.
+            Give it to them yourself. They open Admin login, enter {given.email}, and type this code
+            as the password. Then they choose their own password. It works once, for 7 days, and is
+            not shown again.
           </p>
           <Button
             type="button"

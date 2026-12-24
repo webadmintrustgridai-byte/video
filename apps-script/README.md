@@ -30,7 +30,7 @@ Sample (demo) sites, zones and visitors are never sent to the sheet.
 4. Choose **Deploy → New deployment → Web app**. Set **Execute as** to _Me_ and **Who has access** to _Anyone_. If it is already deployed, choose **Manage deployments → Edit → New version** instead, so the address stays the same.
 5. In Gatewatch, open **System & Tools → Google Sheets & Video**, paste the web app address and press **Save**.
 6. When every link you use has the newest version of the app, go back to Apps Script, choose `createAdminCode` and press **Run**. The one-time code is in the **Execution log**.
-7. Open Gatewatch and press **Sign in** at the top. Choose **I have a code**, enter the admin email (`FIRST_ADMIN_EMAIL` in the code) and the one-time code, and choose a password.
+7. Open the Gatewatch Admin app. Enter the admin email (`FIRST_ADMIN_EMAIL` in the code) and type the one-time code, with its dashes, as the password. Then choose your own password.
 8. If this browser already has your own locations or visitors, press **Move to Google Sheets** in the message at the top.
 
 **Step 6 switches sign-in on for everyone.** From then on, an older version of the app can no longer read or save anything in this sheet.
@@ -46,7 +46,6 @@ The admin manages everyone under **System & Tools → Staff**.
 | Operator   | Watch cameras, check number plates, look up vehicles, register visitors, mark alerts as seen |
 
 - **Add a person:** enter their name, email and role. Give them the one-time code shown; they choose their own password. Tick the locations they may use.
-- **Someone asks for access:** they appear as _Waiting for your approval_. Choose a role and press **Approve** to get their code.
 - **Forgotten password:** press **New code**. The old password stops working.
 - **Someone leaves:** press **Switch off**. They are signed out at once.
 - **The admin forgets the password:** run `createAdminCode` again.

@@ -3,7 +3,7 @@
 // Phase 6: PWA Service Worker with Explicit Security Isolation
 // ============================================================================
 
-const CACHE_NAME = "gatewatch-shell-v9";
+const CACHE_NAME = "gatewatch-shell-v10";
 
 // Screens that open without internet
 const SCREENS = ["/", "/capture"];

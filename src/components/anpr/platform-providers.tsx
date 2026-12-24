@@ -20,7 +20,7 @@ export function PlatformProviders({
   withLogins = false,
 }: {
   children: ReactNode;
-  /** Starts with a choice of Visitor or Admin login. */
+  /** Asks for the Admin login first. */
   withLogins?: boolean;
 }) {
   const Gate = withLogins ? LoginGate : Fragment;

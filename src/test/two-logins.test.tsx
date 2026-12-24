@@ -3,9 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { AccountDialog } from "@/components/anpr/account-dialog";
 import { PlatformProviders } from "@/components/anpr/platform-providers";
+import { RegisterPage } from "@/components/anpr/register-page";
 import { handleAdminLogin, hashLogin } from "@/lib/admin-login";
 import { APPS_SCRIPT_STORAGE_KEY } from "@/lib/anpr/apps-script-client";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { registrationLink } from "@/lib/anpr/registration";
 
 import { sheetServer } from "./sheet-server";
 
@@ -57,8 +59,8 @@ afterEach(() => {
 });
 
 it("lets a visitor register, log out and log in again with the pass", async () => {
-  open();
-  press(/^Visitor login/);
+  render(<RegisterPage view="mobile" />);
+  expect(screen.getByText("Gatewatch Visitor")).toBeVisible();
   type("Your name", "Asha Sample");
   type("Mobile number", "9876543210");
   type("Who are you meeting?", "Ravi");
@@ -76,15 +78,48 @@ it("lets a visitor register, log out and log in again with the pass", async () =
   type("Mobile number", "9876543210");
   press("Log in");
   await screen.findByText("Vehicle TN01AB1234");
-  expect(staffShown()).toBe(false);
-  press("Back");
-  expect(screen.getByRole("button", { name: /^Admin login/ })).toBeVisible();
+  expect(screen.queryByText(/admin/i)).toBeNull();
+});
+
+it("remembers the location's link, but nothing about the visitor", async () => {
+  (server.sandbox["createAdminCode"] as () => void)();
+  const post = (body: object) =>
+    JSON.parse(
+      (server.sandbox["doPost"] as (e: unknown) => string)({
+        postData: { contents: JSON.stringify(body) },
+      }),
+    ) as { data: Record<string, string> };
+  const code = /code: (\S+)/.exec(server.logs.at(-1) ?? "")![1];
+  const email = "poojasri@trustgrid.ai";
+  const password = "admin test phrase";
+  const { session } = post({ action: "signIn", email, code, password }).data;
+  const rows = [{ id: "a", facility_id: "A", name: "Plant A" }];
+  post({ action: "addRecords", session, table: "manufacturing_facilities", rows });
+  const setLink = () =>
+    post({ action: "setRegistrationLink", session, facility_id: "a", on: true }).data["a"]!;
+  window.location.hash = new URL(registrationLink("https://x.test/", URL_, setLink())!).hash;
+  render(<RegisterPage view="mobile" />);
+  await screen.findByText("Plant A");
+  cleanup();
+
+  window.location.hash = "";
+  render(<RegisterPage view="mobile" />); // opened again from the home screen
+  await screen.findByText("Plant A");
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(Object.keys(localStorage)).toEqual(["gatewatch_visitor_link_v1"]);
+  cleanup();
+
+  setLink(); // replaced by the admin
+  render(<RegisterPage view="mobile" />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("no longer works");
+  expect(localStorage).toHaveLength(0);
 });
 
 it("opens sample data from Admin login, stays open, and logs out", async () => {
   open();
   expect(staffShown()).toBe(false);
-  press(/^Admin login/);
+  expect(screen.getByText("Gatewatch Admin")).toBeVisible();
+  expect(screen.queryByText(/visitor/i)).toBeNull();
   type("Email", "admin@test.in");
   type("Password", "not the password");
   press("Log in");
@@ -100,7 +135,7 @@ it("opens sample data from Admin login, stays open, and logs out", async () => {
   expect(staffShown()).toBe(false);
   cleanup();
   open();
-  expect(screen.getByRole("button", { name: /^Visitor login/ })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Admin login" })).toBeVisible();
 });
 
 it("asks for a password once a sheet with sign-in is connected", async () => {
@@ -111,28 +146,35 @@ it("asks for a password once a sheet with sign-in is connected", async () => {
   localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, JSON.stringify({ webAppUrl: URL_, apiKey: "" }));
   open();
   await screen.findByLabelText("Password");
-  type(/Web app address/, "https://evil.test/exec");
-  press("Connect");
-  expect(screen.getByRole("alert")).toHaveTextContent("ends in /exec");
-  type(/Web app address/, URL_);
-  press("Connect");
-  await screen.findByLabelText("Password");
+  for (const gone of [/code/i, /ask for access/i, /another google sheet/i, /forgot/i]) {
+    expect(screen.queryByText(gone)).toBeNull();
+  }
   expect(staffShown()).toBe(false);
   type("Email", "poojasri@trustgrid.ai");
   type("Password", "wrong password here");
-  press("Sign in");
+  press("Log in");
   await screen.findByRole("alert");
   expect(staffShown()).toBe(false);
-  press("I have a code");
+  type("Password", "0000-0000-0000");
+  press("Log in");
+  type(/New password/, "admin test phrase");
+  type("Repeat password", "admin test phrase");
+  press("Save password and sign in");
+  expect(await screen.findByRole("alert")).toHaveTextContent("code is wrong");
   type("Email", "poojasri@trustgrid.ai");
-  type("One-time code", code);
+  type("Password", code);
+  press("Log in");
   type(/New password/, "admin test phrase");
   type("Repeat password", "admin test phrase");
   press("Save password and sign in");
   await screen.findByText("Staff screens for poojasri@trustgrid.ai");
   press("Log out");
-  await screen.findByRole("button", { name: /^Visitor login/ });
+  await screen.findByRole("heading", { name: "Admin login" });
   expect(staffShown()).toBe(false);
+  type("Email", "poojasri@trustgrid.ai");
+  type("Password", "admin test phrase");
+  press("Log in");
+  await screen.findByText("Staff screens for poojasri@trustgrid.ai");
 });
 
 it("stops after five wrong tries and stays shut when it is not set up", async () => {

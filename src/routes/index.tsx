@@ -6,7 +6,7 @@ import { OperationsDashboard } from "@/components/anpr/operations-dashboard";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Operations Overview | Gatewatch Vehicle Intelligence" },
+      { title: "Gatewatch Admin" },
       {
         name: "description",
         content:

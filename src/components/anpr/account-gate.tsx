@@ -140,19 +140,32 @@ const SHEET_FORMS: Record<SheetForm, { title: string; text: string; button: stri
   },
 };
 
-/** Sign-in for staff kept in the Google Sheet, in a dialog or on the Admin login page. */
+const ONE_TIME_CODE = /^\s*[0-9a-f]{4}(-[0-9a-f]{4}){2}\s*$/i;
+
+/**
+ * Sign-in for staff kept in the Google Sheet, in a dialog or on the Admin login page. The page asks
+ * only for email and password; a one-time code typed as the password leads to choosing a password.
+ */
 export function SheetSignIn({ onPage = false }: { onPage?: boolean }) {
   const { login, signInWithCode, askForAccess } = useAuth();
   const [form, setForm] = useState<SheetForm>("password");
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const { text, button } = SHEET_FORMS[form];
-  const title = onPage && form === "password" ? "Admin login" : SHEET_FORMS[form].title;
+  const [first, setFirst] = useState({ email: "", code: "" });
+  const { title, text, button } = SHEET_FORMS[form];
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const value = (name: string) => String(data.get(name) ?? "");
+    if (onPage && form === "password" && ONE_TIME_CODE.test(value("password"))) {
+      setFirst({ email: value("email"), code: value("password").trim() });
+      setForm("code");
+      setMessage(null);
+      return;
+    }
+    const email = onPage && form === "code" ? first.email : value("email");
+    const code = onPage ? first.code : value("code");
     if (form === "code" && value("password") !== value("repeat")) {
       setMessage({ error: true, text: "The two passwords are different" });
       return;
@@ -161,13 +174,15 @@ export function SheetSignIn({ onPage = false }: { onPage?: boolean }) {
     setMessage(null);
     const result =
       form === "password"
-        ? await login(value("email"), value("password"))
+        ? await login(email, value("password"))
         : form === "code"
-          ? await signInWithCode?.(value("email"), value("code"), value("password"))
-          : await askForAccess?.(value("email"), value("name"));
+          ? await signInWithCode?.(email, code, value("password"))
+          : await askForAccess?.(email, value("name"));
     setBusy(false);
     if (!result?.success) {
       setMessage({ error: true, text: result?.error ?? "That did not work. Try again" });
+      // The code itself was refused, so go back to where it was typed.
+      if (onPage && /code is wrong/.test(result?.error ?? "")) setForm("password");
     } else if (form === "ask") {
       setForm("password");
       setMessage({ error: false, text: "Request sent. Your administrator will give you a code." });
@@ -185,24 +200,24 @@ export function SheetSignIn({ onPage = false }: { onPage?: boolean }) {
   return (
     <div>
       {onPage ? (
-        <div className="mb-5">
-          <h1 className="text-xl font-semibold">{title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{text}</p>
-        </div>
+        <h1 className="mb-4 text-xl font-semibold">
+          {form === "code" ? "Choose your password" : "Admin login"}
+        </h1>
       ) : (
         <DialogHeader className="mb-5">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{text}</DialogDescription>
         </DialogHeader>
       )}
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <form key={form} onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {form === "ask" && field("name", "Your name", { autoComplete: "name", minLength: 2 })}
-        {field("email", "Email", { type: "email", autoComplete: "username" })}
+        {!(onPage && form === "code") &&
+          field("email", "Email", { type: "email", autoComplete: "username" })}
         {form === "password" &&
           field("password", "Password", { type: "password", autoComplete: "current-password" })}
         {form === "code" && (
           <>
-            {field("code", "One-time code", { autoComplete: "one-time-code" })}
+            {!onPage && field("code", "One-time code", { autoComplete: "one-time-code" })}
             {field("password", "New password (12 characters or more)", newPassword)}
             {field("repeat", "Repeat password", newPassword)}
           </>
@@ -216,35 +231,37 @@ export function SheetSignIn({ onPage = false }: { onPage?: boolean }) {
           </p>
         )}
         <Button type="submit" className="h-11 w-full" disabled={busy}>
-          {busy ? "Please wait…" : button}
+          {busy ? "Please wait…" : onPage && form === "password" ? "Log in" : button}
         </Button>
       </form>
-      <div className="mt-3 grid gap-2 border-t border-border pt-3">
-        {(
-          [
-            ["password", "Sign in with a password"],
-            ["code", "I have a code"],
-            ["ask", "Ask for access"],
-          ] as const
-        )
-          .filter(([id]) => id !== form)
-          .map(([id, label]) => (
-            <Button
-              key={id}
-              type="button"
-              variant="ghost"
-              className="h-11 w-full"
-              disabled={busy}
-              onClick={() => {
-                setForm(id);
-                setMessage(null);
-              }}
-            >
-              {label}
-            </Button>
-          ))}
-      </div>
-      {form === "password" && (
+      {!onPage && (
+        <div className="mt-3 grid gap-2 border-t border-border pt-3">
+          {(
+            [
+              ["password", "Sign in with a password"],
+              ["code", "I have a code"],
+              ["ask", "Ask for access"],
+            ] as const
+          )
+            .filter(([id]) => id !== form)
+            .map(([id, label]) => (
+              <Button
+                key={id}
+                type="button"
+                variant="ghost"
+                className="h-11 w-full"
+                disabled={busy}
+                onClick={() => {
+                  setForm(id);
+                  setMessage(null);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+        </div>
+      )}
+      {!onPage && form === "password" && (
         <p className="mt-2 text-center text-sm text-muted-foreground">
           Forgot your password? Ask your administrator for a new code.
         </p>

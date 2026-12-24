@@ -19,6 +19,7 @@ import { useRecordsDb } from "@/lib/anpr/records-db";
 import {
   PERSON_LABEL,
   registrationLink,
+  visitorAppUrl,
   type Registration,
   type RegistrationDetails,
 } from "@/lib/anpr/registration";
@@ -64,7 +65,7 @@ export function RegistrationsTab() {
       {isSample && (
         <p role="note" className={`${opsPanel} text-sm`}>
           These are samples. To receive real registrations, connect Google Sheets and sign in.{" "}
-          <a href="/register" className="font-medium text-primary underline">
+          <a href={visitorAppUrl("web")} className="font-medium text-primary underline">
             Open the sample form
           </a>
         </p>
@@ -202,7 +203,8 @@ function Links() {
     <section aria-label="Links to share" className={opsPanel}>
       <h2 className="text-base font-semibold">Links to share</h2>
       <p className="text-sm text-muted-foreground">
-        Send the link before the visit. Anyone who has it can register for that location.
+        Send the link before the visit, or let people scan the QR code with their phone. Anyone who
+        has it can register for that location.
       </p>
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">
@@ -213,13 +215,15 @@ function Links() {
       <ul className="mt-2 divide-y divide-border">
         {sites.map((f) => {
           const code = links[f.id];
-          const link =
-            code && registrationLink(window.location.origin, appsScriptConfig.webAppUrl, code);
+          const linkFor = (view: "web" | "mobile") =>
+            code && registrationLink(visitorAppUrl(view), appsScriptConfig.webAppUrl, code);
+          const link = linkFor("web");
+          const phoneLink = linkFor("mobile");
           return (
             <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <span className="font-medium">{f.name}</span>
               <span className="flex flex-wrap gap-2">
-                {link && (
+                {link && phoneLink && (
                   <>
                     <Button
                       type="button"
@@ -239,7 +243,7 @@ function Links() {
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={() => setQr({ name: f.name, link })}
+                      onClick={() => setQr({ name: f.name, link: phoneLink })}
                     >
                       <QrCode className="size-4" aria-hidden="true" />
                       QR code
