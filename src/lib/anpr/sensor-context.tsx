@@ -43,7 +43,7 @@ interface SensorContextValue extends SensorStore {
   submitReading: (payload: unknown, source: ReadingSource) => string | null;
 }
 
-const SensorContext = createContext<SensorContextValue | null>(null);
+export const SensorContext = createContext<SensorContextValue | null>(null);
 
 function read<T>(key: string): T[] {
   if (typeof window === "undefined") return [];

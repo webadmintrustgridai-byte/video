@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AppsScriptClient, readSavedAppsScriptConfig } from "@/lib/anpr/apps-script-client";
 import { explainSheetError, useAuth } from "@/lib/anpr/auth-context";
-import { ROLE_DEFINITIONS, type AppRole } from "@/lib/anpr/auth-types";
+import { ROLE_DEFINITIONS, STAFF_ROLES, type AppRole, type StaffRole } from "@/lib/anpr/auth-types";
 import { isDemoSite } from "@/lib/anpr/demo-sites";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import type { StaffRow } from "@/lib/anpr/sheet-session";
@@ -15,12 +15,12 @@ import { opsPanel, opsSelect } from "./ops-ui";
 
 type StaffAnswer = { staff: StaffRow; code: string | null };
 
-const ROLE_HELP: Record<AppRole, string> = {
+const ROLE_HELP: Record<StaffRole, string> = {
   admin: "Everything: locations, cameras, settings and staff.",
   security_supervisor: "Incidents, watchlist, vehicle list, reports and gate control.",
   security_operator: "Watch cameras, check number plates, look up vehicles, register visitors.",
 };
-const ROLES = Object.keys(ROLE_HELP) as AppRole[];
+const ROLES = STAFF_ROLES;
 
 const STATUS: Record<StaffRow["status"], string> = {
   active: "Switched on",

@@ -72,7 +72,7 @@ export interface ANPRContextValue {
   triggerManualTestDetection: (cameraId?: string) => Promise<DetectionRecord | null>;
 }
 
-const ANPRContext = createContext<ANPRContextValue | null>(null);
+export const ANPRContext = createContext<ANPRContextValue | null>(null);
 
 const STORAGE_KEYS = {
   DETECTIONS: "gatewatch_p3_detections_v1",

@@ -62,8 +62,9 @@ export function StaffAccessPanel() {
         Staff access
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Invite people from the Supabase dashboard. They appear here switched off until you choose
-        their role and locations.
+        Invite staff and clients from the Supabase dashboard. They appear here switched off until
+        you choose their role and locations. A client signs in to the User app and sees only the
+        locations ticked here.
       </p>
       {error && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 text-sm">

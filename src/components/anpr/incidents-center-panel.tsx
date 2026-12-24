@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useWhichApp } from "@/lib/anpr/auth-context";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
@@ -35,6 +36,7 @@ export function RecordingsLibraryPanel({
 }) {
   const { cameras } = useCameraPlatform();
   const { evidenceList, recordingCameraIds, toggleCameraRecording } = useVideoEvidence();
+  const isUserApp = useWhichApp() === "user";
   const [searchQuery, setSearchQuery] = useState("");
   const [gateFilter, setGateFilter] = useState("ALL");
   const [mediaFilter, setMediaFilter] = useState<"ALL" | "video" | "image">("ALL");
@@ -83,6 +85,7 @@ export function RecordingsLibraryPanel({
                 <button
                   key={cam.id}
                   type="button"
+                  disabled={isUserApp}
                   onClick={() => toggleCameraRecording(cam.cameraId)}
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[10px] ${
                     recOn

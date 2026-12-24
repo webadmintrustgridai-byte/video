@@ -39,6 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useOptionalANPR } from "@/lib/anpr/anpr-context";
+import { useWhichApp } from "@/lib/anpr/auth-context";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { formatRelativeHeartbeat } from "@/lib/anpr/camera-health-engine";
 import { inScope, type CameraScope } from "@/lib/anpr/location-scope";
@@ -149,6 +150,7 @@ function CameraMonitorTile({
   const playerRef = useRef<CameraStreamPlayerHandle | null>(null);
   const anpr = useOptionalANPR();
   const videoEvidence = useOptionalVideoEvidence();
+  const canRecord = useWhichApp() === "admin";
 
   const [muted, setMuted] = useState(true);
   const [localRecordingOverride, setLocalRecordingOverride] = useState<boolean | null>(null);
@@ -570,21 +572,23 @@ function CameraMonitorTile({
               <Volume2 className="size-3.5 text-primary" aria-hidden="true" />
             )}
           </Button>
-          <Button
-            type="button"
-            variant={isRecording ? "secondary" : "ghost"}
-            size="icon"
-            className="size-7"
-            title={isRecording ? "Stop recording" : "Start recording"}
-            aria-label={`Toggle recording for ${camera.cameraId}`}
-            aria-pressed={isRecording}
-            onClick={handleToggleRecording}
-          >
-            <Circle
-              className={`size-3 ${isRecording ? "fill-rose-500 text-rose-700 dark:text-rose-400" : "text-muted-foreground"}`}
-              aria-hidden="true"
-            />
-          </Button>
+          {canRecord && (
+            <Button
+              type="button"
+              variant={isRecording ? "secondary" : "ghost"}
+              size="icon"
+              className="size-7"
+              title={isRecording ? "Stop recording" : "Start recording"}
+              aria-label={`Toggle recording for ${camera.cameraId}`}
+              aria-pressed={isRecording}
+              onClick={handleToggleRecording}
+            >
+              <Circle
+                className={`size-3 ${isRecording ? "fill-rose-500 text-rose-700 dark:text-rose-400" : "text-muted-foreground"}`}
+                aria-hidden="true"
+              />
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useAuth } from "./auth-context";
 import { demoCrowd, type CrowdReading, type CrowdZone } from "./crowd-engine";
 import { isDemoSite } from "./demo-sites";
 import { useRecordsDb } from "./records-db";
@@ -84,6 +85,7 @@ const withoutDemo = (s: SiteOpsStore): SiteOpsStore => ({
 
 export function SiteOpsProvider({ children }: { children: ReactNode }) {
   const db = useRecordsDb();
+  const seesVisitors = useAuth().hasPermission("visitors:view");
   const [store, setStore] = useState<SiteOpsStore>(() =>
     // With a database, visitor details are never written to this browser.
     db
@@ -132,6 +134,7 @@ export function SiteOpsProvider({ children }: { children: ReactNode }) {
   const value = useMemo<SiteOpsContextValue>(
     () => ({
       ...store,
+      visitors: seesVisitors ? store.visitors : [],
       loadError,
       reload,
       hasDemoData: store.zones.some((z) => z.demo) || store.visitors.some((v) => v.demo),
@@ -233,12 +236,12 @@ export function SiteOpsProvider({ children }: { children: ReactNode }) {
         commit({
           zones: [...kept.zones, ...crowd.zones],
           readings: [...kept.readings, ...crowd.readings],
-          visitors: [...kept.visitors, ...demoVisitors(facilityIds)],
+          visitors: [...kept.visitors, ...(seesVisitors ? demoVisitors(facilityIds) : [])],
         });
       },
       clearDemoData: () => commit(withoutDemo(storeRef.current)),
     }),
-    [store, commit, db, loadError, reload],
+    [store, commit, db, loadError, reload, seesVisitors],
   );
 
   return <SiteOpsContext.Provider value={value}>{children}</SiteOpsContext.Provider>;

@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ALL_VEHICLE_TYPES } from "@/lib/anpr/anpr-types";
-import { AppsScriptClient } from "@/lib/anpr/apps-script-client";
 import { promptPwaInstall, usePwaStatus } from "@/lib/anpr/pwa-service";
 import {
   checkPerson,
@@ -20,7 +19,7 @@ import {
 } from "@/lib/anpr/registration";
 import { saveBadge } from "@/lib/anpr/badge";
 import type { Row } from "@/lib/anpr/shared-store";
-import { sheetError } from "@/lib/anpr/sheet-error";
+import { visitorRequests } from "@/lib/anpr/visitor-requests";
 
 import { AppBrand } from "./app-brand";
 import { opsPanel, opsSelect } from "./ops-ui";
@@ -97,9 +96,9 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
   const sample = useRef<OwnRegistration | null>(null);
 
   const send = useMemo<Send>(() => {
-    const client = link && new AppsScriptClient({ webAppUrl: link.sheetUrl, apiKey: "" });
+    const ask = link && visitorRequests(link.sheetUrl);
     return async (action, body) => {
-      if (!client) {
+      if (!ask) {
         const mine = sample.current;
         const same = (a: unknown, b: string) => passKey(String(a)) === passKey(b);
         if (mine && same(body["pass"], mine.pass_number) && same(body["phone"], mine.phone)) {
@@ -107,11 +106,7 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
         }
         throw new Error("This is only a sample. Register first, then use that pass number");
       }
-      try {
-        return (await client.records<Row>(action, { ...body, link: link.code })).data ?? {};
-      } catch (error) {
-        throw new Error(sheetError(error, "The page could not connect. Try again"));
-      }
+      return ask(action, { ...body, link: link.code });
     };
   }, [link]);
 

@@ -246,7 +246,7 @@ describe("shared records", () => {
     await signedInApp();
     let ids: string[] = [];
     act(() => {
-      ids = sites.addDemoSites([]);
+      ids = sites.addDemoSites();
     });
     act(() => ops.loadDemoData(ids));
     const zone = ops.zones.find((z) => z.demo)!;

@@ -6,6 +6,12 @@ const APPS = {
     // A shield with a tick
     paths: ["M32 11 49 17v13c0 11-7 18-17 23-10-5-17-12-17-23V17z", "m24 32 6 6 11-12"],
   },
+  user: {
+    name: "Gatewatch User",
+    color: "#6d28d9",
+    // Bars of a chart
+    paths: ["M14 50h36", "M20 42V30", "M32 42V16", "M44 42V24"],
+  },
   visitor: {
     name: "Gatewatch Visitor",
     color: "#0f766e",

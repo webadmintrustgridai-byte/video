@@ -260,7 +260,7 @@ export function VisitorsTab({
                     <p className="truncate font-medium">
                       {v.name}
                       {v.demo && <span className="ml-2 text-xs text-muted-foreground">Demo</span>}
-                      {v.id.startsWith("reg-") && (
+                      {v.registeredOnline && (
                         <span className="ml-2 text-xs font-normal text-muted-foreground">
                           Registered online
                         </span>

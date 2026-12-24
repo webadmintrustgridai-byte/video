@@ -56,7 +56,7 @@ export interface Registration extends RegistrationDetails {
   pending: RegistrationDetails | null;
   review_note: string;
   reviewed_by: string;
-  /** For a visitor who waits for the host: "yes" once the email was sent, else "no". */
+  /** For a visitor who waits for the host: "yes" once emailed, "link" once staff made a link, else "no". */
   host_emailed: string;
   created_at: string;
   version: number;
@@ -249,7 +249,9 @@ export function rowToVehicle(r: Row): VehicleRecord {
   };
 }
 
-// The link carries the sheet address after the #, which browsers never send to the website.
+// The link carries the sheet address after the #, which browsers never send to the website. For
+// Supabase it says only "db", because the address is part of the visitor apps.
+export const SUPABASE_LINK = "db";
 
 /** The link a company shares, or null when the sheet address is not a usable one. */
 const isLocal = () => /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
@@ -266,15 +268,20 @@ export function visitorAppUrl(view: "web" | "mobile"): string {
 export const sheetId = (sheetUrl: string): string | null =>
   /\/s\/([\w-]{20,})\/exec/.exec(sheetUrl)?.[1] ?? null;
 
-export function registrationLink(app: string, sheetUrl: string, code: string): string | null {
-  const id = sheetId(sheetUrl);
-  const local = /^http:\/\/(localhost|127\.0\.0\.1):\d+\/exec$/.test(sheetUrl) ? sheetUrl : null;
+export function registrationLink(app: string, address: string, code: string): string | null {
+  const id = address === SUPABASE_LINK ? address : sheetId(address);
+  const local = /^http:\/\/(localhost|127\.0\.0\.1):\d+\/exec$/.test(address) ? address : null;
   const sheet = id ?? (local && encodeURIComponent(local));
   return sheet ? `${app}#${sheet}.${code}` : null;
 }
 
+/** For a host to answer one visit, when the database cannot send emails itself. */
+export const hostLink = (code: string) =>
+  `${visitorAppUrl("mobile")}#host:${SUPABASE_LINK}.${code}`;
+
 /** Only Google, so a changed link cannot send someone's details to another website. */
 function sheetAddress(sheet: string): string | null {
+  if (sheet === SUPABASE_LINK) return sheet;
   if (/^[\w-]{20,}$/.test(sheet)) return `https://script.google.com/macros/s/${sheet}/exec`;
   if (!/^http%3A%2F%2F[\w.%-]+$/.test(sheet)) return null;
   const local = decodeURIComponent(sheet);
@@ -287,7 +294,7 @@ export function readRegistrationLink(hash: string): { sheetUrl: string; code: st
   return sheetUrl && code ? { sheetUrl, code } : null;
 }
 
-/** The link in the email to someone who is being visited. */
+/** The link sent to someone who is being visited. */
 export function readHostLink(hash: string): { sheetUrl: string; code: string } | null {
   const [, sheet, code] = /^#host:(.+)\.([a-f0-9]{40})$/.exec(hash) ?? [];
   const sheetUrl = sheet && sheetAddress(sheet);

@@ -44,6 +44,9 @@ export type ToolId =
 /** Screens that are hidden from people whose role does not include this. */
 export const TAB_NEEDS: Partial<Record<SocPrimaryTab, AppPermission>> = {
   incidents: "alerts:resolve",
+  operations: "detections:verify",
+  visitors: "visitors:view",
+  kyc: "visitors:view",
   registrations: "registry:manage",
   reports: "reports:view",
   facilities: "cameras:manage",
@@ -61,6 +64,7 @@ export const TOOLS: Record<ToolId, { label: string; help: string; needs?: AppPer
   "mobile-capture": {
     label: "Mobile Capture",
     help: "Use a phone camera at the gate to photograph a vehicle and read its number.",
+    needs: "detections:verify",
   },
   "cctv-playback": {
     label: "CCTV Playback",
@@ -90,7 +94,7 @@ export const TOOLS: Record<ToolId, { label: string; help: string; needs?: AppPer
   "camera-health": {
     label: "Camera Health",
     help: "Shows which cameras are working, slow or offline.",
-    needs: "cameras:manage",
+    needs: "cameras:health",
   },
   "gateway-settings": {
     label: "Google Sheets & Video",

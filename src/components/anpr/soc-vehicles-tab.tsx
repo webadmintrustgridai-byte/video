@@ -36,8 +36,8 @@ export function SocVehiclesTab({
   searchTerm: string;
   onSearchTermChange: (val: string) => void;
   onSelectVehicle: (plateNumber: string) => void;
-  onOpenRegistryDrawer: () => void;
-  onOpenBlacklistDrawer: () => void;
+  onOpenRegistryDrawer?: () => void;
+  onOpenBlacklistDrawer?: () => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<SocVehicleStatus | "All">("All");
 
@@ -77,25 +77,32 @@ export function SocVehiclesTab({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5 text-xs"
-              onClick={onOpenBlacklistDrawer}
-            >
-              <ShieldAlert className="size-3.5 text-rose-700 dark:text-rose-400" aria-hidden="true" />
-              Blacklist Watchlist
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="h-8 gap-1.5 text-xs"
-              onClick={onOpenRegistryDrawer}
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-              Manage Registry
-            </Button>
+            {onOpenBlacklistDrawer && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={onOpenBlacklistDrawer}
+              >
+                <ShieldAlert
+                  className="size-3.5 text-rose-700 dark:text-rose-400"
+                  aria-hidden="true"
+                />
+                Blacklist Watchlist
+              </Button>
+            )}
+            {onOpenRegistryDrawer && (
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={onOpenRegistryDrawer}
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                Manage Registry
+              </Button>
+            )}
           </div>
         </div>
 

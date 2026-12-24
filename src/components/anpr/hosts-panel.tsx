@@ -58,8 +58,11 @@ export function HostsPanel() {
     <section aria-label="Hosts" className={opsPanel}>
       <h2 className="text-base font-semibold">Hosts</h2>
       <p className="text-sm text-muted-foreground">
-        People visitors come to meet. They get an email to approve or reject each visit. A location
-        without hosts does not ask for approval.
+        People visitors come to meet.{" "}
+        {gate.emailsHosts
+          ? "They get an email to approve or reject each visit."
+          : "Each visit waits for their answer. Send them the link from the waiting list below."}{" "}
+        A location without hosts does not ask for approval.
       </p>
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">

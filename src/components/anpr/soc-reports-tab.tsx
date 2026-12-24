@@ -64,7 +64,7 @@ const SOC_REPORTS: Array<{
   {
     id: "vehicle_report",
     label: "Vehicle Report",
-    description: "Registered, visitor, and fleet vehicle breakdown with stay analytics.",
+    description: "Vehicle breakdown by type and category with stay analytics.",
     mappedReportType: "vehicle_type_report",
     icon: Car,
   },
@@ -481,7 +481,10 @@ export function SocReportsTab({
                 toast.success("Downloaded Excel report");
               }}
             >
-              <FileSpreadsheet className="size-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+              <FileSpreadsheet
+                className="size-3.5 text-emerald-700 dark:text-emerald-400"
+                aria-hidden="true"
+              />
               Export Excel
             </Button>
             <Button

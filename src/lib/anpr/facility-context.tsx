@@ -9,7 +9,9 @@ import {
 } from "react";
 import { toast } from "sonner";
 
-import { isDemoSite, withDemoSites, withoutClaimedCameras } from "./demo-sites";
+import { useWhichApp } from "./auth-context";
+import { CameraPlatformContext } from "./camera-context";
+import { DEMO_CLIENT, isDemoSite, withDemoSites, withoutClaimedCameras } from "./demo-sites";
 import { ALL_LOCATIONS, assignCamera } from "./location-scope";
 import { useRecordsDb, type RecordsDb } from "./records-db";
 import { useSharedRefresh } from "./use-shared-refresh";
@@ -35,7 +37,7 @@ interface FacilityContextValue {
   updateFacility: (facility: ManufacturingFacility) => Promise<void>;
   deleteFacility: (id: string) => Promise<void>;
   /** Sample sites stay in this browser. Returns their IDs. */
-  addDemoSites: (cameras: CameraRecord[]) => string[];
+  addDemoSites: () => string[];
   removeDemoSites: () => void;
   refresh: () => Promise<void>;
 }
@@ -115,8 +117,13 @@ export const facilityToRow = (facility: ManufacturingFacility) => ({
   updated_at: facility.updatedAt,
 });
 
+const NO_CAMERAS: CameraRecord[] = [];
+
 export function FacilityProvider({ children }: { children: ReactNode }) {
   const db = useRecordsDb();
+  const isUserApp = useWhichApp() === "user";
+  // Every camera, not only a client's own: sample sites are made before the client has any.
+  const cameras = useContext(CameraPlatformContext)?.cameras ?? NO_CAMERAS;
   const [facilities, setFacilities] = useState<ManufacturingFacility[]>(() =>
     // With a database, nothing about a site is kept in the browser.
     db ? [] : readLocal(),
@@ -168,8 +175,10 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     return !problem;
   };
 
-  const addDemoSites = (cameras: CameraRecord[]) => {
-    const next = withDemoSites(facilities, cameras);
+  const addDemoSites = () => {
+    const next = withDemoSites(facilities, cameras).filter(
+      (f) => !isUserApp || !isDemoSite(f) || f.companyName === DEMO_CLIENT,
+    );
     setFacilities(next);
     return next.filter(isDemoSite).map((f) => f.id);
   };
@@ -252,7 +261,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       removeDemoSites,
       refresh,
     }),
-    [facilities, loading, selectedFacility],
+    [facilities, loading, selectedFacility, cameras],
   );
 
   return <FacilityContext.Provider value={value}>{children}</FacilityContext.Provider>;

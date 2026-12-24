@@ -41,6 +41,17 @@ screens: Home, Visitors, Capture, Vehicles and Alerts. It uses the shared parts 
 | `npm run dev`                      | http://localhost:8097 |
 | `npm run build`, `npm run preview` | http://localhost:8098 |
 
+There are six apps, each with its own folder and Vercel project:
+
+| App            | Folder               | For                                       |
+| -------------- | -------------------- | ----------------------------------------- |
+| Admin web      | the main folder      | Staff, with the Admin login               |
+| Admin mobile   | `mobile-app`         | Guards and staff on a phone               |
+| User web       | `user-web-app`       | Clients. Their own locations, no visitors |
+| User mobile    | `user-mobile-app`    | Clients on a phone. Can be installed      |
+| Visitor web    | `visitor-web-app`    | Visitors, contractors and employees       |
+| Visitor mobile | `visitor-mobile-app` | The same on a phone. Can be installed     |
+
 When the mobile Vercel project is connected to GitHub, set its **Root Directory** to `mobile-app` and leave
 **Include files outside the root directory** on.
 

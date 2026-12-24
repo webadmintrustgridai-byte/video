@@ -3,6 +3,7 @@ import { createContext, Fragment, useContext, useMemo, type ReactNode } from "re
 
 import { AppsScriptClient, isValidAppsScriptUrl } from "./apps-script-client";
 import { useCameraPlatform } from "./camera-context";
+import { SUPABASE_LINK } from "./registration";
 import {
   deleteRow,
   explainError,
@@ -42,32 +43,42 @@ export interface RecordsDb {
     after: VisitorRecord,
   ) => Promise<{ visitor: VisitorRecord } | { error: string }>;
   remove: (table: RecordTable, id: string) => Promise<string | null>;
-  /** Registrations made before coming. Only a Google Sheet with staff sign-in has them. */
+  /** Registrations made before coming. A Google Sheet has them only with staff sign-in. */
   gate?: {
     load: () => Promise<{ registrations: Row[]; vehicles: Row[] }>;
     /** Throws with a message for the person when it was refused. */
     send: (action: string, body: Record<string, unknown>) => Promise<unknown>;
+    /** Which database the links for visitors belong to. */
+    linkAddress: string;
+    /** When false, staff send the host the link to answer with. */
+    emailsHosts: boolean;
   };
   /** Calls back when another computer may have changed something. Returns how to stop. */
   watch: (tables: readonly string[], onChange: () => void) => () => void;
 }
 
-/** The Supabase tables do not have this column. */
-function withoutVisitorType(row: object): object {
-  const { visitor_type: _type, ...rest } = row as Row;
-  return rest;
-}
-
 export function supabaseRecords(client: SupabaseClient): RecordsDb {
+  const send = async (action: string, body: Record<string, unknown>) => {
+    const { data, error } = await client.rpc("gatewatch_staff", { action, body });
+    if (error) throw new Error(explainError(error));
+    return data as unknown;
+  };
   return {
     name: "Supabase",
+    gate: {
+      load: async () =>
+        (await send("listRegistrations", {})) as { registrations: Row[]; vehicles: Row[] },
+      send,
+      linkAddress: SUPABASE_LINK,
+      emailsHosts: false,
+    },
     loadFacilities: () => loadFacilityRows(client),
     loadSiteOps: () => loadSiteOps(client),
-    insert: (table, row) => insertRow(client, table, withoutVisitorType(row)),
+    insert: (table, row) => insertRow(client, table, row),
     addMissing: async (table, rows) => {
       const { error } = await client
         .from(table)
-        .upsert(rows.map(withoutVisitorType), { onConflict: "id", ignoreDuplicates: true });
+        .upsert(rows, { onConflict: "id", ignoreDuplicates: true });
       return error ? explainError(error) : null;
     },
     updateFacility: (row) => updateFacilityRow(client, row),
@@ -121,6 +132,8 @@ export function sheetRecords(config: AppsScriptConfig, fetchFn?: typeof fetch): 
             load: async () =>
               (await send("listRegistrations", {})) as { registrations: Row[]; vehicles: Row[] },
             send,
+            linkAddress: config.webAppUrl,
+            emailsHosts: true,
           },
         }
       : {}),

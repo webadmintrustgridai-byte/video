@@ -1,5 +1,5 @@
 import { defineConfig } from "vite";
 
-import { visitorApp } from "../scripts/visitor-vite";
+import { separateApp } from "../scripts/app-vite";
 
-export default defineConfig(visitorApp(import.meta.dirname, false));
+export default defineConfig(separateApp("visitor", import.meta.dirname, false));

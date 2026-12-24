@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useAuth } from "@/lib/anpr/auth-context";
+import { useAuth, useWhichApp, type StaffOrUserApp } from "@/lib/anpr/auth-context";
 import { useLeave } from "@/lib/anpr/login-context";
 
 import { AppLoading } from "./app-loading";
@@ -15,6 +15,7 @@ import { AppLoading } from "./app-loading";
  */
 export function AccountGate({ children }: { children: ReactNode }) {
   const { mode, status, needsPassword, currentUser, demoRole } = useAuth();
+  const app = useWhichApp();
 
   if (mode === "local") {
     return <div key={demoRole}>{children}</div>;
@@ -24,7 +25,24 @@ export function AccountGate({ children }: { children: ReactNode }) {
   if (needsPassword) return <NewPasswordForm />;
   if (status === "unavailable") return <Unavailable />;
   if (status === "no_access" || !currentUser) return <NoAccess />;
+  if ((currentUser.role === "client") !== (app === "user")) return <WrongApp app={app} />;
   return <div key={currentUser.id}>{children}</div>;
+}
+
+/** Staff and clients each have their own app, so neither opens the other's screens. */
+function WrongApp({ app }: { app: StaffOrUserApp }) {
+  return (
+    <Frame
+      title={app === "user" ? "This is the User app" : "This is the Admin app"}
+      text={
+        app === "user"
+          ? "Your account is a staff account. Open the Admin app instead."
+          : "Your account is a client account. Open the User app instead."
+      }
+    >
+      <SignOutButton />
+    </Frame>
+  );
 }
 
 function Frame({ title, text, children }: { title: string; text: string; children: ReactNode }) {

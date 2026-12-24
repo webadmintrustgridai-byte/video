@@ -52,7 +52,7 @@ describe("Phase 6 — Role-Based Access Control (RBAC) & Permissions", () => {
 
   it("restricts Security Operator to frontline monitoring and verification only", () => {
     const operatorRole = ROLE_DEFINITIONS.security_operator;
-    expect(operatorRole.title).toBe("User (gate guard)");
+    expect(operatorRole.title).toBe("Gate guard");
 
     // Allowed capabilities
     expect(operatorRole.permissions).toContain("cameras:view");

@@ -3,13 +3,16 @@ import type { ManufacturingFacility } from "./facility-types";
 import { assignCamera, facilityForCamera } from "./location-scope";
 import type { CameraRecord } from "./types";
 
+/** The sample client whose sites the User app shows. The other sites belong to someone else. */
+export const DEMO_CLIENT = "Demo Client A";
+
 const SITES = [
-  ["Madurai Plant", "DEMO-MDU", "Madurai", "Tamil Nadu"],
-  ["Chennai Yard", "DEMO-CHN", "Chennai", "Tamil Nadu"],
-  ["Bengaluru Tech Park", "DEMO-BLR", "Bengaluru", "Karnataka"],
-  ["Mumbai Warehouse", "DEMO-BOM", "Mumbai", "Maharashtra"],
-  ["Delhi Depot", "DEMO-DEL", "Delhi", "Delhi"],
-  ["Kolkata Terminal", "DEMO-CCU", "Kolkata", "West Bengal"],
+  ["Madurai Plant", "DEMO-MDU", "Madurai", "Tamil Nadu", DEMO_CLIENT],
+  ["Chennai Yard", "DEMO-CHN", "Chennai", "Tamil Nadu", DEMO_CLIENT],
+  ["Bengaluru Tech Park", "DEMO-BLR", "Bengaluru", "Karnataka", DEMO_CLIENT],
+  ["Mumbai Warehouse", "DEMO-BOM", "Mumbai", "Maharashtra", "Demo Client B"],
+  ["Delhi Depot", "DEMO-DEL", "Delhi", "Delhi", "Demo Client B"],
+  ["Kolkata Terminal", "DEMO-CCU", "Kolkata", "West Bengal", "Demo Client B"],
 ] as const;
 
 export const isDemoSite = (facility: Pick<ManufacturingFacility, "id">) =>
@@ -21,13 +24,13 @@ export function withDemoSites(
   cameras: CameraRecord[],
 ): ManufacturingFacility[] {
   const now = new Date().toISOString();
-  const demo = SITES.map(([name, code, city, state]): ManufacturingFacility => {
+  const demo = SITES.map(([name, code, city, state, client]): ManufacturingFacility => {
     const [latitude, longitude] = CITY_COORDINATES[city]!;
     return {
       id: `demo-site-${code.toLowerCase()}`,
       facilityId: code,
       name: `${name} (Demo)`,
-      companyName: "Demo organization",
+      companyName: client,
       category: "Manufacturing Facility",
       description: "Sample site",
       status: "ACTIVE",

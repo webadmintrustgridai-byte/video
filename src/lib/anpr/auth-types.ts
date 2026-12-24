@@ -3,11 +3,16 @@
 // Phase 6: Role-Based Access Control & User Authentication Types
 // ============================================================================
 
-export type AppRole = "admin" | "security_supervisor" | "security_operator";
+export type AppRole = "admin" | "security_supervisor" | "security_operator" | "client";
+
+/** People who work in the Admin app. Clients have their own User app. */
+export const STAFF_ROLES = ["admin", "security_supervisor", "security_operator"] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export type AppPermission =
   | "cameras:view"
   | "cameras:manage"
+  | "cameras:health"
   | "stream:view"
   | "detections:view"
   | "detections:verify"
@@ -15,6 +20,7 @@ export type AppPermission =
   | "registry:manage"
   | "blacklist:view"
   | "blacklist:manage"
+  | "visitors:view"
   | "alerts:acknowledge"
   | "alerts:resolve"
   | "gates:control"
@@ -56,6 +62,7 @@ export const ROLE_DEFINITIONS: Record<
     permissions: [
       "cameras:view",
       "cameras:manage",
+      "cameras:health",
       "stream:view",
       "detections:view",
       "detections:verify",
@@ -63,6 +70,7 @@ export const ROLE_DEFINITIONS: Record<
       "registry:manage",
       "blacklist:view",
       "blacklist:manage",
+      "visitors:view",
       "alerts:acknowledge",
       "alerts:resolve",
       "gates:control",
@@ -90,6 +98,7 @@ export const ROLE_DEFINITIONS: Record<
       "registry:manage",
       "blacklist:view",
       "blacklist:manage",
+      "visitors:view",
       "alerts:acknowledge",
       "alerts:resolve",
       "gates:control",
@@ -103,7 +112,7 @@ export const ROLE_DEFINITIONS: Record<
     ],
   },
   security_operator: {
-    title: "User (gate guard)",
+    title: "Gate guard",
     description:
       "Frontline security control. Live CCTV monitoring, vehicle registry search, detection verification, manual entry approval, and preliminary alert acknowledgement.",
     badgeColor: "border-amber-500/50 bg-amber-500/10 text-amber-400",
@@ -113,7 +122,26 @@ export const ROLE_DEFINITIONS: Record<
       "detections:view",
       "detections:verify",
       "registry:view",
+      "visitors:view",
       "alerts:acknowledge",
+      "playback:view",
+      "analytics:view",
+    ],
+  },
+  client: {
+    title: "Client",
+    description:
+      "Uses the User app only. Sees cameras, vehicles, crowd, sensors, alerts and reports for its own locations. Never sees visitors.",
+    badgeColor: "border-violet-500/50 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+    permissions: [
+      "cameras:view",
+      "cameras:health",
+      "stream:view",
+      "detections:view",
+      "alerts:acknowledge",
+      "alerts:resolve",
+      "reports:view",
+      "reports:export",
       "playback:view",
       "analytics:view",
     ],
@@ -129,6 +157,17 @@ export const DEMO_STAFF: Record<Exclude<AppRole, "admin">, AppUser> = {
     role: "security_supervisor",
     badgeNumber: "DEMO-2",
     department: "Security",
+    isActive: true,
+    lastLoginAt: null,
+    createdAt: "2026-01-01T00:00:00Z",
+  },
+  client: {
+    id: "demo-client",
+    email: "client@gatewatch.demo",
+    fullName: "Demo Client",
+    role: "client",
+    badgeNumber: "DEMO-4",
+    department: "Demo Client A",
     isActive: true,
     lastLoginAt: null,
     createdAt: "2026-01-01T00:00:00Z",

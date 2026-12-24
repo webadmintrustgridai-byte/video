@@ -11,12 +11,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/anpr/auth-context";
-import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { isDemoSite } from "@/lib/anpr/demo-sites";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useRecordsDb } from "@/lib/anpr/records-db";
 import {
   PERSON_LABEL,
+  hostLink,
   registrationLink,
   visitorAppUrl,
   type Registration,
@@ -46,10 +46,11 @@ const needsAnswer = (r: Registration) =>
 
 /** Approving people before they come, the hosts, and the link each location shares. */
 export function RegistrationsTab() {
-  const { registrations, isSample, loadError, review } = useRegistrations();
+  const { registrations, isSample, loadError, review, reload } = useRegistrations();
   const { facilities, selectedFacility } = useFacilities();
   const [filter, setFilter] = useState<Filter>("waiting");
   const [refusing, setRefusing] = useState<Registration | null>(null);
+  const gate = useRecordsDb()?.gate;
   const here = registrations.filter(
     (r) => needsAnswer(r) && (!selectedFacility || r.facility_id === selectedFacility.id),
   );
@@ -60,6 +61,24 @@ export function RegistrationsTab() {
     if (error) toast.error(error);
     else toast.success(approve ? `${r.name} approved` : `${r.name} not approved`);
     return !error;
+  };
+
+  /** A new link each time, because only its hash is kept. The one before stops working. */
+  const copyHostLink = async (r: Registration) => {
+    try {
+      const made = (await gate!.send("hostLink", { id: r.id, version: r.version })) as {
+        code: string;
+      };
+      const link = hostLink(made.code);
+      await navigator.clipboard.writeText(link).then(
+        () => toast.success(`Link copied. Send it to ${r.host}`),
+        // Some phones refuse to copy after waiting for an answer.
+        () => window.prompt(`Copy this link and send it to ${r.host}`, link),
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    await reload();
   };
 
   return (
@@ -135,7 +154,18 @@ export function RegistrationsTab() {
                   {r.review_note && <p>Reason given: {r.review_note}</p>}
                 </div>
                 {filter === "waiting" && (
-                  <div className="flex shrink-0 gap-2">
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    {gate?.emailsHosts === false && r.person_type === "visitor" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11"
+                        onClick={() => void copyHostLink(r)}
+                      >
+                        <Copy className="size-4" aria-hidden="true" />
+                        Copy link for host
+                      </Button>
+                    )}
                     <Button type="button" className="h-11" onClick={() => void decide(r, true)}>
                       Approve
                     </Button>
@@ -178,7 +208,9 @@ function VisitDetails({ r }: { r: Registration }) {
           ? r.reviewed_by && ` · answered by ${r.reviewed_by}`
           : r.host_emailed === "yes"
             ? " · host emailed, no answer yet"
-            : " · host not emailed, so ask them and answer here"}
+            : r.host_emailed === "link"
+              ? " · link made for the host, no answer yet"
+              : " · host not asked yet, so ask them and answer here"}
       </p>
     </>
   );
@@ -203,7 +235,6 @@ function Details({ d }: { d: RegistrationDetails }) {
 
 function Links() {
   const gate = useRecordsDb()?.gate;
-  const { appsScriptConfig } = useCameraPlatform();
   const { facilities } = useFacilities();
   const isAdmin = useAuth().hasPermission("settings:manage");
   const [links, setLinks] = useState<Record<string, string>>({});
@@ -243,7 +274,7 @@ function Links() {
         {sites.map((f) => {
           const code = links[f.id];
           const linkFor = (view: "web" | "mobile") =>
-            code && registrationLink(visitorAppUrl(view), appsScriptConfig.webAppUrl, code);
+            code && registrationLink(visitorAppUrl(view), gate.linkAddress, code);
           const link = linkFor("web");
           const phoneLink = linkFor("mobile");
           return (

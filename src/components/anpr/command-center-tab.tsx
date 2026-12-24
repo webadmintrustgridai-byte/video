@@ -48,6 +48,7 @@ export function CommandCenterTab({
   locations,
   people,
   visitorsInside,
+  title = "Command Center",
   mapSites,
   selectedLocationId,
   unassignedCameraCount,
@@ -68,7 +69,9 @@ export function CommandCenterTab({
   locations: LocationSummary[];
   /** Null when no zone has a recent count. */
   people: number | null;
-  visitorsInside: number;
+  /** Null hides visitors. */
+  visitorsInside: number | null;
+  title?: string;
   mapSites: MapSite[];
   selectedLocationId: string | null;
   unassignedCameraCount: number;
@@ -104,7 +107,9 @@ export function CommandCenterTab({
     { label: "Checked out", value: String(counts.checkOuts), note: "today" },
     { label: "Inside now", value: String(counts.inside), note: "includes earlier days" },
     { label: "People", value: people === null ? "–" : String(people), note: "in counted zones" },
-    { label: "Visitors", value: String(visitorsInside), note: "inside now" },
+    ...(visitorsInside === null
+      ? []
+      : [{ label: "Visitors", value: String(visitorsInside), note: "inside now" }]),
     {
       label: "Blocked attempts",
       value: String(counts.blockedAttempts),
@@ -135,7 +140,7 @@ export function CommandCenterTab({
     <div className="space-y-5" aria-label="Command Center">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Command Center</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{locationName}</p>
         </div>
         {unassignedCameraCount > 0 && (

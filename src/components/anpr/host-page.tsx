@@ -3,9 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AppsScriptClient } from "@/lib/anpr/apps-script-client";
 import type { Row } from "@/lib/anpr/shared-store";
-import { sheetError } from "@/lib/anpr/sheet-error";
+import { visitorRequests } from "@/lib/anpr/visitor-requests";
 
 import { AppBrand } from "./app-brand";
 import { opsPanel } from "./ops-ui";
@@ -16,12 +15,9 @@ const ANSWERED: Record<string, string> = {
   closed: "This visit is already over or was closed.",
 };
 
-/** Opened from the email to the person being visited. They approve or reject one visit. */
+/** Opened from the link sent to the person being visited. They approve or reject one visit. */
 export function HostPage({ sheetUrl, code }: { sheetUrl: string; code: string }) {
-  const client = useMemo(
-    () => new AppsScriptClient({ webAppUrl: sheetUrl, apiKey: "" }),
-    [sheetUrl],
-  );
+  const request = useMemo(() => visitorRequests(sheetUrl), [sheetUrl]);
   const [visit, setVisit] = useState<Row | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isRejecting, setIsRejecting] = useState(false);
@@ -31,14 +27,14 @@ export function HostPage({ sheetUrl, code }: { sheetUrl: string; code: string })
     async (action: string, body: Record<string, unknown> = {}) => {
       setIsSending(true);
       try {
-        setVisit((await client.records<Row>(action, { ...body, code })).data ?? null);
+        setVisit(await request(action, { ...body, code }));
         setError(null);
       } catch (e) {
-        setError(sheetError(e, "The page could not connect. Try again"));
+        setError((e as Error).message);
       }
       setIsSending(false);
     },
-    [client, code],
+    [request, code],
   );
   useEffect(() => void ask("hostVisit"), [ask]);
 

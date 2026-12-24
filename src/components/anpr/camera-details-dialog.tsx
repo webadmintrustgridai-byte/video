@@ -35,6 +35,7 @@ interface CameraDetailsDialogProps {
   onEdit: (camera: CameraRecord) => void;
   onAssignZone: (camera: CameraRecord) => void;
   onWatchLive: (camera: CameraRecord) => void;
+  readOnly?: boolean;
 }
 
 export function CameraDetailsDialog({
@@ -44,6 +45,7 @@ export function CameraDetailsDialog({
   onEdit,
   onAssignZone,
   onWatchLive,
+  readOnly = false,
 }: CameraDetailsDialogProps) {
   const {
     healthById,
@@ -184,27 +186,31 @@ export function CameraDetailsDialog({
             </div>
 
             {/* Fault Injection QA Controls */}
-            <div className="rounded-md border border-border/80 bg-ops-panel p-3">
-              <p className="text-[11px] font-semibold text-foreground">Health & Failover Testing</p>
-              <p className="mt-0.5 text-[10px] text-muted-foreground">
-                Test offline alerts, lag detection, and exponential backoff reconnects directly on
-                this camera.
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {faultButtons.map((btn) => (
-                  <Button
-                    key={btn.mode}
-                    type="button"
-                    size="sm"
-                    variant={faultMode === btn.mode ? "default" : "outline"}
-                    className="h-7 text-[11px]"
-                    onClick={() => setCameraFaultMode(camera.id, btn.mode)}
-                  >
-                    {btn.label}
-                  </Button>
-                ))}
+            {!readOnly && (
+              <div className="rounded-md border border-border/80 bg-ops-panel p-3">
+                <p className="text-[11px] font-semibold text-foreground">
+                  Health & Failover Testing
+                </p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">
+                  Test offline alerts, lag detection, and exponential backoff reconnects directly on
+                  this camera.
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {faultButtons.map((btn) => (
+                    <Button
+                      key={btn.mode}
+                      type="button"
+                      size="sm"
+                      variant={faultMode === btn.mode ? "default" : "outline"}
+                      className="h-7 text-[11px]"
+                      onClick={() => setCameraFaultMode(camera.id, btn.mode)}
+                    >
+                      {btn.label}
+                    </Button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Right: Complete 14-Field Specification */}
@@ -220,6 +226,7 @@ export function CameraDetailsDialog({
                   </p>
                 </div>
                 <Switch
+                  disabled={readOnly}
                   checked={camera.enabled}
                   onCheckedChange={(checked) => void toggleCameraEnabled(camera.id, checked)}
                   aria-label={`Toggle ${camera.cameraId}`}
@@ -261,30 +268,34 @@ export function CameraDetailsDialog({
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 pt-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  onOpenChange(false);
-                  onAssignZone(camera);
-                }}
-              >
-                <MapPin className="size-3.5" aria-hidden="true" />
-                Assign Zone
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  onOpenChange(false);
-                  onEdit(camera);
-                }}
-              >
-                <Edit3 className="size-3.5" aria-hidden="true" />
-                Edit Camera
-              </Button>
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onAssignZone(camera);
+                  }}
+                >
+                  <MapPin className="size-3.5" aria-hidden="true" />
+                  Assign Zone
+                </Button>
+              )}
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onEdit(camera);
+                  }}
+                >
+                  <Edit3 className="size-3.5" aria-hidden="true" />
+                  Edit Camera
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"

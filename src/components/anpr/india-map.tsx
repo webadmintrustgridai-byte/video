@@ -10,7 +10,8 @@ export interface MapSite {
   criticalAlerts: number;
   vehiclesInside: number;
   people: number;
-  visitorsInside: number;
+  /** Null where visitors are not shown. */
+  visitorsInside: number | null;
 }
 
 const METRICS = [
@@ -38,6 +39,7 @@ export function IndiaMap({
   onSelect: (facilityId: string) => void;
 }) {
   const [metric, setMetric] = useState<Metric>("openAlerts");
+  const shown = METRICS.filter((m) => sites.some((s) => s[m.id] !== null));
   const metricLabel = METRICS.find((m) => m.id === metric)!.label;
 
   const placed = useMemo(() => {
@@ -57,10 +59,10 @@ export function IndiaMap({
 
   const byState = new Map<string, number>();
   for (const p of placed) {
-    if (p.state) byState.set(p.state, (byState.get(p.state) ?? 0) + p.site[metric]);
+    if (p.state) byState.set(p.state, (byState.get(p.state) ?? 0) + (p.site[metric] ?? 0));
   }
   const stateMax = Math.max(1, ...byState.values());
-  const siteMax = Math.max(1, ...sites.map((s) => s[metric]));
+  const siteMax = Math.max(1, ...sites.map((s) => s[metric] ?? 0));
   const unplaced = sites.filter((s) => !placed.some((p) => p.site === s));
 
   const selected = placed.find((p) => p.site.facility.id === selectedId);
@@ -76,7 +78,7 @@ export function IndiaMap({
   return (
     <div>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Shade the map by">
-        {METRICS.map((m) => (
+        {shown.map((m) => (
           <button
             key={m.id}
             type="button"
@@ -124,7 +126,8 @@ export function IndiaMap({
           })}
           {placed.map(({ site, x, y, approximate }) => {
             const status = pinStatus(site);
-            const radius = (6 + Math.sqrt(site[metric] / siteMax) * 9) * Math.max(scale, 0.5);
+            const radius =
+              (6 + Math.sqrt((site[metric] ?? 0) / siteMax) * 9) * Math.max(scale, 0.5);
             const isSelected = site.facility.id === selectedId;
             const choose = () => onSelect(site.facility.id);
             return (
@@ -160,7 +163,7 @@ export function IndiaMap({
         <div className="min-w-0">
           <ul className="divide-y divide-border">
             {[...placed]
-              .sort((a, b) => b.site[metric] - a.site[metric])
+              .sort((a, b) => (b.site[metric] ?? 0) - (a.site[metric] ?? 0))
               .map(({ site }) => {
                 const status = pinStatus(site);
                 return (

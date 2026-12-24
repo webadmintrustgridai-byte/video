@@ -6,8 +6,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useAuth } from "@/lib/anpr/auth-context";
-import { ROLE_DEFINITIONS, type AppRole } from "@/lib/anpr/auth-types";
+import { useAuth, useWhichApp } from "@/lib/anpr/auth-context";
+import { ROLE_DEFINITIONS, STAFF_ROLES } from "@/lib/anpr/auth-types";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useLeave } from "@/lib/anpr/login-context";
 
@@ -23,6 +23,8 @@ export function AccountDialog({
   const { mode, currentUser, activeRole, demoRole, chooseDemoRole } = useAuth();
   const { facilities } = useFacilities();
   const leave = useLeave();
+  const app = useWhichApp();
+  const canTryRoles = mode === "local" && app === "admin";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -32,7 +34,9 @@ export function AccountDialog({
           <DialogDescription>
             {mode === "shared"
               ? "Your administrator sets your role and locations."
-              : "Choose a role to see what that person sees."}
+              : canTryRoles
+                ? "Choose a role to see what that person sees."
+                : "This is a sample account. It shows sample data only."}
           </DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border border-border bg-card p-4 text-sm">
@@ -53,9 +57,9 @@ export function AccountDialog({
             </>
           )}
         </dl>
-        {mode === "local" && (
+        {canTryRoles && (
           <div role="group" aria-label="View as" className="grid gap-2 sm:grid-cols-3">
-            {(Object.keys(ROLE_DEFINITIONS) as AppRole[]).map((role) => (
+            {STAFF_ROLES.map((role) => (
               <Button
                 key={role}
                 type="button"

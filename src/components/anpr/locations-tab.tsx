@@ -305,9 +305,11 @@ function LocationStructure({
     <section aria-label={`Structure of ${facility.name}`} className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">{facility.name}</h2>
-        <Button type="button" variant="outline" size="sm" onClick={onOpenMasterData}>
-          Edit details
-        </Button>
+        {canManage && (
+          <Button type="button" variant="outline" size="sm" onClick={onOpenMasterData}>
+            Edit details
+          </Button>
+        )}
       </div>
       <p className="text-sm text-muted-foreground">
         {[facility.companyName, facility.facilityId, facility.city].filter(Boolean).join(" · ")}

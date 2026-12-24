@@ -33,6 +33,7 @@ import {
   INITIAL_PRECONFIGURED_USERS,
   DEMO_STAFF,
   ROLE_DEFINITIONS,
+  STAFF_ROLES,
 } from "./auth-types";
 
 const USERS_STORAGE_KEY = "gatewatch_users_v6";
@@ -95,12 +96,17 @@ export interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+/** Which app this is. The User app is for clients; the Admin app is for staff. */
+export type StaffOrUserApp = "admin" | "user";
+const AppContext = createContext<StaffOrUserApp>("admin");
+export const useWhichApp = () => useContext(AppContext);
+
 const DEMO_ROLE_KEY = "gatewatch_demo_role_v1";
 
 function readDemoRole(): AppRole {
   if (typeof window === "undefined") return "admin";
   const saved = localStorage.getItem(DEMO_ROLE_KEY);
-  return saved && Object.hasOwn(ROLE_DEFINITIONS, saved) ? (saved as AppRole) : "admin";
+  return saved && STAFF_ROLES.some((role) => role === saved) ? (saved as AppRole) : "admin";
 }
 
 function loadInitialOperator(): AppUser {
@@ -132,10 +138,26 @@ function loadInitialOperator(): AppUser {
   }
 }
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+export function AuthProvider({
+  app = "admin",
+  children,
+}: {
+  app?: StaffOrUserApp;
+  children: React.ReactNode;
+}) {
+  return (
+    <AppContext.Provider value={app}>
+      <AnyAuthProvider app={app}>{children}</AnyAuthProvider>
+    </AppContext.Provider>
+  );
+}
+
+function AnyAuthProvider({ app, children }: { app: StaffOrUserApp; children: React.ReactNode }) {
   const [client] = useState(getSupabaseClient);
   const sheetUrl = useSyncExternalStore(watchSheetUrl, readSheetUrl, () => "");
   if (client) return <SharedAuthProvider client={client}>{children}</SharedAuthProvider>;
+  // Clients cannot sign in to a Google Sheet, so without a database the User app shows samples.
+  if (app === "user") return <LocalAuthProvider as="client">{children}</LocalAuthProvider>;
   if (!isValidAppsScriptUrl(sheetUrl)) return <LocalAuthProvider>{children}</LocalAuthProvider>;
   return (
     <SheetAuthProvider key={sheetUrl} url={sheetUrl}>
@@ -442,14 +464,17 @@ function SheetAuthProvider({ url, children }: { url: string; children: React.Rea
 
 /** The demo account used while no database is connected. It is not a security control. */
 function LocalAuthProvider({
+  as,
   sheet,
   children,
 }: {
+  as?: "client";
   sheet?: Partial<AuthContextType> | undefined;
   children: React.ReactNode;
 }) {
   const [admin, setAdmin] = useState<AppUser>(loadInitialOperator);
-  const [demoRole, setDemoRole] = useState<AppRole>(readDemoRole);
+  const [chosenRole, setDemoRole] = useState<AppRole>(readDemoRole);
+  const demoRole = as ?? chosenRole;
   const currentUser = demoRole !== "admin" ? DEMO_STAFF[demoRole] : admin;
 
   useEffect(() => {

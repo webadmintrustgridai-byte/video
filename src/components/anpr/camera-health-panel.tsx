@@ -36,9 +36,12 @@ import type { CameraRecord, SimulatedFaultMode } from "@/lib/anpr/types";
 import { CameraStatusBadge, StreamProtocolBadge } from "./camera-status-badge";
 
 export function CameraHealthPanel({
+  readOnly = false,
   onFocusCamera,
 }: {
   onFocusCamera: (camera: CameraRecord) => void;
+  /** Hides the test and polling controls. */
+  readOnly?: boolean;
 }) {
   const {
     cameras,
@@ -144,47 +147,54 @@ export function CameraHealthPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={String(healthCheckIntervalSec)}
-            onValueChange={(v) => setHealthCheckIntervalSec(Number(v))}
-          >
-            <SelectTrigger aria-label="Health check interval" className="h-8 w-28 bg-card text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="3" className="text-xs">
-                Every 3s
-              </SelectItem>
-              <SelectItem value="5" className="text-xs">
-                Every 5s
-              </SelectItem>
-              <SelectItem value="10" className="text-xs">
-                Every 10s
-              </SelectItem>
-              <SelectItem value="30" className="text-xs">
-                Every 30s
-              </SelectItem>
-            </SelectContent>
-          </Select>
+          {!readOnly && (
+            <Select
+              value={String(healthCheckIntervalSec)}
+              onValueChange={(v) => setHealthCheckIntervalSec(Number(v))}
+            >
+              <SelectTrigger
+                aria-label="Health check interval"
+                className="h-8 w-28 bg-card text-xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="3" className="text-xs">
+                  Every 3s
+                </SelectItem>
+                <SelectItem value="5" className="text-xs">
+                  Every 5s
+                </SelectItem>
+                <SelectItem value="10" className="text-xs">
+                  Every 10s
+                </SelectItem>
+                <SelectItem value="30" className="text-xs">
+                  Every 30s
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setHealthPollingPaused(!isHealthPollingPaused)}
-          >
-            {isHealthPollingPaused ? (
-              <>
-                <Play className="size-3.5" aria-hidden="true" />
-                Resume
-              </>
-            ) : (
-              <>
-                <Pause className="size-3.5" aria-hidden="true" />
-                Pause
-              </>
-            )}
-          </Button>
+          {!readOnly && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setHealthPollingPaused(!isHealthPollingPaused)}
+            >
+              {isHealthPollingPaused ? (
+                <>
+                  <Play className="size-3.5" aria-hidden="true" />
+                  Resume
+                </>
+              ) : (
+                <>
+                  <Pause className="size-3.5" aria-hidden="true" />
+                  Pause
+                </>
+              )}
+            </Button>
+          )}
 
           <Button type="button" size="sm" onClick={runHealthSweepNow}>
             <RefreshCw className="size-3.5" aria-hidden="true" />
@@ -369,17 +379,19 @@ export function CameraHealthPanel({
                 <CheckCheck className="size-3.5" aria-hidden="true" />
                 Ack all
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-7 text-muted-foreground"
-                aria-label="Clear all alerts"
-                onClick={clearAlerts}
-                disabled={alerts.length === 0}
-              >
-                <Trash2 className="size-3.5" aria-hidden="true" />
-              </Button>
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 text-muted-foreground"
+                  aria-label="Clear all alerts"
+                  onClick={clearAlerts}
+                  disabled={alerts.length === 0}
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                </Button>
+              )}
             </div>
           </div>
 
@@ -438,8 +450,9 @@ export function CameraHealthPanel({
           <div>
             <h2 className="text-sm font-semibold text-foreground">Per-Camera Health Diagnostics</h2>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Simulate offline drops or stream lag to verify dashboard notifications and reconnect
-              counters.
+              {readOnly
+                ? "The latest check of each camera."
+                : "Simulate offline drops or stream lag to verify dashboard notifications and reconnect counters."}
             </p>
           </div>
         </div>
@@ -455,7 +468,7 @@ export function CameraHealthPanel({
                 <th className="px-3 py-2.5">Uptime</th>
                 <th className="px-3 py-2.5">Last Heartbeat</th>
                 <th className="px-3 py-2.5">Failures / Reconnects</th>
-                <th className="px-4 py-2.5 text-right">Fault Simulation</th>
+                {!readOnly && <th className="px-4 py-2.5 text-right">Fault Simulation</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -516,25 +529,29 @@ export function CameraHealthPanel({
                     <td className="px-3 py-3 font-mono tabular-nums">
                       <span className="text-foreground">{h?.connectionFailures ?? 0}</span>
                       <span className="mx-1 text-muted-foreground">/</span>
-                      <span className="text-sky-700 dark:text-sky-300">{h?.reconnectionCount ?? 0}</span>
+                      <span className="text-sky-700 dark:text-sky-300">
+                        {h?.reconnectionCount ?? 0}
+                      </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex flex-wrap justify-end gap-1">
-                        {faultActions.map((act) => (
-                          <Button
-                            key={act.mode}
-                            type="button"
-                            size="sm"
-                            variant={fault === act.mode ? "secondary" : "ghost"}
-                            className="h-6 px-2 text-[10px]"
-                            disabled={!cam.enabled}
-                            onClick={() => setCameraFaultMode(cam.id, act.mode)}
-                          >
-                            {act.label}
-                          </Button>
-                        ))}
-                      </div>
-                    </td>
+                    {!readOnly && (
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex flex-wrap justify-end gap-1">
+                          {faultActions.map((act) => (
+                            <Button
+                              key={act.mode}
+                              type="button"
+                              size="sm"
+                              variant={fault === act.mode ? "secondary" : "ghost"}
+                              className="h-6 px-2 text-[10px]"
+                              disabled={!cam.enabled}
+                              onClick={() => setCameraFaultMode(cam.id, act.mode)}
+                            >
+                              {act.label}
+                            </Button>
+                          ))}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

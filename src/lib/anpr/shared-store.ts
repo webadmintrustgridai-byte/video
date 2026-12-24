@@ -26,7 +26,7 @@ export function explainError(error: DbError): string {
   }
   if (error.code === "42501") return "You do not have permission to do this";
   if (error.code === "23503") return "This location still has records and cannot be deleted";
-  if (error.code === "42P01" || error.code === "PGRST205") {
+  if (["42P01", "PGRST202", "PGRST205"].includes(error.code ?? "")) {
     return "The shared database is not set up yet";
   }
   return "Not saved. Check the connection and try again";
@@ -128,6 +128,7 @@ export const rowToVisitor = (r: Row): VisitorRecord => ({
   createdAt: time(r["created_at"]) ?? "",
   version: Number(r["version"]),
   visitorType: (r["visitor_type"] as VisitorType | null) ?? undefined,
+  ...(r["registration_id"] || text(r["id"]).startsWith("reg-") ? { registeredOnline: true } : {}),
   hostApproval: (r["host_approval"] as VisitorRecord["hostApproval"] | null) ?? undefined,
 });
 

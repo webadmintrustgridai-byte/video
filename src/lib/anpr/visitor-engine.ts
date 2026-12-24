@@ -67,6 +67,8 @@ export interface VisitorRecord {
   visitorType?: VisitorType | undefined;
   /** Set only by the Google Sheet, when the person being visited has to agree. */
   hostApproval?: "waiting" | "approved" | "refused" | undefined;
+  /** Made from a registration, not typed in by staff. */
+  registeredOnline?: boolean;
 }
 
 export const EMPTY_KYC: KycRecord = {

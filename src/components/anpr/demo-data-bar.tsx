@@ -2,8 +2,7 @@ import { FlaskConical } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/lib/anpr/auth-context";
-import { useCameraPlatform } from "@/lib/anpr/camera-context";
+import { useAuth, useWhichApp } from "@/lib/anpr/auth-context";
 import { isDemoSite } from "@/lib/anpr/demo-sites";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
@@ -16,7 +15,6 @@ const today = () => new Date().toDateString();
 /** Shows sample data from the first visit, and makes new samples each day so charts stay full. */
 export function DemoDataByDefault() {
   const { provider } = useAuth();
-  const { cameras } = useCameraPlatform();
   const { facilities, addDemoSites } = useFacilities();
   const { hasDemoData, loadDemoData } = useSiteOps();
   const started = useRef(false);
@@ -27,9 +25,9 @@ export function DemoDataByDefault() {
     const saved = window.localStorage.getItem(DEMO_KEY);
     if (saved === "off" || (hasDemoData && saved === today())) return;
     const sites = facilities.filter(isDemoSite).map((f) => f.id);
-    loadDemoData(sites.length > 0 ? sites : addDemoSites(cameras));
+    loadDemoData(sites.length > 0 ? sites : addDemoSites());
     remember(today());
-  }, [provider, cameras, facilities, addDemoSites, hasDemoData, loadDemoData]);
+  }, [provider, facilities, addDemoSites, hasDemoData, loadDemoData]);
 
   return null;
 }
@@ -37,9 +35,9 @@ export function DemoDataByDefault() {
 /** Sample data is always labelled, and removed in one click. */
 export function DemoDataBar({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
   const { facilities, addDemoSites, removeDemoSites } = useFacilities();
-  const { cameras } = useCameraPlatform();
   const { hasDemoData, loadDemoData, clearDemoData } = useSiteOps();
   const active = hasDemoData || facilities.some(isDemoSite);
+  const isUserApp = useWhichApp() === "user";
 
   if (onlyWhenOn && !active) return null;
   return (
@@ -52,20 +50,23 @@ export function DemoDataBar({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
       <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
       <p className="min-w-60 flex-1">
         {active
-          ? "Demo data is on: sites, crowd counts and visitors marked Demo are samples. You can add your own records alongside them."
+          ? isUserApp
+            ? "This is sample data for a sample client. No real camera, sensor or site is connected yet."
+            : "Demo data is on: sites, crowd counts and visitors marked Demo are samples. You can add your own records alongside them."
           : "See this with sample sites, crowd counts and visitors. Your own records are not changed."}
       </p>
       <Button
         type="button"
         size="sm"
         variant="outline"
+        className={isUserApp ? "hidden" : ""}
         onClick={() => {
           if (active) {
             clearDemoData();
             removeDemoSites();
             remember("off");
           } else {
-            loadDemoData(addDemoSites(cameras));
+            loadDemoData(addDemoSites());
             remember(today());
           }
         }}

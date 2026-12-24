@@ -9,7 +9,7 @@ afterEach(cleanup);
 it("gives a guard a short menu and only the jobs at a gate", async () => {
   render(<OperationsDashboard />);
   fireEvent.click(await screen.findByRole("button", { name: "Account" }));
-  fireEvent.click(screen.getByRole("button", { name: "User (gate guard)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Gate guard" }));
   await screen.findByRole("heading", { name: "What do you need to do?" });
 
   const menu = within(screen.getByRole("navigation", { name: "Live operations navigation" }));

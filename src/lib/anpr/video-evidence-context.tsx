@@ -72,7 +72,7 @@ export interface VideoEvidenceContextValue {
   deleteEvidence: (id: string) => void;
 }
 
-const VideoEvidenceContext = createContext<VideoEvidenceContextValue | null>(null);
+export const VideoEvidenceContext = createContext<VideoEvidenceContextValue | null>(null);
 
 function createSeedEvidence(): VideoEvidenceRecord[] {
   const now = Date.now();

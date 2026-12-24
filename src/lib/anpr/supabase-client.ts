@@ -1,25 +1,10 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import type { DetectionRecord } from "./anpr-types";
+import { getEnvSupabaseConfig, type SupabaseConfig } from "./supabase-config";
 
-export interface SupabaseConfig {
-  url: string;
-  anonKey: string;
-}
+export { getEnvSupabaseConfig, type SupabaseConfig };
 
 const STORAGE_BUCKET = "vehicle-snapshots";
-
-export function getEnvSupabaseConfig(): SupabaseConfig {
-  // Named one by one: reading the whole object copies every setting in .env into the public build.
-  return {
-    url: (import.meta.env.VITE_SUPABASE_URL ?? "").trim(),
-    // Lovable uses the newer name for the same public key.
-    anonKey: (
-      import.meta.env.VITE_SUPABASE_ANON_KEY ||
-      import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-      ""
-    ).trim(),
-  };
-}
 
 export function isValidSupabaseUrl(url: string): boolean {
   if (!url) return false;

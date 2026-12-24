@@ -101,7 +101,7 @@ export interface RegistryContextValue {
   toggleAudioMute: () => void;
 }
 
-const RegistryContext = createContext<RegistryContextValue | null>(null);
+export const RegistryContext = createContext<RegistryContextValue | null>(null);
 
 const STORAGE_KEYS = {
   VEHICLES: "gatewatch_p4_vehicles_v1",

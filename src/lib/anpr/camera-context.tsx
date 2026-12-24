@@ -105,7 +105,7 @@ export interface CameraPlatformContextValue {
   pushCamerasToAppsScript: () => Promise<void>;
 }
 
-const CameraPlatformContext = createContext<CameraPlatformContextValue | null>(null);
+export const CameraPlatformContext = createContext<CameraPlatformContextValue | null>(null);
 
 function safeReadJson<T>(key: string): T | null {
   if (typeof window === "undefined") return null;
