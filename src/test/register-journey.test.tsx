@@ -162,9 +162,10 @@ describe("from the link to the gate", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /parking place/ }));
     expect(screen.getByLabelText("Email")).toHaveValue("asha@test.in");
     press("Save changes");
-    await screen.findByText("Vehicle TN01AB1234");
-    expect(screen.getByText("Parking asked for")).toBeVisible();
-    expect(screen.getByText("Bring your Passport")).toBeVisible();
+    const shown = await screen.findByRole("region", { name: "My visit" });
+    expect(screen.getByRole("region", { name: "My profile" })).toHaveTextContent("TN01AB1234");
+    expect(shown).toHaveTextContent("ParkingAsked for");
+    expect(shown).toHaveTextContent("ID to bringPassport");
     const { data } = post("listRecords", { session: admin, tables: ["visitors"] });
     expect(data?.["visitors"]).toMatchObject([{ vehicle_number: "TN01AB1234", parking: "yes" }]);
     const visit = (data!["visitors"] as Array<Record<string, string>>)[0]!;

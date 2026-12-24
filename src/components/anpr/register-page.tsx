@@ -69,7 +69,7 @@ function showVisit(from: string, until: string): string {
 
 const typeName = (own: OwnRegistration) => own.visitor_type || PERSON_LABEL[own.person_type];
 
-/** Lines shown on the pass, on screen and in the saved picture. */
+/** Lines shown in the saved picture of the pass. */
 function passLines(own: OwnRegistration): string[] {
   return [
     own.company || own.department,
@@ -162,7 +162,7 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
       <div
         className={
           view === "web"
-            ? "mx-auto grid max-w-5xl gap-8 px-4 py-8 lg:grid-cols-[1fr_18rem]"
+            ? `mx-auto grid max-w-5xl gap-8 px-4 py-8 ${screen === "pass" ? "" : "lg:grid-cols-[1fr_18rem]"}`
             : "mx-auto max-w-lg px-4 py-5"
         }
       >
@@ -197,8 +197,9 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
               Opening the form…
             </p>
           ) : screen === "pass" && own ? (
-            <Pass
+            <Profile
               own={own}
+              isWide={view === "web"}
               isSample={isSample}
               onChange={() => {
                 setIsChanging(true);
@@ -222,7 +223,7 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
             />
           )}
         </main>
-        {view === "web" && <Steps />}
+        {view === "web" && screen !== "pass" && <Steps />}
       </div>
     </div>
   );
@@ -556,13 +557,34 @@ function FindPass({ send, onFound }: { send: Send; onFound: (own: OwnRegistratio
   );
 }
 
-function Pass({
+function Details({ title, rows }: { title: string; rows: [string, string][] }) {
+  return (
+    <section aria-label={title} className={opsPanel}>
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <dl className="mt-2 divide-y divide-border">
+        {rows
+          .filter(([, value]) => value)
+          .map(([label, value]) => (
+            <div key={label} className="grid grid-cols-[8rem_1fr] gap-3 py-2">
+              <dt className="text-sm text-muted-foreground">{label}</dt>
+              <dd className="break-words font-medium">{value}</dd>
+            </div>
+          ))}
+      </dl>
+    </section>
+  );
+}
+
+/** What a visitor sees after logging in: their pass, their own details and their visit. */
+function Profile({
   own,
+  isWide,
   isSample,
   onChange,
   onLogOut,
 }: {
   own: OwnRegistration;
+  isWide: boolean;
   /** Made without a location's link, so no gate knows about it. */
   isSample: boolean;
   onChange: () => void;
@@ -574,32 +596,16 @@ function Pass({
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold">
-          {isSample
-            ? "Sample pass"
-            : own.status === "expected"
-              ? "You are registered"
-              : "Your registration"}
-        </h1>
-        <p className="text-muted-foreground">{status.text}</p>
-      </div>
-      <section aria-label="Pass" className={`${opsPanel} space-y-3 text-center`}>
-        <p className="text-sm text-muted-foreground">Your pass number</p>
-        <p className="text-3xl font-bold tracking-wide text-primary">{own.pass_number}</p>
-        <p className="inline-block rounded-md bg-primary/10 px-3 py-1 text-sm font-semibold">
-          {status.label}
-        </p>
-        <QrImage text={own.pass_number} alt="QR code of your pass number" className="w-44" />
-        <div className="border-t border-border pt-3 text-left">
-          <p className="font-semibold">
-            {own.name}, {typeName(own)}
-          </p>
-          {lines.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-semibold">Hello, {own.name}</h1>
+          <p className="text-muted-foreground">{status.text}</p>
         </div>
-      </section>
+        <Button type="button" variant="outline" className="h-11 shrink-0" onClick={onLogOut}>
+          <LogOut className="size-4" aria-hidden="true" />
+          Log out
+        </Button>
+      </div>
       {own.change_waiting && (
         <p role="status" className={`${opsPanel} text-sm`}>
           Your changes are waiting for approval. Your old vehicle stays valid until then.
@@ -610,38 +616,77 @@ function Pass({
           Message from the company: {own.note}
         </p>
       )}
-      <Button
-        type="button"
-        className="h-12 w-full text-base"
-        onClick={() =>
-          saveBadge(
-            {
-              type: typeName(own),
-              name: own.name,
-              pass: own.pass_number,
-              lines: [...lines, `${status.label} on ${showDay(today())}`],
-              code: own.pass_number,
-            },
-            `gatewatch-pass-${own.pass_number}`,
-          )
-        }
-      >
-        <Download className="size-4" aria-hidden="true" />
-        Save as picture
-      </Button>
-      {canChange && (
-        <Button type="button" variant="outline" className="h-11 w-full" onClick={onChange}>
-          <Pencil className="size-4" aria-hidden="true" />
-          Change my details
-        </Button>
-      )}
-      <Button type="button" variant="ghost" className="h-11 w-full" onClick={onLogOut}>
-        <LogOut className="size-4" aria-hidden="true" />
-        Log out
-      </Button>
+      <div className={`grid items-start gap-5 ${isWide ? "lg:grid-cols-[20rem_1fr]" : ""}`}>
+        <div className="space-y-3">
+          <section aria-label="Pass" className={`${opsPanel} space-y-3 text-center`}>
+            <h2 className="text-lg font-semibold">{isSample ? "Sample pass" : "My pass"}</h2>
+            <p className="text-3xl font-bold tracking-wide text-primary">{own.pass_number}</p>
+            <p className="inline-block rounded-md bg-primary/10 px-3 py-1 text-sm font-semibold">
+              {status.label}
+            </p>
+            <QrImage text={own.pass_number} alt="QR code of your pass number" className="w-44" />
+          </section>
+          <Button
+            type="button"
+            className="h-12 w-full text-base"
+            onClick={() =>
+              saveBadge(
+                {
+                  type: typeName(own),
+                  name: own.name,
+                  pass: own.pass_number,
+                  lines: [...lines, `${status.label} on ${showDay(today())}`],
+                  code: own.pass_number,
+                },
+                `gatewatch-pass-${own.pass_number}`,
+              )
+            }
+          >
+            <Download className="size-4" aria-hidden="true" />
+            Save as picture
+          </Button>
+        </div>
+        <div className="space-y-5">
+          <Details
+            title="My profile"
+            rows={[
+              ["Name", own.name],
+              ["Registered as", typeName(own)],
+              ["Mobile number", own.phone],
+              ["Email", own.email],
+              ["Company", own.company],
+              ["Department", own.department],
+              ["Employee number", own.employee_number],
+              ["Vehicle", own.vehicle_number || "No vehicle"],
+              ["Vehicle type", own.vehicle_type],
+            ]}
+          />
+          <Details
+            title={own.person_type === "visitor" ? "My visit" : "My work"}
+            rows={[
+              ["Location", own.site],
+              ["Meeting", own.host],
+              ["Purpose", own.purpose],
+              ["When", own.visit_at && showVisit(own.visit_at, own.leave_at)],
+              [
+                "Work dates",
+                own.work_from && `${showDay(own.work_from)} to ${showDay(own.work_until)}`,
+              ],
+              ["Parking", own.parking && "Asked for"],
+              ["ID to bring", own.id_type],
+            ]}
+          />
+          {canChange && (
+            <Button type="button" variant="outline" className="h-11 w-full" onClick={onChange}>
+              <Pencil className="size-4" aria-hidden="true" />
+              Change my details
+            </Button>
+          )}
+        </div>
+      </div>
       <p className="text-sm text-muted-foreground">
-        Keep the pass number. You need it to change your details. Registering does not guarantee
-        entry: the guard decides at the gate.
+        Keep the pass number. You need it to log in again. Registering does not guarantee entry: the
+        guard decides at the gate.
       </p>
     </>
   );

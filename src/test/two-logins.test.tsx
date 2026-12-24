@@ -78,7 +78,11 @@ it("lets a visitor register, log out and log in again with the pass", async () =
   expect(await screen.findByRole("alert")).toHaveTextContent("only a sample");
   type("Mobile number", "9876543210");
   press("Log in");
-  await screen.findByText("Vehicle TN01AB1234");
+  await screen.findByRole("heading", { name: "Hello, Asha Sample" });
+  const profile = screen.getByRole("region", { name: "My profile" });
+  for (const own of ["9876543210", "asha@test.in", "TN01AB1234"]) {
+    expect(profile).toHaveTextContent(own);
+  }
   expect(screen.queryByText(/admin/i)).toBeNull();
 });
 
