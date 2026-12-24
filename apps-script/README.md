@@ -1,6 +1,6 @@
 # Google Sheets as the Gatewatch database
 
-[`Code.gs`](./Code.gs) (v7.4.0) lets Gatewatch keep its records in a Google Sheet. No other server or database is needed.
+[`Code.gs`](./Code.gs) (v7.5.0) lets Gatewatch keep its records in a Google Sheet. No other server or database is needed.
 
 ## What goes in the sheet
 

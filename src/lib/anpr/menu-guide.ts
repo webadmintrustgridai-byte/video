@@ -11,7 +11,7 @@ export const MENU_HELP: Record<SocPrimaryTab, string> = {
   timeline: "Every gate event in the order it happened. Search it by vehicle number.",
   operations: "Vehicles at the gates now: who came in, who left and who has stayed too long.",
   vehicles: "Look up one vehicle to see its visits, photos, videos and alerts.",
-  visitors: "Register visitors, check them in and out, or refuse entry.",
+  visitors: "See who is coming, waiting and inside, and check visitors in and out.",
   registrations:
     "Approve contractors and employees before they come, and share the registration link.",
   kyc: "Record that an officer saw a visitor's ID. Only the last 4 characters are kept.",

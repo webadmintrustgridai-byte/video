@@ -40,16 +40,21 @@ export function StatRow({
   label: string;
   stats: Array<{ label: string; value: string | number; note?: string; alert?: boolean }>;
 }) {
+  // Many figures are drawn smaller on a phone, so the list below stays close.
+  const isMany = stats.length > 8;
   return (
     <section
       aria-label={label}
-      className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border md:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]"
+      className={`grid ${isMany ? "grid-cols-3" : "grid-cols-2"} gap-px overflow-hidden rounded-lg border border-border bg-card md:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]`}
     >
       {stats.map((s) => (
-        <div key={s.label} className="bg-card p-4">
+        <div
+          key={s.label}
+          className={`shadow-[0_0_0_1px_var(--border)] md:p-4 ${isMany ? "p-2.5" : "p-4"}`}
+        >
           <p className="text-xs font-medium text-muted-foreground">{s.label}</p>
           <p
-            className={`mt-1 text-3xl font-semibold tabular-nums ${
+            className={`mt-1 font-semibold tabular-nums md:text-3xl ${isMany ? "text-xl" : "text-3xl"} ${
               s.alert ? "text-orange-700 dark:text-orange-300" : ""
             }`}
           >

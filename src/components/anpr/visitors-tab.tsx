@@ -1,30 +1,16 @@
-import { Plus, QrCode, RefreshCw, UserRound } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { QrCode, RefreshCw, UserRound } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { normalizePlateKey } from "@/lib/anpr/analytics-engine";
-import { isDemoSite } from "@/lib/anpr/demo-sites";
-import { useRecordsDb } from "@/lib/anpr/records-db";
 import { WEEKDAYS } from "@/lib/anpr/crowd-engine";
 import { useAuth } from "@/lib/anpr/auth-context";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import type { BadgeDetails } from "@/lib/anpr/badge";
-import {
-  matchesGateSearch,
-  plateKey,
-  VISITOR_TYPES,
-  type VisitorType,
-} from "@/lib/anpr/registration";
+import { matchesGateSearch, plateKey } from "@/lib/anpr/registration";
 import { useRegistrations } from "@/lib/anpr/registrations-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import { useSettings } from "@/lib/anpr/settings-context";
@@ -33,14 +19,23 @@ import {
   checkInVisitor,
   checkOutVisitor,
   denyVisitor,
-  isOverstaying,
   stayEnds,
   KYC_LABEL,
-  visitorCounts,
+  markArrived,
   visitorWeekMatrix,
   type VisitorRecord,
+  type VisitorResult,
   type VisitorStatus,
 } from "@/lib/anpr/visitor-engine";
+import {
+  durationText,
+  giveParking,
+  parkingText,
+  STATE_LABEL,
+  visitorCounts,
+  visitState,
+  waitingMs,
+} from "@/lib/anpr/visit-tracking";
 import { BadgeDialog } from "./badge-dialog";
 import { BadgeScanner } from "./badge-scanner";
 import { DemoDataBar } from "./demo-data-bar";
@@ -48,14 +43,20 @@ import { GatePassList } from "./gate-pass-list";
 import { HeatmapGrid } from "./heatmap-grid";
 import { opsPanel, opsSelect, opsTime, PageHeader, StatRow } from "./ops-ui";
 import { ReasonDialog } from "./reason-dialog";
+import { VisitorQrButton } from "./registration-links";
+import { VisitCalendar } from "./visit-calendar";
+import { VisitorTable } from "./visitor-table";
 
-const STATUS_LABEL: Record<VisitorStatus, string> = {
+type Filter = "all" | "waiting" | VisitorStatus;
+const FILTERS: Record<Filter, string> = {
+  all: "All",
   expected: "Expected",
+  waiting: "Waiting",
   inside: "Inside",
   left: "Left",
   denied: "Denied",
 };
-const FILTERS: Array<VisitorStatus | "all"> = ["all", "expected", "inside", "left", "denied"];
+const VIEWS = { list: "List", table: "Table", calendar: "Calendar" } as const;
 const PAGE = 25;
 
 export function VisitorsTab({
@@ -71,9 +72,16 @@ export function VisitorsTab({
   const { config } = useSettings();
   const canSeeContact = useAuth().hasPermission("registry:manage");
   const timeZone = config.timezone || "Asia/Kolkata";
-  const [filter, setFilter] = useState<VisitorStatus | "all">("all");
+  const [filter, setFilter] = useState<Filter>("all");
   const [limit, setLimit] = useState(PAGE);
-  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [view, setView] = useState<keyof typeof VIEWS>("list");
+  const [host, setHost] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    // Waiting and visit times count on while this is open.
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const [denying, setDenying] = useState<VisitorRecord | null>(null);
   const [badge, setBadge] = useState<BadgeDetails | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -82,7 +90,16 @@ export function VisitorsTab({
     () => (selectedFacility ? all.filter((v) => v.facilityId === selectedFacility.id) : all),
     [all, selectedFacility],
   );
-  const counts = visitorCounts(visitors, timeZone);
+  const counts = visitorCounts(
+    visitors,
+    timeZone,
+    new Date(Math.max(now, Date.now())),
+    selectedFacility ? [selectedFacility] : facilities,
+  );
+  const hosts = [...new Set(visitors.map((v) => v.host).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+  const isHost = (v: VisitorRecord) => !host || v.host === host;
   const week = useMemo(() => visitorWeekMatrix(visitors, timeZone), [visitors, timeZone]);
   const { registrations, isSample, reload } = useRegistrations();
   const [find, setFind] = useState("");
@@ -97,7 +114,14 @@ export function VisitorsTab({
   // Someone already inside is in the visitor list, with the Check out button.
   const passes = matches.filter((r) => r.person_type !== "visitor" && !insidePhones.has(r.phone));
   const rows = visitors
-    .filter((v) => filter === "all" || v.status === filter)
+    .filter(isHost)
+    .filter(
+      (v) =>
+        filter === "all" ||
+        (filter === "waiting"
+          ? v.status === "expected" && Boolean(v.arrivedAt)
+          : v.status === filter),
+    )
     .filter(
       (v) =>
         matchedVisits.has(v.id) ||
@@ -109,6 +133,13 @@ export function VisitorsTab({
         (plateKey(needle).length >= 3 && plateKey(v.vehicleNumber).includes(plateKey(needle))),
     )
     .sort((a, b) => (b.checkInAt ?? b.expectedAt).localeCompare(a.checkInAt ?? a.expectedAt));
+
+  const letIn = (v: VisitorRecord): VisitorResult => {
+    const result = checkInVisitor(v, blacklist);
+    if (!result.ok) return result;
+    const places = facilities.find((f) => f.id === v.facilityId)?.visitorParking ?? 0;
+    return { ok: true, visitor: giveParking(result.visitor, all, places) };
+  };
 
   const report = async (saving: Promise<string | null>, done: string) => {
     const error = await saving;
@@ -148,16 +179,7 @@ export function VisitorsTab({
       <PageHeader
         title="Visitor Tracking"
         description="Who is expected, who is inside and who has left."
-        action={
-          <Button
-            type="button"
-            disabled={facilities.length === 0}
-            onClick={() => setIsAddOpen(true)}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            Register visitor
-          </Button>
-        }
+        action={<VisitorQrButton />}
       />
       <DemoDataBar />
 
@@ -202,8 +224,14 @@ export function VisitorsTab({
       <StatRow
         label="Visitor figures"
         stats={[
-          { label: "Expected", value: counts.expected },
-          { label: "Inside now", value: counts.inside },
+          { label: "Total", value: counts.today, note: "today" },
+          { label: "Expected", value: counts.expected, note: "today" },
+          { label: "Scheduled", value: counts.scheduled, note: "later days" },
+          { label: "Pre-registered", value: counts.preRegistered, note: "online, still to come" },
+          { label: "Waiting", value: counts.waiting, note: "at the gate" },
+          { label: "Inside", value: counts.inside, note: "now" },
+          { label: "With vehicles", value: counts.withVehicles, note: "inside now" },
+          { label: "Overnight", value: counts.overnight, note: "inside since an earlier day" },
           { label: "Checked in", value: counts.checkedInToday, note: "today" },
           { label: "Checked out", value: counts.checkedOutToday, note: "today" },
           { label: "Denied", value: counts.denied, note: "today" },
@@ -213,14 +241,47 @@ export function VisitorsTab({
             note: "past their time",
             alert: counts.overstaying > 0,
           },
+          { label: "Parking used", value: counts.parked, note: "places" },
+          { label: "Parking free", value: counts.parkingFree, note: "places" },
         ]}
       />
 
       <section aria-label="Visitor list" className={opsPanel}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold">Visitors</h2>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
-            {FILTERS.map((f) => (
+          <div role="group" aria-label="Show as" className="flex gap-1">
+            {(Object.keys(VIEWS) as Array<keyof typeof VIEWS>).map((id) => (
+              <Button
+                key={id}
+                type="button"
+                size="sm"
+                variant={id === view ? "default" : "outline"}
+                aria-pressed={id === view}
+                onClick={() => setView(id)}
+              >
+                {VIEWS[id]}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <select
+            aria-label="Meeting"
+            className={`${opsSelect} max-w-56`}
+            value={host}
+            onChange={(e) => setHost(e.target.value)}
+          >
+            <option value="">Meeting anyone</option>
+            {hosts.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+          <div
+            className={`flex-wrap gap-1.5 ${view === "calendar" ? "hidden" : "flex"}`}
+            role="group"
+            aria-label="Filter by status"
+          >
+            {(Object.keys(FILTERS) as Filter[]).map((f) => (
               <button
                 key={f}
                 type="button"
@@ -232,27 +293,54 @@ export function VisitorsTab({
                     : "border-border text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {f === "all" ? "All" : STATUS_LABEL[f]}
+                {FILTERS[f]}
               </button>
             ))}
           </div>
         </div>
 
-        {rows.length === 0 ? (
+        {view === "calendar" ? (
+          <VisitCalendar
+            visitors={visitors.filter(isHost)}
+            timeZone={timeZone}
+            now={now}
+            onOpen={(v) => {
+              setFilter("all");
+              setFind(v.id);
+              setView("list");
+            }}
+          />
+        ) : rows.length === 0 ? (
           <div className="py-10 text-center">
             <UserRound className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
             <p className="mt-2 text-sm text-muted-foreground">
               {visitors.length > 0
                 ? "No visitor matches this filter."
                 : facilities.length === 0
-                  ? "Add a location first, then register visitors."
-                  : "No visitors registered yet."}
+                  ? "Add a location first."
+                  : "No visitors yet. They appear here once they register with your link or QR code."}
             </p>
           </div>
+        ) : view === "table" ? (
+          <VisitorTable
+            rows={rows.slice(0, limit)}
+            now={now}
+            siteName={(v) => facilities.find((f) => f.id === v.facilityId)?.name ?? ""}
+            passOf={(v) => registrations.find((r) => r.id === v.id)?.pass_number ?? ""}
+            contactOf={(v) =>
+              canSeeContact
+                ? [v.phone, registrations.find((r) => r.id === v.id)?.email]
+                    .filter(Boolean)
+                    .join(", ")
+                : `••••••${v.phone.slice(-4)}`
+            }
+          />
         ) : (
           <ul className="mt-3 divide-y divide-border">
             {rows.slice(0, limit).map((v) => {
               const seen = vehicleSeen(v);
+              const state = visitState(v, now);
+              const parking = parkingText(v);
               const online = registrations.find((r) => r.id === v.id);
               return (
                 <li
@@ -288,10 +376,10 @@ export function VisitorsTab({
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
-                    {(v.needsParking || online?.id_type) && (
+                    {(parking || online?.id_type) && (
                       <p className="break-words text-xs text-muted-foreground">
                         {[
-                          v.needsParking && "Needs parking",
+                          parking,
                           online?.id_type && `Bringing ${online.id_type}`,
                           canSeeContact && online?.email,
                         ]
@@ -303,12 +391,12 @@ export function VisitorsTab({
                   <div>
                     <p
                       className={
-                        isOverstaying(v) || v.status === "denied"
+                        state === "overstaying" || state === "denied"
                           ? "font-medium text-orange-700 dark:text-orange-300"
                           : "font-medium"
                       }
                     >
-                      {isOverstaying(v) ? "Overstaying" : STATUS_LABEL[v.status]}
+                      {STATE_LABEL[state]}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {v.status === "denied"
@@ -317,6 +405,11 @@ export function VisitorsTab({
                           ? `in ${opsTime(v.checkInAt)}${v.checkOutAt ? `, out ${opsTime(v.checkOutAt)}` : ""}`
                           : `due ${opsTime(v.expectedAt)}`}
                     </p>
+                    {state === "waiting" && (
+                      <p className="text-xs text-muted-foreground">
+                        waiting {durationText(waitingMs(v, now))}
+                      </p>
+                    )}
                     {v.leaveAt && (v.status === "expected" || v.status === "inside") && (
                       <p className="text-xs text-muted-foreground">
                         leaves by{" "}
@@ -328,12 +421,27 @@ export function VisitorsTab({
                   <div className="flex flex-wrap gap-2 md:justify-end">
                     {v.status === "expected" && (
                       <>
+                        {!v.arrivedAt && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              void report(
+                                changeVisitor(v.id, (x) => markArrived(x)),
+                                `${v.name} is waiting at the gate`,
+                              )
+                            }
+                          >
+                            Arrived
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           size="sm"
                           onClick={() =>
                             void report(
-                              changeVisitor(v.id, (x) => checkInVisitor(x, blacklist)),
+                              changeVisitor(v.id, (x) => letIn(x)),
                               `${v.name} checked in`,
                             )
                           }
@@ -388,7 +496,7 @@ export function VisitorsTab({
             })}
           </ul>
         )}
-        {rows.length > limit && (
+        {view !== "calendar" && rows.length > limit && (
           <Button type="button" variant="ghost" size="sm" onClick={() => setLimit(limit + PAGE)}>
             Show more ({rows.length - limit})
           </Button>
@@ -418,7 +526,6 @@ export function VisitorsTab({
           }}
         />
       )}
-      <AddVisitorDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
       <ReasonDialog
         title="Deny entry"
         name={denying?.name}
@@ -431,132 +538,5 @@ export function VisitorsTab({
         }
       />
     </div>
-  );
-}
-
-function AddVisitorDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const { addVisitor } = useSiteOps();
-  const db = useRecordsDb();
-  const { facilities, selectedFacility } = useFacilities();
-  const [chosenSite, setChosenSite] = useState("");
-  // A real location comes first, so a real visitor is not filed under a sample.
-  const siteId =
-    chosenSite ||
-    (selectedFacility ?? facilities.find((f) => !isDemoSite(f)) ?? facilities[0])?.id ||
-    "";
-  const isSample = isDemoSite({ id: siteId });
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const text = (name: string) => String(form.get(name) ?? "");
-    const when = text("expectedAt");
-    const problem = await addVisitor({
-      name: text("name"),
-      phone: text("phone"),
-      company: text("company"),
-      purpose: text("purpose"),
-      host: text("host"),
-      vehicleNumber: text("vehicleNumber"),
-      facilityId: text("facilityId"),
-      visitorType: text("visitorType") as VisitorType,
-      expectedAt: (when ? new Date(when) : new Date()).toISOString(),
-    });
-    setError(problem);
-    if (!problem) onOpenChange(false);
-  }
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setError(null);
-        setChosenSite("");
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Register visitor</DialogTitle>
-          <DialogDescription>
-            {isSample
-              ? "Sample location: this visitor stays in this browser and is removed with the demo data."
-              : db
-                ? `These details are saved in ${db.name}.`
-                : "Details are saved in this browser only, until Google Sheets is connected."}
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(
-              [
-                ["name", "Visitor name", "text", true],
-                ["phone", "Mobile number", "tel", true],
-                ["company", "Company", "text", false],
-                ["host", "Meeting", "text", true],
-                ["purpose", "Purpose", "text", true],
-                ["vehicleNumber", "Vehicle number", "text", false],
-              ] as const
-            ).map(([name, label, type, required]) => (
-              <div key={name} className="space-y-1">
-                <Label htmlFor={`visitor-${name}`}>
-                  {label}
-                  {!required && (
-                    <span className="font-normal text-muted-foreground"> (optional)</span>
-                  )}
-                </Label>
-                <Input id={`visitor-${name}`} name={name} type={type} required={required} />
-              </div>
-            ))}
-            <div className="space-y-1">
-              <Label htmlFor="visitor-type">Type of visitor</Label>
-              <select id="visitor-type" name="visitorType" className={opsSelect}>
-                {VISITOR_TYPES.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="visitor-site">Location</Label>
-              <select
-                id="visitor-site"
-                name="facilityId"
-                className={opsSelect}
-                value={siteId}
-                onChange={(e) => setChosenSite(e.target.value)}
-              >
-                {facilities.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="visitor-when">
-                Expected at
-                <span className="font-normal text-muted-foreground"> (empty means now)</span>
-              </Label>
-              <Input id="visitor-when" name="expectedAt" type="datetime-local" />
-            </div>
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <Button type="submit" className="w-full">
-            Register visitor
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

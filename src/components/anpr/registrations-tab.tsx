@@ -1,22 +1,10 @@
-import { Copy, QrCode } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useAuth } from "@/lib/anpr/auth-context";
-import { isDemoSite } from "@/lib/anpr/demo-sites";
 import { useFacilities } from "@/lib/anpr/facility-context";
-import { useRecordsDb } from "@/lib/anpr/records-db";
 import {
   PERSON_LABEL,
-  registrationLink,
   visitorAppUrl,
   type Registration,
   type RegistrationDetails,
@@ -24,8 +12,8 @@ import {
 import { useRegistrations } from "@/lib/anpr/registrations-context";
 
 import { opsPanel, opsTime, PageHeader } from "./ops-ui";
-import { QrImage } from "./qr-image";
 import { ReasonDialog } from "./reason-dialog";
+import { RegistrationLinks } from "./registration-links";
 
 type Filter = "waiting" | "approved" | "refused";
 const FILTERS: Record<Filter, string> = {
@@ -42,7 +30,6 @@ export function RegistrationsTab() {
   const { facilities, selectedFacility } = useFacilities();
   const [filter, setFilter] = useState<Filter>("waiting");
   const [refusing, setRefusing] = useState<Registration | null>(null);
-  const gate = useRecordsDb()?.gate;
   const here = registrations.filter(
     (r) =>
       r.person_type !== "visitor" && (!selectedFacility || r.facility_id === selectedFacility.id),
@@ -75,7 +62,7 @@ export function RegistrationsTab() {
           {loadError}
         </p>
       )}
-      <Links />
+      <RegistrationLinks />
       <section aria-label="Registrations" className={opsPanel}>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
           {(Object.keys(FILTERS) as Filter[]).map((f) => (
@@ -171,134 +158,5 @@ function Details({ d }: { d: RegistrationDetails }) {
         {d.host && ` · ${d.purpose}, meeting ${d.host}`}
       </p>
     </>
-  );
-}
-
-function Links() {
-  const gate = useRecordsDb()?.gate;
-  const { facilities } = useFacilities();
-  const isAdmin = useAuth().hasPermission("settings:manage");
-  const [links, setLinks] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [qr, setQr] = useState<{ name: string; link: string } | null>(null);
-
-  const ask = useCallback(
-    async (action: string, body: Record<string, unknown> = {}) => {
-      if (!gate) return;
-      try {
-        setLinks((await gate.send(action, body)) as Record<string, string>);
-        setError(null);
-      } catch (e) {
-        setError((e as Error).message);
-      }
-    },
-    [gate],
-  );
-  useEffect(() => void ask("registrationLinks"), [ask]);
-
-  if (!gate) return null;
-  const sites = facilities.filter((f) => !isDemoSite(f));
-  return (
-    <section aria-label="Links to share" className={opsPanel}>
-      <h2 className="text-base font-semibold">Links to share</h2>
-      <p className="text-sm text-muted-foreground">
-        Send the link before the visit, or let people scan the QR code with their phone. Anyone who
-        has it can register for that location.
-      </p>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      {sites.length === 0 && <p className="mt-3 text-sm">Add a location first.</p>}
-      <ul className="mt-2 divide-y divide-border">
-        {sites.map((f) => {
-          const code = links[f.id];
-          const linkFor = (view: "web" | "mobile") =>
-            code && registrationLink(visitorAppUrl(view), gate.linkAddress, code);
-          const link = linkFor("web");
-          const phoneLink = linkFor("mobile");
-          return (
-            <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <span className="font-medium">{f.name}</span>
-              <span className="flex flex-wrap gap-2">
-                {link && phoneLink && (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        navigator.clipboard.writeText(link).then(
-                          () => toast.success("Link copied"),
-                          () => toast.error("Could not copy. Use the QR code"),
-                        )
-                      }
-                    >
-                      <Copy className="size-4" aria-hidden="true" />
-                      Copy link
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setQr({ name: f.name, link: phoneLink })}
-                    >
-                      <QrCode className="size-4" aria-hidden="true" />
-                      QR code
-                    </Button>
-                  </>
-                )}
-                {isAdmin ? (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={code ? "ghost" : "default"}
-                      onClick={() =>
-                        void ask("setRegistrationLink", { facility_id: f.id, on: true })
-                      }
-                    >
-                      {code ? "Replace link" : "Create link"}
-                    </Button>
-                    {code && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          void ask("setRegistrationLink", { facility_id: f.id, on: false })
-                        }
-                      >
-                        Switch off
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  !code && (
-                    <span className="text-sm text-muted-foreground">No link yet. Ask an admin</span>
-                  )
-                )}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      <Dialog open={qr !== null} onOpenChange={(open) => !open && setQr(null)}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{qr?.name}</DialogTitle>
-            <DialogDescription>Scan to register before you arrive.</DialogDescription>
-          </DialogHeader>
-          {qr && (
-            <QrImage
-              text={qr.link}
-              alt="QR code for the registration link"
-              className="w-full max-w-72"
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-    </section>
   );
 }

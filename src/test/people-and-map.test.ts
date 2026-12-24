@@ -26,11 +26,11 @@ import {
   registerVisitor,
   reviewKyc,
   startKyc,
-  visitorCounts,
   visitorIncidents,
   type VisitorRecord,
   type VisitorResult,
 } from "@/lib/anpr/visitor-engine";
+import { visitorCounts } from "@/lib/anpr/visit-tracking";
 
 const NOW = new Date("2026-12-23T08:30:00.000Z"); // 14:00 in India
 const TZ = "Asia/Kolkata";

@@ -50,6 +50,8 @@ export interface ManufacturingFacility {
   locationType: LocationType;
   locations: FacilityLocation[];
   videoSources: VideoSourceConfig[];
+  /** Parking places for visitors, numbered from 1. */
+  visitorParking?: number;
   createdAt: string;
   updatedAt: string;
 }

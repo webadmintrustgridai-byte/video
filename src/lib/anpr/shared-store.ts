@@ -100,6 +100,7 @@ export const visitorToRow = (v: VisitorRecord) => ({
   kyc_note: v.kyc.note,
   created_at: v.createdAt,
   visitor_type: v.visitorType ?? null,
+  arrived_at: v.arrivedAt ?? null,
 });
 
 export const rowToVisitor = (r: Row): VisitorRecord => ({
@@ -128,6 +129,8 @@ export const rowToVisitor = (r: Row): VisitorRecord => ({
   createdAt: time(r["created_at"]) ?? "",
   version: Number(r["version"]),
   visitorType: (r["visitor_type"] as VisitorType | null) ?? undefined,
+  ...(r["arrived_at"] ? { arrivedAt: time(r["arrived_at"]) } : {}),
+  ...(r["parking_slot"] ? { parkingSlot: Number(r["parking_slot"]) } : {}),
   ...(r["leave_at"] ? { leaveAt: time(r["leave_at"]) } : {}),
   ...(r["parking"] === true || r["parking"] === "yes" ? { needsParking: true } : {}),
   ...(r["registration_id"] || text(r["id"]).startsWith("reg-") ? { registeredOnline: true } : {}),

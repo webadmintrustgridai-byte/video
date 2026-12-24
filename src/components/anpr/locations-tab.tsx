@@ -328,6 +328,39 @@ function LocationStructure({
           </>
         )}
       </p>
+      <form
+        key={`${facility.id}-${facility.visitorParking ?? 0}`}
+        className="mt-3 flex flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const places = Number(new FormData(event.currentTarget).get("places"));
+          void onSave({
+            ...facility,
+            visitorParking: places,
+            updatedAt: new Date().toISOString(),
+          });
+        }}
+      >
+        <div className="space-y-1">
+          <Label htmlFor="visitor-parking">Parking places for visitors</Label>
+          <Input
+            id="visitor-parking"
+            name="places"
+            type="number"
+            min={0}
+            max={500}
+            required
+            disabled={!canManage}
+            defaultValue={facility.visitorParking ?? 0}
+            className="w-32"
+          />
+        </div>
+        {canManage && (
+          <Button type="submit" variant="outline">
+            Save places
+          </Button>
+        )}
+      </form>
       <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {zones
           .filter((zone) => zone.id || zone.cameras.length > 0)

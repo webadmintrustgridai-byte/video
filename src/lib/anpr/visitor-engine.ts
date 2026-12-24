@@ -60,6 +60,10 @@ export interface VisitorRecord {
   /** When they plan to leave, if they said so. */
   leaveAt?: string | null;
   needsParking?: boolean;
+  /** The place they were given at check-in. It is free again once they leave. */
+  parkingSlot?: number;
+  /** When they reached the gate. Until check-in they are waiting. */
+  arrivedAt?: string | null;
   /** Made from a registration, not typed in by staff. */
   registeredOnline?: boolean;
 }
@@ -156,7 +160,19 @@ export function checkInVisitor(
   if (listed) {
     return { ok: false, error: `Vehicle ${visitor.vehicleNumber} is on the watchlist` };
   }
-  return { ok: true, visitor: { ...visitor, status: "inside", checkInAt: now.toISOString() } };
+  const at = now.toISOString();
+  return {
+    ok: true,
+    visitor: { ...visitor, status: "inside", arrivedAt: visitor.arrivedAt ?? at, checkInAt: at },
+  };
+}
+
+/** The visitor is at the gate. From now until check-in counts as waiting. */
+export function markArrived(visitor: VisitorRecord, now = new Date()): VisitorResult {
+  if (visitor.status !== "expected" || visitor.arrivedAt) {
+    return { ok: false, error: `${visitor.name} already arrived` };
+  }
+  return { ok: true, visitor: { ...visitor, arrivedAt: now.toISOString() } };
 }
 
 export function checkOutVisitor(visitor: VisitorRecord, now = new Date()): VisitorResult {
@@ -234,19 +250,6 @@ export function stayEnds(v: VisitorRecord): number {
 
 export const isOverstaying = (v: VisitorRecord, now = Date.now()) =>
   v.status === "inside" && now > stayEnds(v);
-
-export function visitorCounts(visitors: VisitorRecord[], timeZone: string, now = new Date()) {
-  const today = localDayHour(now.toISOString(), timeZone).day;
-  const isToday = (iso: string | null) => iso !== null && localDayHour(iso, timeZone).day === today;
-  return {
-    expected: visitors.filter((v) => v.status === "expected").length,
-    inside: visitors.filter((v) => v.status === "inside").length,
-    checkedInToday: visitors.filter((v) => isToday(v.checkInAt)).length,
-    checkedOutToday: visitors.filter((v) => isToday(v.checkOutAt)).length,
-    denied: visitors.filter((v) => v.status === "denied" && isToday(v.expectedAt)).length,
-    overstaying: visitors.filter((v) => isOverstaying(v, now.getTime())).length,
-  };
-}
 
 /** Check-ins by weekday and hour. */
 export function visitorWeekMatrix(visitors: VisitorRecord[], timeZone: string): number[][] {
@@ -363,17 +366,37 @@ export function demoVisitors(facilityIds: string[], now = new Date()): VisitorRe
         createdAt: when,
       };
     };
+    const later = (ms: number) => at(-ms);
     const current = [
-      make(0, "inside", "id_seen", 1.5 * hour, null),
+      {
+        ...make(0, "inside", "id_seen", 1.5 * hour, null),
+        arrivedAt: at(1.6 * hour),
+        leaveAt: later(2.5 * hour),
+        needsParking: true,
+        parkingSlot: 1,
+      },
       make(1, "inside", f === 0 ? "not_started" : "pending", 0.7 * hour, null),
       make(2, f === 0 ? "inside" : "left", "id_seen", 9 * hour, f === 0 ? null : 5 * hour),
-      make(3, "expected", "pending", null, null),
+      { ...make(3, "expected", "pending", null, null), arrivedAt: at(0.2 * hour) },
       make(4, "denied", "rejected", null, null),
     ];
+    // Hours from now until they come, and how long they stay.
+    const booked = [
+      [20, 3],
+      [30, 14],
+      [50, 72],
+      [120, 2],
+    ].map(([start, stay], i): VisitorRecord => ({
+      ...make(40 + i, "expected", "not_started", null, null),
+      name: `Sample Visitor ${"FGHJ"[i]}`,
+      expectedAt: later(start! * hour),
+      leaveAt: later((start! + stay!) * hour),
+      needsParking: i < 2,
+    }));
     const history = Array.from({ length: 24 }, (_, i) => {
       const start = (Math.floor(i / 4) + 1) * 24 * hour + ((i * 7 + f * 3) % 9) * hour;
       return make(5 + i, "left", "id_seen", start, start - (1 + (i % 3)) * hour);
     });
-    return [...current, ...history];
+    return [...current, ...booked, ...history];
   });
 }

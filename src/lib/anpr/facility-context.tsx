@@ -88,6 +88,7 @@ function rowToFacility(row: Record<string, unknown>): ManufacturingFacility {
     videoSources: Array.isArray(row.video_sources)
       ? (row.video_sources as ManufacturingFacility["videoSources"])
       : [],
+    visitorParking: Number(row["visitor_parking"] ?? 0),
     createdAt: String(row.created_at ?? new Date().toISOString()),
     updatedAt: String(row.updated_at ?? new Date().toISOString()),
   };
@@ -113,6 +114,7 @@ export const facilityToRow = (facility: ManufacturingFacility) => ({
   location_type: facility.locationType,
   locations: facility.locations,
   video_sources: facility.videoSources,
+  visitor_parking: facility.visitorParking ?? 0,
   created_at: facility.createdAt,
   updated_at: facility.updatedAt,
 });

@@ -1,5 +1,5 @@
 /**
- * Gatewatch database in Google Sheets (v7.4.0)
+ * Gatewatch database in Google Sheets (v7.5.0)
  *
  * Tabs:
  *   VEHICLES             Known vehicles, tags and the watchlist
@@ -134,7 +134,7 @@ function doGet(e) {
     const action = (e && e.parameter && e.parameter.action) || "health";
     // Signed-in requests are sent as POST, so a session never appears in an address.
     if (signInIsOn_()) {
-      if (action === "health") return jsonResponse_({ ok: true, version: "7.4.0" });
+      if (action === "health") return jsonResponse_({ ok: true, version: "7.5.0" });
       throw new Error("Sign in again");
     }
     validateApiKey_(e && e.parameter && e.parameter.apiKey);
@@ -150,7 +150,7 @@ function answerRead_(action, params) {
     case "health":
       return jsonResponse_({
         ok: true,
-        version: "7.4.0",
+        version: "7.5.0",
         timestamp: new Date().toISOString(),
         cameraCount: readCameraRows_().length,
         alertCount: readAlertRows_().length,
@@ -786,9 +786,10 @@ const RECORD_TABLES = {
       "id", "facility_id", "name", "company_name", "category", "description", "status",
       "contact_name", "contact_email", "contact_phone", "country", "state", "city", "address",
       "latitude", "longitude", "location_type", "locations", "video_sources", "created_at", "updated_at",
+      "visitor_parking",
     ],
     json: ["locations", "video_sources"],
-    numbers: ["latitude", "longitude"],
+    numbers: ["latitude", "longitude", "visitor_parking"],
   },
   crowd_zones: {
     tab: "CROWD_ZONES",
@@ -810,10 +811,10 @@ const RECORD_TABLES = {
       "kyc_id_last4", "kyc_consent_at", "kyc_reviewed_by", "kyc_reviewed_at", "kyc_note", "created_at",
       "version", "visitor_type",
       "host_approval", // Not used any more. Kept so the columns after it stay in place
-      "leave_at", "parking",
+      "leave_at", "parking", "arrived_at", "parking_slot",
     ],
     json: [],
-    numbers: ["version"],
+    numbers: ["version", "parking_slot"],
   },
   registrations: {
     tab: "REGISTRATIONS",
@@ -919,6 +920,8 @@ function sameText_(a, b) {
 
 function checkFacility_(row, all) {
   if (!String(row.name || "").trim()) throw new Error("Enter a location name");
+  const places = Number(row.visitor_parking || 0);
+  if (places !== Math.floor(places) || places < 0 || places > 500) throw new Error("Enter 0 to 500 parking places");
   all.forEach(function (other) {
     if (other.id !== row.id && (sameText_(other.facility_id, row.facility_id) || sameText_(other.name, row.name))) {
       throw new Error("A location with this ID or name already exists");
@@ -964,6 +967,11 @@ function checkVisitorChange_(before, after, all) {
   const now = new Date().toISOString();
   after.created_at = before.created_at;
   after.visitor_type = before.visitor_type;
+  after.leave_at = before.leave_at || null;
+  after.parking = before.parking || null;
+  after.parking_slot = before.parking_slot || null;
+  // The first press of Arrived counts, with the time of this script.
+  after.arrived_at = before.arrived_at || (after.arrived_at && before.status === "expected" ? now : null);
   after.check_in_at = before.check_in_at;
   after.check_out_at = before.check_out_at;
 
@@ -973,6 +981,8 @@ function checkVisitorChange_(before, after, all) {
       if (after.kyc_status === "rejected") throw new Error("The ID was rejected. Check it again before check-in");
       if (onWatchlist_(after.vehicle_number)) throw new Error("This vehicle is on the watchlist");
       after.check_in_at = now;
+      after.arrived_at = after.arrived_at || now;
+      after.parking_slot = freeParking_(after, all);
     } else if (step === "inside>left") {
       after.check_out_at = now;
     } else if (step === "expected>denied") {
@@ -1000,6 +1010,18 @@ function checkVisitorChange_(before, after, all) {
     after.kyc_reviewed_at = before.kyc_reviewed_at;
   }
   checkVisitorDetails_(after, all);
+}
+
+/** The lowest free parking place at the location, or null when none is needed or left. */
+function freeParking_(visit, all) {
+  if (visit.parking !== "yes" || !visit.vehicle_number) return null;
+  const site = readRecords_(RECORD_TABLES.manufacturing_facilities).find(function (f) { return f.id === visit.facility_id; });
+  const taken = all.filter(function (v) { return v.status === "inside" && v.facility_id === visit.facility_id; })
+    .map(function (v) { return v.parking_slot; });
+  for (let place = 1; place <= Number((site && site.visitor_parking) || 0); place++) {
+    if (taken.indexOf(place) === -1) return place;
+  }
+  return null;
 }
 
 function handleListRecords_(names) {
@@ -1047,6 +1069,8 @@ function handleAddRecords_(name, rows) {
       if (name === "visitors") {
         checkVisitorDetails_(row, all);
         row.version = 1;
+        row.arrived_at = null;
+        row.parking_slot = null;
       }
       known[row.id] = true;
       all.push(row);
@@ -1667,7 +1691,7 @@ const ACTION_ROLE = {
   listRegistrations: "security_operator",
   gateRegistration: "security_operator",
   reviewRegistration: "security_supervisor",
-  registrationLinks: "security_supervisor",
+  registrationLinks: "security_operator",
   deleteVehicle: "security_supervisor",
   syncVehicleMaster: "security_supervisor",
   syncBlacklist: "security_supervisor",

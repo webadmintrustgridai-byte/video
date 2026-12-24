@@ -191,6 +191,57 @@ describe("registering before arrival", () => {
   });
 });
 
+describe("waiting and parking", () => {
+  const change = (row: Row, changes: Row) =>
+    post("updateRecord", {
+      session: admin,
+      table: "visitors",
+      id: row["id"],
+      version: row["version"],
+      changes,
+    });
+  const visitOf = (phone: string) => visits().find((v) => v["phone"] === phone)!;
+  const places = (visitor_parking: unknown) =>
+    post("updateRecord", {
+      session: admin,
+      table: "manufacturing_facilities",
+      id: "site-a",
+      changes: { visitor_parking },
+    });
+  const comeByCar = (phone: string) =>
+    expect(post("register", visitor({ phone, parking: "yes" })).ok).toBe(true);
+
+  it("keeps the first arrival time, set by the script", () => {
+    const answer = post("register", visitor());
+    change(visitOf("9876543210"), { arrived_at: "2020-01-01T00:00:00.000Z" });
+    const first = String(visitOf("9876543210")["arrived_at"]);
+    expect(Date.now() - Date.parse(first)).toBeLessThan(60_000);
+    change(visitOf("9876543210"), { arrived_at: null });
+    expect(visitOf("9876543210")["arrived_at"]).toBe(first);
+    // The visitor correcting the form while waiting does not lose the place in the queue.
+    const own = { phone: "9876543210", pass: answer.data?.["pass_number"] };
+    const { person } = visitor({ purpose: "Repairs" });
+    expect(post("changeMyRegistration", { ...own, person }).ok).toBe(true);
+    expect(visitOf("9876543210")).toMatchObject({ arrived_at: first, purpose: "Repairs" });
+  });
+
+  it("gives each car the lowest free place and frees it when they leave", () => {
+    expect(places(2).ok).toBe(true);
+    const phones = ["9876500011", "9876500012", "9876500013"];
+    phones.forEach(comeByCar);
+    const enter = (phone: string) =>
+      change(visitOf(phone), { status: "inside", parking_slot: 9 }).data?.["parking_slot"];
+    expect(phones.map(enter)).toEqual([1, 2, null]);
+    change(visitOf(phones[0]!), { status: "left" });
+    comeByCar("9876500014");
+    expect(enter("9876500014")).toBe(1);
+  });
+
+  it("refuses a wrong number of places", () => {
+    for (const wrong of [-1, 1.5, 501, "many"]) expect(places(wrong).error).toMatch(/0 to 500/);
+  });
+});
+
 describe("keeping it safe", () => {
   it("shows nothing about others and limits guesses", () => {
     post("register", contractor());
@@ -229,7 +280,11 @@ describe("keeping it safe", () => {
     expect(listed(other).registrations).toHaveLength(0);
     expect(review({ session: other }).error).toBe("This location is not assigned to you");
     const guard = addStaff("security_operator", ["site-a"]);
-    expect(post("registrationLinks", { session: guard }).error).toMatch(/role does not allow/);
+    post("setRegistrationLink", { session: admin, facility_id: "site-b", on: true });
+    // A guard shows the QR code of the own location, but cannot make a new link.
+    expect(post("registrationLinks", { session: guard }).data).toEqual({ "site-a": link });
+    const change2 = { session: guard, facility_id: "site-a", on: true };
+    expect(post("setRegistrationLink", change2).error).toMatch(/role does not allow/);
     const change = { table: "registrations", id: only()["id"], changes: { status: "approved" } };
     expect(post("updateRecord", { session: admin, ...change }).error).toMatch(/with the form/);
   });

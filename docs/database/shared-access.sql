@@ -45,6 +45,8 @@ create table if not exists public.manufacturing_facilities (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.manufacturing_facilities add column if not exists visitor_parking integer
+  not null default 0 check (visitor_parking between 0 and 500);
 create unique index if not exists idx_manufacturing_facilities_name
   on public.manufacturing_facilities (lower(name));
 
@@ -207,6 +209,14 @@ create table if not exists public.visitors (
 );
 create unique index if not exists visitors_one_open_visit
   on public.visitors (phone) where status in ('expected', 'inside');
+-- When they plan to leave, and if they asked for a parking place.
+alter table public.visitors add column if not exists leave_at timestamptz;
+alter table public.visitors add column if not exists parking boolean not null default false;
+-- When they reached the gate, and the parking place they were given at check-in.
+alter table public.visitors add column if not exists arrived_at timestamptz;
+alter table public.visitors add column if not exists parking_slot integer;
+create unique index if not exists visitors_one_per_parking_place
+  on public.visitors (facility_id, parking_slot) where status = 'inside';
 create index if not exists visitors_facility_time on public.visitors (facility_id, created_at desc);
 
 -- The same rules as the app, so they still hold if someone bypasses the screens.
@@ -230,6 +240,8 @@ begin
     new.version := 1;
     if not public.is_admin() then
       new.created_at := now();
+      new.arrived_at := null;
+      new.parking_slot := null;
       if new.status <> 'expected' or new.kyc_status <> 'not_started' then
         raise exception 'A new visitor must start as expected, with no ID check';
       end if;
@@ -245,6 +257,10 @@ begin
   new.created_at := old.created_at;
   new.check_in_at := old.check_in_at;
   new.check_out_at := old.check_out_at;
+  new.parking_slot := old.parking_slot;
+  -- The first press of Arrived counts, with the time of this database.
+  new.arrived_at := coalesce(old.arrived_at,
+    case when new.arrived_at is not null and old.status = 'expected' then now() end);
 
   if new.status <> old.status then
     if old.status = 'expected' and new.status = 'inside' then
@@ -258,6 +274,15 @@ begin
         if listed then raise exception 'This vehicle is on the watchlist'; end if;
       end if;
       new.check_in_at := now();
+      new.arrived_at := coalesce(new.arrived_at, now());
+      if new.parking and new.vehicle_number <> '' then
+        -- One at a time, so two gates cannot give away the same place.
+        perform pg_advisory_xact_lock(hashtext('parking-' || new.facility_id));
+        select min(place) into new.parking_slot
+        from public.manufacturing_facilities f, generate_series(1, f.visitor_parking) place
+        where f.id = new.facility_id and not exists (select 1 from public.visitors v
+          where v.facility_id = f.id and v.status = 'inside' and v.parking_slot = place);
+      end if;
     elsif old.status = 'inside' and new.status = 'left' then
       new.check_out_at := now();
     elsif old.status = 'expected' and new.status = 'denied' then
@@ -444,9 +469,6 @@ create policy "Read own locations" on public.registrations for select to authent
   using (public.can_access_location(facility_id));
 
 alter table public.visitors add column if not exists visitor_type text;
--- When they plan to leave, and if they asked for a parking place.
-alter table public.visitors add column if not exists leave_at timestamptz;
-alter table public.visitors add column if not exists parking boolean not null default false;
 alter table public.visitors add column if not exists registration_id uuid
   references public.registrations(id) on delete set null;
 
@@ -460,6 +482,8 @@ begin
     else
       new.registration_id := old.registration_id;
       new.visitor_type := old.visitor_type;
+      new.leave_at := old.leave_at;
+      new.parking := old.parking;
     end if;
   end if;
   return new;
@@ -788,8 +812,8 @@ declare
 begin
   if not coalesce(public.is_admin()
       or (public.is_supervisor()
-        and action in ('reviewRegistration', 'registrationLinks'))
-      or (public.is_staff() and action in ('listRegistrations', 'gateRegistration')), false) then
+        and action = 'reviewRegistration')
+      or (public.is_staff() and action in ('listRegistrations', 'gateRegistration', 'registrationLinks')), false) then
     raise exception 'You do not have permission to do this';
   end if;
 

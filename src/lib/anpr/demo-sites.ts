@@ -46,6 +46,7 @@ export function withDemoSites(
       locationType: "Both",
       locations: [],
       videoSources: [],
+      visitorParking: 5,
       createdAt: now,
       updatedAt: now,
     };
