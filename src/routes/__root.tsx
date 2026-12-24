@@ -95,7 +95,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "description",
         content: "ISI security operations and vehicle intelligence dashboard.",
       },
-      { name: "author", content: "TrustGrid.ai · Gatewatch Security Operations" },
+      { name: "author", content: "TRUSTGRID.AI · Gatewatch Security Operations" },
       { name: "theme-color", content: "#00008b" },
       { property: "og:title", content: "Gatewatch | Vehicle Intelligence" },
       {

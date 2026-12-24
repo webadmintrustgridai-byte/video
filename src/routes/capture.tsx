@@ -7,7 +7,7 @@ import { PlatformProviders } from "@/components/anpr/platform-providers";
 export const Route = createFileRoute("/capture")({
   head: () => ({
     meta: [
-      { title: "Field Video Capture PWA | Gatewatch · TrustGrid.ai" },
+      { title: "Field Video Capture PWA | Gatewatch · TRUSTGRID.AI" },
       {
         name: "description",
         content:

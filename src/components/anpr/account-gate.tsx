@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { useAuth, useWhichApp, type StaffOrUserApp } from "@/lib/anpr/auth-context";
 import { useLeave } from "@/lib/anpr/login-context";
 
+import { TrustgridLogo } from "./app-brand";
 import { AppLoading } from "./app-loading";
 
 /**
@@ -49,9 +50,7 @@ function Frame({ title, text, children }: { title: string; text: string; childre
   return (
     <main className="flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
       <div className="w-full max-w-sm rounded-lg border border-border bg-card p-6">
-        <div className="inline-flex rounded-md border border-border bg-white px-2 py-1">
-          <img src="/trustgrid-logo.png" alt="TrustGrid.ai" className="h-7 w-auto object-contain" />
-        </div>
+        <TrustgridLogo />
         <h1 className="mt-4 text-xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{text}</p>
         <div className="mt-5">{children}</div>

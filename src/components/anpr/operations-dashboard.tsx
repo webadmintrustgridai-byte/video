@@ -157,7 +157,7 @@ import { SocVehiclesTab } from "./soc-vehicles-tab";
 import { SystemSettingsPanel } from "./system-settings-panel";
 import { DemoDataByDefault } from "./demo-data-bar";
 import { AccountDialog } from "./account-dialog";
-import { AppLogo } from "./app-brand";
+import { TrustgridLogo } from "./app-brand";
 import { OfflineBar } from "./pwa-bar";
 import { SharedDataNotice } from "./shared-data-notice";
 import { GuardHome } from "./guard-home";
@@ -1006,12 +1006,12 @@ export function OperationsDashboardContent({
       >
         <div className="flex h-14 items-center border-b border-sidebar-border px-4">
           <div className="flex items-center gap-2.5">
-            <AppLogo app={app} className="size-9" />
+            <TrustgridLogo className="h-7" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-primary">
                 {isClient ? "Gatewatch User" : "Gatewatch Admin"}
               </p>
-              <p className="truncate text-xs text-muted-foreground">by TrustGrid.ai</p>
+              <p className="truncate text-xs text-muted-foreground">by TRUSTGRID.AI</p>
             </div>
           </div>
         </div>
@@ -1092,13 +1092,10 @@ export function OperationsDashboardContent({
               </Button>
 
               <div className="flex items-center gap-2.5">
-                <div className="flex h-8 shrink-0 items-center justify-center rounded-md border border-border/70 bg-white px-2 py-0.5 shadow-2xs">
-                  <img
-                    src="/trustgrid-logo.png"
-                    alt="TrustGrid.ai"
-                    className="h-6 w-auto object-contain"
-                  />
-                </div>
+                {/* On a wide screen the menu beside this already shows it. */}
+                <span className="flex lg:hidden">
+                  <TrustgridLogo className="h-7" />
+                </span>
                 <div className="hidden sm:block">
                   <p className="text-sm font-bold text-primary">Gatewatch</p>
                   <p className="text-xs text-muted-foreground">

@@ -13,7 +13,7 @@ import {
 import { useState } from "react";
 
 import { AccountDialog } from "@/components/anpr/account-dialog";
-import { AppLogo } from "@/components/anpr/app-brand";
+import { TrustgridLogo } from "@/components/anpr/app-brand";
 import { DemoDataBar, DemoDataByDefault } from "@/components/anpr/demo-data-bar";
 import { GatewaySettingsPanel } from "@/components/anpr/gateway-settings-panel";
 import { AlertList, HomeTiles } from "@/components/anpr/guard-home";
@@ -134,7 +134,7 @@ function Screens() {
         className="sticky top-0 z-20 flex items-center gap-3 border-b border-border bg-card px-3 py-2"
         style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
       >
-        <AppLogo app="admin" className="size-9" />
+        <TrustgridLogo className="h-7" />
         <span className="font-semibold text-primary">Admin</span>
         <div className="ml-auto min-w-0">
           <LocationSelector />
