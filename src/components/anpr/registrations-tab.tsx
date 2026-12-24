@@ -51,7 +51,7 @@ export function RegistrationsTab() {
       />
       {isSample && (
         <p role="note" className={`${opsPanel} text-sm`}>
-          These are samples. To receive real registrations, connect Google Sheets and sign in.{" "}
+          Demo data is on.{" "}
           <a href={visitorAppUrl("web")} className="font-medium text-primary underline">
             Open the sample form
           </a>

@@ -48,12 +48,12 @@ export function DemoDataBar({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
       }`}
     >
       <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
-      <p className="min-w-60 flex-1">
+      <p className={`flex-1 ${isUserApp ? "min-w-60" : ""}`}>
         {active
           ? isUserApp
             ? "This is sample data for a sample client. No real camera, sensor or site is connected yet."
-            : "Demo data is on: sites, crowd counts and visitors marked Demo are samples. You can add your own records alongside them."
-          : "See this with sample sites, crowd counts and visitors. Your own records are not changed."}
+            : "Demo data is on"
+          : "Demo data is off"}
       </p>
       <Button
         type="button"

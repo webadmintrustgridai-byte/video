@@ -47,6 +47,11 @@ const STATUS: Record<string, { label: string; text: string }> = {
   denied: { label: "Visit closed", text: "Register again, or contact the company." },
 };
 
+const SAMPLE_PASS = {
+  label: "Not sent",
+  text: "To register for a visit, use the link or QR code of the location.",
+};
+
 const showDay = (day: string) =>
   new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { dateStyle: "medium" });
 const showTime = (iso: string) =>
@@ -162,12 +167,6 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
         }
       >
         <main className="space-y-5">
-          {isSample && (
-            <p role="note" className={`${opsPanel} text-sm`}>
-              This is a sample form. Nothing you enter is saved or sent. For a real visit, open the
-              link the company sent you.
-            </p>
-          )}
           {site && !problem && screen !== "pass" && !isChanging && (
             <div role="group" aria-label="Visitor login" className="grid grid-cols-2 gap-2">
               {(
@@ -200,6 +199,7 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
           ) : screen === "pass" && own ? (
             <Pass
               own={own}
+              isSample={isSample}
               onChange={() => {
                 setIsChanging(true);
                 setScreen("form");
@@ -558,14 +558,17 @@ function FindPass({ send, onFound }: { send: Send; onFound: (own: OwnRegistratio
 
 function Pass({
   own,
+  isSample,
   onChange,
   onLogOut,
 }: {
   own: OwnRegistration;
+  /** Made without a location's link, so no gate knows about it. */
+  isSample: boolean;
   onChange: () => void;
   onLogOut: () => void;
 }) {
-  const status = STATUS[own.status] ?? STATUS["waiting"]!;
+  const status = isSample ? SAMPLE_PASS : (STATUS[own.status] ?? STATUS["waiting"]!);
   const canChange = ["expected", "waiting", "approved", "refused"].includes(own.status);
   const lines = passLines(own);
 
@@ -573,7 +576,11 @@ function Pass({
     <>
       <div>
         <h1 className="text-2xl font-semibold">
-          {own.status === "expected" ? "You are registered" : "Your registration"}
+          {isSample
+            ? "Sample pass"
+            : own.status === "expected"
+              ? "You are registered"
+              : "Your registration"}
         </h1>
         <p className="text-muted-foreground">{status.text}</p>
       </div>

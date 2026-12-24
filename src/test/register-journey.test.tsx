@@ -204,9 +204,9 @@ describe("from the link to the gate", () => {
     expect(await screen.findByText(/\d{4}, .* to /)).not.toHaveTextContent(/^15 /);
   });
 
-  it("saves nothing from the sample form", async () => {
+  it("opens without a message, and marks a pass that was not sent", async () => {
     render(<RegisterPage />);
-    expect(screen.getByRole("note")).toHaveTextContent("sample form");
+    expect(screen.queryByRole("note")).toBeNull();
     press("Employee");
     type("Your name", "Sample Person");
     type("Mobile number", "9876543210");
@@ -218,6 +218,8 @@ describe("from the link to the gate", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
     press("Send for approval");
     await screen.findByText("GW-SMPL-PASS");
+    expect(screen.getByRole("heading", { name: "Sample pass" })).toBeInTheDocument();
+    expect(screen.getByText("Not sent")).toBeInTheDocument();
     expect(server.urls).toHaveLength(0);
   });
 

@@ -1023,7 +1023,7 @@ export function OperationsDashboardContent({
           </nav>
 
           <div
-            className={`rounded-lg border border-sidebar-border bg-sidebar-accent p-3 ${isClient ? "hidden" : ""}`}
+            className={`rounded-lg border border-sidebar-border bg-sidebar-accent p-3 ${isClient || !["apps_script", "apps_script_error"].includes(syncMode) ? "hidden" : ""}`}
           >
             <div className="flex items-center gap-2">
               <span
