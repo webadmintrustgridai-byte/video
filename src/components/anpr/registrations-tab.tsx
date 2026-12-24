@@ -1,5 +1,4 @@
 import { Copy, QrCode } from "lucide-react";
-import qrcode from "qrcode-generator";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -25,7 +24,9 @@ import {
 } from "@/lib/anpr/registration";
 import { useRegistrations } from "@/lib/anpr/registrations-context";
 
+import { HostsPanel } from "./hosts-panel";
 import { opsPanel, opsTime, PageHeader } from "./ops-ui";
+import { QrImage } from "./qr-image";
 import { ReasonDialog } from "./reason-dialog";
 
 type Filter = "waiting" | "approved" | "refused";
@@ -37,15 +38,20 @@ const FILTERS: Record<Filter, string> = {
 const inFilter = (r: Registration, filter: Filter) =>
   filter === "waiting" ? r.status === "waiting" || r.pending !== null : r.status === filter;
 
-/** Approving contractors and employees, and the link each location shares. */
+/** Visitors only when someone must agree, and not once the day of the visit has passed. */
+const needsAnswer = (r: Registration) =>
+  r.person_type !== "visitor" ||
+  (r.status !== "registered" &&
+    (r.status !== "waiting" || Date.parse(r.visit_at) > Date.now() - 86_400_000));
+
+/** Approving people before they come, the hosts, and the link each location shares. */
 export function RegistrationsTab() {
   const { registrations, isSample, loadError, review } = useRegistrations();
   const { facilities, selectedFacility } = useFacilities();
   const [filter, setFilter] = useState<Filter>("waiting");
   const [refusing, setRefusing] = useState<Registration | null>(null);
   const here = registrations.filter(
-    (r) =>
-      r.person_type !== "visitor" && (!selectedFacility || r.facility_id === selectedFacility.id),
+    (r) => needsAnswer(r) && (!selectedFacility || r.facility_id === selectedFacility.id),
   );
   const rows = here.filter((r) => inFilter(r, filter));
 
@@ -60,7 +66,7 @@ export function RegistrationsTab() {
     <div className="space-y-5" aria-label="Pre-registrations">
       <PageHeader
         title="Pre-registrations"
-        description="Contractors and employees who entered their vehicle before coming."
+        description="People who registered before coming and need approval."
       />
       {isSample && (
         <p role="note" className={`${opsPanel} text-sm`}>
@@ -76,6 +82,7 @@ export function RegistrationsTab() {
         </p>
       )}
       <Links />
+      <HostsPanel />
       <section aria-label="Registrations" className={opsPanel}>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
           {(Object.keys(FILTERS) as Filter[]).map((f) => (
@@ -109,7 +116,7 @@ export function RegistrationsTab() {
                   </p>
                   <p className="text-muted-foreground">
                     {[
-                      PERSON_LABEL[r.person_type],
+                      r.visitor_type || PERSON_LABEL[r.person_type],
                       r.phone,
                       facilities.find((f) => f.id === r.facility_id)?.name,
                       `pass ${r.pass_number}`,
@@ -118,7 +125,7 @@ export function RegistrationsTab() {
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
-                  <Details d={r} />
+                  {r.person_type === "visitor" ? <VisitDetails r={r} /> : <Details d={r} />}
                   {r.pending && filter === "waiting" && (
                     <div className="rounded-md border border-border p-2">
                       <p className="font-medium">Wants to change to</p>
@@ -154,6 +161,26 @@ export function RegistrationsTab() {
         onSubmit={(reason) => decide(refusing!, false, reason)}
       />
     </div>
+  );
+}
+
+function VisitDetails({ r }: { r: Registration }) {
+  return (
+    <>
+      <p>
+        <span className="font-medium">Meeting {r.host}</span> · {r.purpose}
+        {r.company && ` · ${r.company}`}
+        {r.vehicle_number && ` · ${r.vehicle_number}`}
+      </p>
+      <p className="text-muted-foreground">
+        Coming {opsTime(r.visit_at)}
+        {r.status !== "waiting"
+          ? r.reviewed_by && ` · answered by ${r.reviewed_by}`
+          : r.host_emailed === "yes"
+            ? " · host emailed, no answer yet"
+            : " · host not emailed, so ask them and answer here"}
+      </p>
+    </>
   );
 }
 
@@ -291,23 +318,15 @@ function Links() {
             <DialogTitle>{qr?.name}</DialogTitle>
             <DialogDescription>Scan to register before you arrive.</DialogDescription>
           </DialogHeader>
-          {qr && <QrImage text={qr.link} />}
+          {qr && (
+            <QrImage
+              text={qr.link}
+              alt="QR code for the registration link"
+              className="w-full max-w-72"
+            />
+          )}
         </DialogContent>
       </Dialog>
     </section>
-  );
-}
-
-function QrImage({ text }: { text: string }) {
-  const code = qrcode(0, "M");
-  code.addData(text);
-  code.make();
-  // White behind it in the dark theme too, or phones cannot read it.
-  return (
-    <img
-      src={code.createDataURL(8, 32)}
-      alt="QR code for the registration link"
-      className="mx-auto w-full max-w-72 rounded bg-white"
-    />
   );
 }

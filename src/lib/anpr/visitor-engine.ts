@@ -4,6 +4,7 @@ import { normalizePlateKey } from "./analytics-engine";
 import { WEEKDAYS, weekdayIndex } from "./crowd-engine";
 import type { ManufacturingFacility } from "./facility-types";
 import { localDayHour } from "./gate-counts";
+import { VISITOR_TYPES, type VisitorType } from "./registration";
 import type { BlacklistRecord } from "./registry-types";
 import type { EnterpriseIncidentRecord } from "./soc-engine";
 
@@ -63,6 +64,9 @@ export interface VisitorRecord {
   createdAt: string;
   /** Set by the shared database, to notice when two people edit at once. */
   version?: number;
+  visitorType?: VisitorType | undefined;
+  /** Set only by the Google Sheet, when the person being visited has to agree. */
+  hostApproval?: "waiting" | "approved" | "refused" | undefined;
 }
 
 export const EMPTY_KYC: KycRecord = {
@@ -93,6 +97,7 @@ export const visitorInputSchema = z.object({
     .transform((v) => v.toUpperCase()),
   facilityId: z.string().min(1, "Choose a location"),
   expectedAt: z.string().datetime(),
+  visitorType: z.enum(VISITOR_TYPES, { message: "Choose the type of visitor" }).default("Guest"),
 });
 export type VisitorInput = z.input<typeof visitorInputSchema>;
 
@@ -139,6 +144,9 @@ export function checkInVisitor(
 ): VisitorResult {
   if (visitor.status !== "expected") {
     return { ok: false, error: `${visitor.name} cannot check in: already ${visitor.status}` };
+  }
+  if (visitor.hostApproval === "waiting") {
+    return { ok: false, error: `${visitor.host} has not approved this visit yet` };
   }
   if (visitor.kyc.status === "rejected") {
     return {

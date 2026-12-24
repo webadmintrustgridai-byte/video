@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { AppRole, AppUser } from "./auth-types";
 import type { CrowdReading, CrowdZone } from "./crowd-engine";
+import type { VisitorType } from "./registration";
 import type { IdType, KycStatus, VisitorRecord, VisitorStatus } from "./visitor-engine";
 
 // Rows and rules are defined in docs/database/shared-access.sql.
@@ -98,6 +99,7 @@ export const visitorToRow = (v: VisitorRecord) => ({
   kyc_reviewed_at: v.kyc.reviewedAt,
   kyc_note: v.kyc.note,
   created_at: v.createdAt,
+  visitor_type: v.visitorType ?? null,
 });
 
 export const rowToVisitor = (r: Row): VisitorRecord => ({
@@ -125,6 +127,8 @@ export const rowToVisitor = (r: Row): VisitorRecord => ({
   },
   createdAt: time(r["created_at"]) ?? "",
   version: Number(r["version"]),
+  visitorType: (r["visitor_type"] as VisitorType | null) ?? undefined,
+  hostApproval: (r["host_approval"] as VisitorRecord["hostApproval"] | null) ?? undefined,
 });
 
 const DAY = 24 * 60 * 60_000;

@@ -1,6 +1,6 @@
 # Google Sheets as the Gatewatch database
 
-[`Code.gs`](./Code.gs) (v7.1.0) lets Gatewatch keep its records in a Google Sheet. No other server or database is needed.
+[`Code.gs`](./Code.gs) (v7.2.0) lets Gatewatch keep its records in a Google Sheet. No other server or database is needed.
 
 ## What goes in the sheet
 
@@ -16,6 +16,7 @@
 | `CROWD_COUNTS`        | People counts, newest 20,000 kept (needs sign-in)           |
 | `VISITORS`            | Visitors and their ID checks (needs sign-in)                |
 | `REGISTRATIONS`       | People who registered before coming (needs sign-in)         |
+| `HOSTS`               | Who visitors may meet, and their email (needs sign-in)      |
 | `STAFF`               | Who may sign in, their role and locations                   |
 
 Do not rename tabs or reorder columns.
@@ -32,6 +33,8 @@ Sample (demo) sites, zones and visitors are never sent to the sheet.
 6. When every link you use has the newest version of the app, go back to Apps Script, choose `createAdminCode` and press **Run**. The one-time code is in the **Execution log**.
 7. Open the Gatewatch Admin app. Enter the admin email (`FIRST_ADMIN_EMAIL` in the code) and type the one-time code, with its dashes, as the password. Then choose your own password.
 8. If this browser already has your own locations or visitors, press **Move to Google Sheets** in the message at the top.
+
+**Updating from an older version:** paste the new `Code.gs`, save, and run `initializeDatabase` once. Google asks for one new permission, to send email for you; the emails to hosts need it. Then choose **Manage deployments → Edit → New version**. New columns are added at the end of the tabs and existing rows are kept.
 
 **Step 6 switches sign-in on for everyone.** From then on, an older version of the app can no longer read or save anything in this sheet.
 
@@ -59,8 +62,20 @@ Visitors, contractors and employees fill in one form on their own phone, without
 1. Staff sign-in must be on, and the location must be in the sheet.
 2. The admin opens **Pre-registrations** and presses **Create link** for the location.
 3. Share the link, or show the QR code.
-4. Visitors go straight to the **Expected** list. A supervisor or admin approves contractors and employees under **Pre-registrations**, which adds the vehicle to `VEHICLES`.
-5. At the gate, the guard opens **Visitor Tracking** and types the vehicle or pass number.
+4. Visitors go straight to the **Expected** list, or wait for their host (see below). A supervisor or admin approves contractors and employees under **Pre-registrations**, which adds the vehicle to `VEHICLES`.
+5. At the gate, the guard opens **Visitor Tracking** and types the vehicle or pass number, or presses **Scan badge**.
+
+### Host approval
+
+1. The admin adds people under **Pre-registrations → Hosts**: name, email and location.
+2. When someone registers to meet that person, using the same full name, the host gets an email with a link to approve or reject the visit.
+3. Until then the visitor shows as **Waiting for host** and cannot be checked in.
+
+- A location without hosts does not ask for approval. Visitors that staff type in do not need it either.
+- If the name is not on the list, or the email could not be sent, a supervisor or admin answers under **Pre-registrations**. The visitor is not told that the name was not found.
+- The email comes from the Google account that owns the script. Google limits how many it may send each day; Gatewatch sends one host at most 20 an hour.
+- Anyone who has the link in the email can answer that visit, so hosts should not forward it.
+- Visitors are not sent a message. They see the answer when they open their pass again.
 
 - Anyone with the link can register for that location, so entries are not proof of who someone is. **Replace link** or **Switch off** stops the old link at once.
 - The form can only add a registration, or read and change one with its pass number and mobile number. Wrong tries and the number of registrations per hour are limited.
@@ -71,7 +86,7 @@ Visitors, contractors and employees fill in one form on their own phone, without
 ## Good to know
 
 - **Keep the spreadsheet private.** Anyone who can edit it can change the `STAFF` tab and read every record. Share the app, not the sheet.
-- Passwords are not stored, only a one-way code of them. Five wrong tries lock an account for 15 minutes. People are signed out after 12 hours. This is weaker than a dedicated sign-in service: there is no two-step check, and no email is sent.
+- Passwords are not stored, only a one-way code of them. Five wrong tries lock an account for 15 minutes. People are signed out after 12 hours. This is weaker than a dedicated sign-in service: there is no two-step check, and no email is sent about sign-ins.
 - The script checks the person and their role on every request. Hidden menus in the app are only for convenience.
 - _Anyone_ in step 4 is needed because the app calls the script without a Google login; sign-in is what keeps others out.
 - Locations, crowd counts, visitors and vehicles with a known owner are shared between computers. The watchlist, movements and alerts are saved to the sheet, but each browser shows only its own.

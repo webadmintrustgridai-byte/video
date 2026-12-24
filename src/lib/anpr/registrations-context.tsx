@@ -57,6 +57,8 @@ function samples(facilityId: string): Registration[] {
     pending: null,
     review_note: "",
     reviewed_by: "",
+    host_emailed: "",
+    visitor_type: "",
     created_at: new Date().toISOString(),
     version: 1,
     demo: true,
@@ -84,6 +86,22 @@ function samples(facilityId: string): Registration[] {
       vehicle_number: "TN00CD0000",
       work_from: day(0),
       work_until: day(60),
+    },
+    {
+      ...base,
+      id: "sample-3",
+      person_type: "visitor",
+      visitor_type: "Vendor",
+      pass_number: "GW-SMPL-4444",
+      name: "Sample Vendor",
+      company: "Sample Supplies",
+      host: "Sample Host",
+      purpose: "Meeting",
+      vehicle_type: "",
+      licence_last4: "",
+      licence_valid_until: "",
+      host_emailed: "no",
+      visit_at: new Date(Date.now() + 3 * 3_600_000).toISOString(),
     },
     { ...employee, pending: { ...employee, vehicle_number: "TN00GH0000", pending: null } as never },
   ];
@@ -145,7 +163,11 @@ export function RegistrationsProvider({ children }: { children: ReactNode }) {
       loadError,
       reload: async () => void (await Promise.all([reload(), reloadVisits()])),
       review: async (r, approve, note) => {
-        if (!r.demo) return send("reviewRegistration", r, { approve, note });
+        if (!r.demo) {
+          const error = await send("reviewRegistration", r, { approve, note });
+          if (r.person_type === "visitor") await reloadVisits();
+          return error;
+        }
         setSampleRows(
           shown.map((x) =>
             x.id !== r.id

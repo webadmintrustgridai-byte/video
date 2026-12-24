@@ -12,8 +12,7 @@ export const MENU_HELP: Record<SocPrimaryTab, string> = {
   operations: "Vehicles at the gates now: who came in, who left and who has stayed too long.",
   vehicles: "Look up one vehicle to see its visits, photos, videos and alerts.",
   visitors: "Register visitors, check them in and out, or refuse entry.",
-  registrations:
-    "Approve contractors and employees who entered their vehicle before coming, and share the link.",
+  registrations: "Approve people who registered before coming, list the hosts, and share the link.",
   kyc: "Record that an officer saw a visitor's ID. Only the last 4 characters are kept.",
   crowd: "Set people limits for areas, enter counts, and see where it is getting crowded.",
   analytics: "Charts of vehicle traffic, busy hours, vehicle types and reading accuracy.",

@@ -1,4 +1,4 @@
-import { Plus, RefreshCw, UserRound } from "lucide-react";
+import { Plus, QrCode, RefreshCw, UserRound } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -17,7 +17,13 @@ import { isDemoSite } from "@/lib/anpr/demo-sites";
 import { useRecordsDb } from "@/lib/anpr/records-db";
 import { WEEKDAYS } from "@/lib/anpr/crowd-engine";
 import { useFacilities } from "@/lib/anpr/facility-context";
-import { matchesGateSearch, plateKey } from "@/lib/anpr/registration";
+import type { BadgeDetails } from "@/lib/anpr/badge";
+import {
+  matchesGateSearch,
+  plateKey,
+  VISITOR_TYPES,
+  type VisitorType,
+} from "@/lib/anpr/registration";
 import { useRegistrations } from "@/lib/anpr/registrations-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import { useSettings } from "@/lib/anpr/settings-context";
@@ -33,6 +39,8 @@ import {
   type VisitorRecord,
   type VisitorStatus,
 } from "@/lib/anpr/visitor-engine";
+import { BadgeDialog } from "./badge-dialog";
+import { BadgeScanner } from "./badge-scanner";
 import { DemoDataBar } from "./demo-data-bar";
 import { GatePassList } from "./gate-pass-list";
 import { HeatmapGrid } from "./heatmap-grid";
@@ -47,6 +55,7 @@ const STATUS_LABEL: Record<VisitorStatus, string> = {
 };
 const FILTERS: Array<VisitorStatus | "all"> = ["all", "expected", "inside", "left", "denied"];
 const PAGE = 25;
+const isWaiting = (v: VisitorRecord) => v.status === "expected" && v.hostApproval === "waiting";
 
 export function VisitorsTab({
   searchTerm,
@@ -64,6 +73,8 @@ export function VisitorsTab({
   const [limit, setLimit] = useState(PAGE);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [denying, setDenying] = useState<VisitorRecord | null>(null);
+  const [badge, setBadge] = useState<BadgeDetails | null>(null);
+  const [isScanning, setIsScanning] = useState(false);
 
   const visitors = useMemo(
     () => (selectedFacility ? all.filter((v) => v.facilityId === selectedFacility.id) : all),
@@ -79,6 +90,7 @@ export function VisitorsTab({
       matchesGateSearch(r, needle) && (!selectedFacility || r.facility_id === selectedFacility.id),
   );
   const matchedVisits = new Set(matches.map((r) => r.id));
+  const matchedPhones = new Set(matches.map((r) => r.phone));
   const insidePhones = new Set(all.filter((v) => v.status === "inside").map((v) => v.phone));
   // Someone already inside is in the visitor list, with the Check out button.
   const passes = matches.filter((r) => r.person_type !== "visitor" && !insidePhones.has(r.phone));
@@ -87,6 +99,8 @@ export function VisitorsTab({
     .filter(
       (v) =>
         matchedVisits.has(v.id) ||
+        v.id.toLowerCase() === needle || // Scanned from a badge
+        (v.status === "inside" && matchedPhones.has(v.phone)) ||
         [v.name, v.phone, v.company, v.host, v.vehicleNumber].some((t) =>
           t.toLowerCase().includes(needle),
         ) ||
@@ -100,6 +114,22 @@ export function VisitorsTab({
     else toast.success(done);
     return !error;
   };
+
+  const showBadge = (v: VisitorRecord) =>
+    setBadge({
+      type: v.visitorType ?? "Visitor",
+      name: v.name,
+      pass: registrations.find((r) => r.id === v.id)?.pass_number ?? "",
+      lines: [
+        v.company,
+        `Meeting ${v.host}`,
+        facilities.find((f) => f.id === v.facilityId)?.name ?? "",
+        v.vehicleNumber,
+        `Valid ${opsTime(v.checkInAt ?? v.expectedAt).split(",")[0]}`,
+        v.demo ? "SAMPLE" : "",
+      ].filter(Boolean),
+      code: v.id,
+    });
 
   /** Where the gate cameras last saw this visitor's vehicle. */
   function vehicleSeen(v: VisitorRecord): string | null {
@@ -132,16 +162,25 @@ export function VisitorsTab({
       <div className="space-y-3">
         <div className="space-y-1.5">
           <Label htmlFor="gate-find">Vehicle or pass number</Label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Input
               id="gate-find"
               type="search"
-              className="h-11 max-w-md"
+              className="h-11 min-w-48 max-w-md flex-1"
               placeholder="TN 01 AB 1234"
               autoComplete="off"
               value={find}
               onChange={(e) => setFind(e.target.value)}
             />
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={() => setIsScanning(true)}
+            >
+              <QrCode className="size-4" aria-hidden="true" />
+              Scan badge
+            </Button>
             {!isSample && (
               <Button
                 type="button"
@@ -228,7 +267,9 @@ export function VisitorsTab({
                       )}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {[v.company, `••••••${v.phone.slice(-4)}`].filter(Boolean).join(" · ")}
+                      {[v.visitorType, v.company, `••••••${v.phone.slice(-4)}`]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
                   </div>
                   <div className="min-w-0">
@@ -253,7 +294,11 @@ export function VisitorsTab({
                           : "font-medium"
                       }
                     >
-                      {isOverstaying(v) ? "Overstaying" : STATUS_LABEL[v.status]}
+                      {isOverstaying(v)
+                        ? "Overstaying"
+                        : isWaiting(v)
+                          ? "Waiting for host"
+                          : STATUS_LABEL[v.status]}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {v.status === "denied"
@@ -270,6 +315,7 @@ export function VisitorsTab({
                         <Button
                           type="button"
                           size="sm"
+                          disabled={isWaiting(v)}
                           onClick={() =>
                             void report(
                               changeVisitor(v.id, (x) => checkInVisitor(x, blacklist)),
@@ -304,6 +350,17 @@ export function VisitorsTab({
                         Check out
                       </Button>
                     )}
+                    {(v.status === "inside" || (v.status === "expected" && !isWaiting(v))) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Badge for ${v.name}`}
+                        onClick={() => showBadge(v)}
+                      >
+                        Badge
+                      </Button>
+                    )}
                     {(v.status === "expected" || v.status === "inside") &&
                       v.kyc.status !== "id_seen" && (
                         <Button type="button" size="sm" variant="ghost" onClick={onOpenKyc}>
@@ -335,6 +392,17 @@ export function VisitorsTab({
         </section>
       )}
 
+      <BadgeDialog badge={badge} onClose={() => setBadge(null)} />
+      {isScanning && (
+        <BadgeScanner
+          onClose={() => setIsScanning(false)}
+          onFound={(code) => {
+            setIsScanning(false);
+            setFilter("all");
+            setFind(code);
+          }}
+        />
+      )}
       <AddVisitorDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
       <ReasonDialog
         title="Deny entry"
@@ -383,6 +451,7 @@ function AddVisitorDialog({
       host: text("host"),
       vehicleNumber: text("vehicleNumber"),
       facilityId: text("facilityId"),
+      visitorType: text("visitorType") as VisitorType,
       expectedAt: (when ? new Date(when) : new Date()).toISOString(),
     });
     setError(problem);
@@ -431,6 +500,14 @@ function AddVisitorDialog({
                 <Input id={`visitor-${name}`} name={name} type={type} required={required} />
               </div>
             ))}
+            <div className="space-y-1">
+              <Label htmlFor="visitor-type">Type of visitor</Label>
+              <select id="visitor-type" name="visitorType" className={opsSelect}>
+                {VISITOR_TYPES.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </div>
             <div className="space-y-1">
               <Label htmlFor="visitor-site">Location</Label>
               <select

@@ -52,16 +52,22 @@ export interface RecordsDb {
   watch: (tables: readonly string[], onChange: () => void) => () => void;
 }
 
+/** The Supabase tables do not have this column. */
+function withoutVisitorType(row: object): object {
+  const { visitor_type: _type, ...rest } = row as Row;
+  return rest;
+}
+
 export function supabaseRecords(client: SupabaseClient): RecordsDb {
   return {
     name: "Supabase",
     loadFacilities: () => loadFacilityRows(client),
     loadSiteOps: () => loadSiteOps(client),
-    insert: (table, row) => insertRow(client, table, row),
+    insert: (table, row) => insertRow(client, table, withoutVisitorType(row)),
     addMissing: async (table, rows) => {
       const { error } = await client
         .from(table)
-        .upsert(rows, { onConflict: "id", ignoreDuplicates: true });
+        .upsert(rows.map(withoutVisitorType), { onConflict: "id", ignoreDuplicates: true });
       return error ? explainError(error) : null;
     },
     updateFacility: (row) => updateFacilityRow(client, row),

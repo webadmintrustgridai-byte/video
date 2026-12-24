@@ -14,14 +14,17 @@ import {
   readRegistrationLink,
   rowToOwn,
   today,
+  VISITOR_TYPES,
   type OwnRegistration,
   type PersonType,
 } from "@/lib/anpr/registration";
+import { saveBadge } from "@/lib/anpr/badge";
 import type { Row } from "@/lib/anpr/shared-store";
 import { sheetError } from "@/lib/anpr/sheet-error";
 
 import { AppBrand } from "./app-brand";
 import { opsPanel, opsSelect } from "./ops-ui";
+import { QrImage } from "./qr-image";
 
 type Screen = "form" | "find" | "pass";
 /** The location's link only. Nothing about the person is kept on the phone. */
@@ -30,6 +33,10 @@ type Send = (action: string, body: Record<string, unknown>) => Promise<Row>;
 
 const STATUS: Record<string, { label: string; text: string }> = {
   expected: { label: "Expected", text: "Show this pass and your ID at the gate." },
+  host_waiting: {
+    label: "Waiting for approval",
+    text: "The person you are meeting must approve the visit before you come. To check, open the link again and press I have a pass number.",
+  },
   waiting: {
     label: "Waiting for approval",
     text: "Your vehicle must be approved before you come. To check, open the link again and press I have a pass number.",
@@ -53,10 +60,13 @@ const showDay = (day: string) =>
 const showTime = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
+const typeName = (own: OwnRegistration) => own.visitor_type || PERSON_LABEL[own.person_type];
+
 /** Lines shown on the pass, on screen and in the saved picture. */
 function passLines(own: OwnRegistration): string[] {
   return [
-    `${own.name}, ${PERSON_LABEL[own.person_type]}`,
+    own.company || own.department,
+    own.host && `Meeting ${own.host}`,
     own.vehicle_number ? `Vehicle ${own.vehicle_number}` : "No vehicle",
     own.site,
     own.visit_at && showTime(own.visit_at),
@@ -225,7 +235,7 @@ function Steps() {
       <h2 className="text-base font-semibold">How it works</h2>
       <ol className="mt-3 list-decimal space-y-3 pl-5">
         <li>Enter your details and vehicle number, and get a pass number.</li>
-        <li>Contractors and employees wait until the company approves the vehicle.</li>
+        <li>Wait for approval, if the company asks for it.</li>
         <li>Show the pass and your ID at the gate.</li>
       </ol>
     </aside>
@@ -347,6 +357,20 @@ function RegisterForm({
       )}
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
+          {isVisitor && (
+            <Field name="visitor_type" label="Type of visitor">
+              <select
+                id="reg-visitor_type"
+                name="visitor_type"
+                defaultValue={own?.visitor_type || "Guest"}
+                className={`${opsSelect} h-11`}
+              >
+                {VISITOR_TYPES.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </Field>
+          )}
           {box("name", "Your name", { autoComplete: "name" })}
           {box("phone", "Mobile number", {
             type: "tel",
@@ -363,7 +387,7 @@ function RegisterForm({
           )}
           {type !== "employee" && (
             <>
-              {box("host", "Who are you meeting?")}
+              {box("host", "Who are you meeting?", { placeholder: "Full name" })}
               {box("purpose", "Purpose")}
             </>
           )}
@@ -508,7 +532,9 @@ function Pass({
   onLogOut: () => void;
 }) {
   const status = STATUS[own.status] ?? STATUS["waiting"]!;
-  const canChange = ["expected", "waiting", "approved", "refused"].includes(own.status);
+  const canChange = ["expected", "host_waiting", "waiting", "approved", "refused"].includes(
+    own.status,
+  );
   const lines = passLines(own);
 
   return (
@@ -525,7 +551,11 @@ function Pass({
         <p className="inline-block rounded-md bg-primary/10 px-3 py-1 text-sm font-semibold">
           {status.label}
         </p>
+        <QrImage text={own.pass_number} alt="QR code of your pass number" className="w-44" />
         <div className="border-t border-border pt-3 text-left">
+          <p className="font-semibold">
+            {own.name}, {typeName(own)}
+          </p>
           {lines.map((line) => (
             <p key={line}>{line}</p>
           ))}
@@ -544,7 +574,18 @@ function Pass({
       <Button
         type="button"
         className="h-12 w-full text-base"
-        onClick={() => savePass(own, status.label, lines)}
+        onClick={() =>
+          saveBadge(
+            {
+              type: typeName(own),
+              name: own.name,
+              pass: own.pass_number,
+              lines: [...lines, `${status.label} on ${showDay(today())}`],
+              code: own.pass_number,
+            },
+            `gatewatch-pass-${own.pass_number}`,
+          )
+        }
       >
         <Download className="size-4" aria-hidden="true" />
         Save as picture
@@ -565,27 +606,4 @@ function Pass({
       </p>
     </>
   );
-}
-
-function savePass(own: OwnRegistration, label: string, lines: string[]) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 800;
-  canvas.height = 330 + lines.length * 52;
-  const draw = canvas.getContext("2d");
-  if (!draw) return;
-  draw.fillStyle = "#ffffff";
-  draw.fillRect(0, 0, canvas.width, canvas.height);
-  const line = (text: string, y: number, font: string, color: string) => {
-    draw.font = font;
-    draw.fillStyle = color;
-    draw.fillText(text, 50, y, 700);
-  };
-  line("Gatewatch pass", 80, "600 34px sans-serif", "#00008b");
-  line(own.pass_number, 170, "700 74px sans-serif", "#00008b");
-  line(`${label} on ${showDay(today())}`, 230, "600 30px sans-serif", "#444444");
-  lines.forEach((text, i) => line(text, 300 + i * 52, "32px sans-serif", "#111111"));
-  const link = document.createElement("a");
-  link.href = canvas.toDataURL("image/png");
-  link.download = `gatewatch-pass-${own.pass_number}.png`;
-  link.click();
 }

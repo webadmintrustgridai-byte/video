@@ -12,6 +12,7 @@ export function sheetServer() {
   function makeTab(name: string) {
     const rows: string[][] = [];
     let maxRows = 3;
+    let maxColumns = 26;
     return {
       name,
       get rows() {
@@ -24,12 +25,20 @@ export function sheetServer() {
       insertRowsAfter: (_after: number, count: number) => {
         maxRows += count;
       },
+      getMaxColumns: () => maxColumns,
+      insertColumnsAfter: (_after: number, count: number) => {
+        maxColumns += count;
+      },
       setFrozenRows: () => {},
-      appendRow: (row: string[]) => rows.push([...row]),
+      appendRow: (row: string[]) => {
+        maxColumns = Math.max(maxColumns, row.length);
+        rows.push([...row]);
+      },
       deleteRow: (n: number) => rows.splice(n - 1, 1),
       deleteRows: (n: number, count: number) => rows.splice(n - 1, count),
       getRange: (row: number, col: number, count = 1, width = 1) => {
         if (row + count - 1 > maxRows && row > rows.length) throw new Error("outside the sheet");
+        if (col + width - 1 > maxColumns) throw new Error("outside the columns");
         let plainText = false;
         const range = {
           setBackground: () => range,
@@ -47,10 +56,12 @@ export function sheetServer() {
           setValues: (values: string[][]) => {
             if (!plainText) throw new Error("Sheets would change phone numbers and IDs");
             values.forEach((line, r) => {
-              rows[row - 1 + r] = line.map((cell) => {
+              const cells = line.map((cell) => {
                 if (cell.startsWith("=")) throw new Error("typed text became a formula");
                 return cell.replace(/^'/, "");
               });
+              if (col === 1) rows[row - 1 + r] = cells;
+              else rows[row - 1 + r]!.splice(col - 1, cells.length, ...cells);
             });
           },
         };
@@ -74,6 +85,7 @@ export function sheetServer() {
   const props = new Map([["API_KEY", KEY]]);
   const logs: string[] = [];
   const cache = new Map<string, string>();
+  const mails: Array<{ to: string; subject: string; body: string }> = [];
   const sandbox: Record<string, unknown> = {
     CacheService: {
       getScriptCache: () => ({
@@ -81,6 +93,7 @@ export function sheetServer() {
         put: (k: string, v: string) => void cache.set(k, v),
       }),
     },
+    MailApp: { sendEmail: (mail: (typeof mails)[number]) => void mails.push(mail) },
     SpreadsheetApp: { getActiveSpreadsheet: () => book, flush: () => {} },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     PropertiesService: {
@@ -96,6 +109,7 @@ export function sheetServer() {
       DigestAlgorithm: { SHA_256: "sha256" },
       Charset: { UTF_8: "utf8" },
       getUuid: () => crypto.randomUUID(),
+      formatDate: (date: Date) => date.toISOString(),
       base64Encode: (bytes: Buffer) => Buffer.from(bytes).toString("base64"),
       computeDigest: (_kind: string, text: string) =>
         crypto.createHash("sha256").update(text).digest(),
@@ -115,5 +129,5 @@ export function sheetServer() {
     urls.push(url);
     return new Response(post({ postData: { contents: init.body } }));
   }) as unknown as typeof fetch;
-  return { logs, book, tabs, props, cache, urls, fetchFn, sandbox };
+  return { logs, mails, book, tabs, props, cache, urls, fetchFn, sandbox };
 }

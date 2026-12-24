@@ -13,7 +13,18 @@ export const PERSON_LABEL: Record<PersonType, string> = {
   employee: "Employee",
 };
 
-/** `registered` is a visitor; their visit itself is in the visitor list. */
+export const VISITOR_TYPES = [
+  "Guest",
+  "Vendor",
+  "Delivery",
+  "Interview candidate",
+  "VIP",
+  "Government official",
+  "Service engineer",
+] as const;
+export type VisitorType = (typeof VISITOR_TYPES)[number];
+
+/** `registered` is a visitor nobody had to approve; the visit itself is in the visitor list. */
 export type RegistrationStatus = "registered" | "waiting" | "approved" | "refused";
 
 export interface RegistrationDetails {
@@ -30,6 +41,8 @@ export interface RegistrationDetails {
   visit_at: string;
   work_from: string;
   work_until: string;
+  /** Only for visitors. */
+  visitor_type: string;
 }
 
 export interface Registration extends RegistrationDetails {
@@ -43,6 +56,8 @@ export interface Registration extends RegistrationDetails {
   pending: RegistrationDetails | null;
   review_note: string;
   reviewed_by: string;
+  /** For a visitor who waits for the host: "yes" once the email was sent, else "no". */
+  host_emailed: string;
   created_at: string;
   version: number;
   demo?: boolean;
@@ -105,6 +120,7 @@ const schemas = {
     }),
     vehicle_type: optional,
     visit_at: z.string().min(1, "Choose the visit date and time"),
+    visitor_type: z.enum(VISITOR_TYPES, { message: "Choose the type of visitor" }).default("Guest"),
   }),
   contractor: z
     .object({
@@ -174,6 +190,7 @@ const DETAILS = [
   "visit_at",
   "work_from",
   "work_until",
+  "visitor_type",
 ] as const satisfies readonly (keyof RegistrationDetails)[];
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
@@ -191,6 +208,7 @@ export const rowToRegistration = (r: Row): Registration => ({
   pending: r["pending"] ? rowToDetails(r["pending"] as Row) : null,
   review_note: text(r["review_note"]),
   reviewed_by: text(r["reviewed_by"]),
+  host_emailed: text(r["host_emailed"]),
   created_at: text(r["created_at"]),
   version: Number(r["version"]),
 });
@@ -244,23 +262,34 @@ export function visitorAppUrl(view: "web" | "mobile"): string {
     : "https://gatewatch-visitor-mobile.vercel.app/";
 }
 
+/** The ID in the address of a Google Sheets script, or null when it is something else. */
+export const sheetId = (sheetUrl: string): string | null =>
+  /\/s\/([\w-]{20,})\/exec/.exec(sheetUrl)?.[1] ?? null;
+
 export function registrationLink(app: string, sheetUrl: string, code: string): string | null {
-  const id = /\/s\/([\w-]{20,})\/exec/.exec(sheetUrl)?.[1];
+  const id = sheetId(sheetUrl);
   const local = /^http:\/\/(localhost|127\.0\.0\.1):\d+\/exec$/.test(sheetUrl) ? sheetUrl : null;
   const sheet = id ?? (local && encodeURIComponent(local));
   return sheet ? `${app}#${sheet}.${code}` : null;
 }
 
-export function readRegistrationLink(hash: string): { sheetUrl: string; code: string } | null {
-  const match = /^#?(.+)\.([A-Z0-9-]{8,40})$/.exec(hash);
-  if (!match) return null;
-  const [, sheet, code] = match as unknown as [string, string, string];
-  // Only Google, so a changed link cannot send someone's details to another website.
-  if (/^[\w-]{20,}$/.test(sheet)) {
-    return { sheetUrl: `https://script.google.com/macros/s/${sheet}/exec`, code };
-  }
+/** Only Google, so a changed link cannot send someone's details to another website. */
+function sheetAddress(sheet: string): string | null {
+  if (/^[\w-]{20,}$/.test(sheet)) return `https://script.google.com/macros/s/${sheet}/exec`;
+  if (!/^http%3A%2F%2F[\w.%-]+$/.test(sheet)) return null;
   const local = decodeURIComponent(sheet);
-  return /^http:\/\/(localhost|127\.0\.0\.1):\d+\/exec$/.test(local)
-    ? { sheetUrl: local, code }
-    : null;
+  return /^http:\/\/(localhost|127\.0\.0\.1):\d+\/exec$/.test(local) ? local : null;
+}
+
+export function readRegistrationLink(hash: string): { sheetUrl: string; code: string } | null {
+  const [, sheet, code] = /^#?(.+)\.([A-Z0-9-]{8,40})$/.exec(hash) ?? [];
+  const sheetUrl = sheet && sheetAddress(sheet);
+  return sheetUrl && code ? { sheetUrl, code } : null;
+}
+
+/** The link in the email to someone who is being visited. */
+export function readHostLink(hash: string): { sheetUrl: string; code: string } | null {
+  const [, sheet, code] = /^#host:(.+)\.([a-f0-9]{40})$/.exec(hash) ?? [];
+  const sheetUrl = sheet && sheetAddress(sheet);
+  return sheetUrl && code ? { sheetUrl, code } : null;
 }
