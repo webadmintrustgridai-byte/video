@@ -43,14 +43,22 @@ function appFiles(app: AppName, isMobile: boolean): Plugin {
   };
 }
 
-/** Only the public address and public key of the database. */
-function databaseSettings(): Record<string, string> {
+/** Only the public address and public key of the database (plus optional default visitor link). */
+function databaseSettings(app: AppName): Record<string, string> {
   const env = loadEnv("production", root, "VITE_SUPABASE_");
+  const visitorEnv = app === "visitor" ? loadEnv("production", root, "VITE_DEFAULT_VISITOR_") : {};
   return {
     "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(env["VITE_SUPABASE_URL"] ?? ""),
     "import.meta.env.VITE_SUPABASE_ANON_KEY": JSON.stringify(
       env["VITE_SUPABASE_ANON_KEY"] || env["VITE_SUPABASE_PUBLISHABLE_KEY"] || "",
     ),
+    ...(app === "visitor"
+      ? {
+          "import.meta.env.VITE_DEFAULT_VISITOR_LINK_CODE": JSON.stringify(
+            visitorEnv["VITE_DEFAULT_VISITOR_LINK_CODE"] ?? "",
+          ),
+        }
+      : {}),
   };
 }
 
@@ -59,7 +67,7 @@ export function separateApp(app: AppName, folder: string, isMobile: boolean): Us
     root: folder,
     // Settings in .env are for the admin apps, so nothing else from there can reach these.
     envDir: folder,
-    define: databaseSettings(),
+    define: databaseSettings(app),
     plugins: [react(), tailwindcss(), appFiles(app, isMobile)],
     resolve: { alias: { "@": path.join(root, "src") } },
     server: { fs: { allow: [root] } },

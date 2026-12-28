@@ -546,8 +546,9 @@ export interface WebhookDeliveryLog {
   webhookName: string;
   event: string;
   payload: Record<string, unknown>;
-  status: "SUCCESS" | "FAILED";
-  responseCode: number;
+  status: "SUCCESS" | "FAILED" | "NOT_SENT";
+  /** Null when nothing was sent. */
+  responseCode: number | null;
   sentAt: string;
   errorDetails?: string | undefined;
 }

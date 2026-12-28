@@ -3,6 +3,8 @@ import { z } from "zod";
 import { ALL_VEHICLE_TYPES, type VehicleType } from "./anpr-types";
 import type { VehicleCategory, VehicleRecord, VehicleStatus } from "./registry-types";
 import type { Row } from "./shared-store";
+import { VISIT_TYPES, type FormRules, type VisitType } from "./site-rules";
+import type { VisitExtra } from "./visit-extra";
 
 // The rules here are for quick messages. `apps-script/Code.gs` checks every one of them again.
 
@@ -22,7 +24,11 @@ export const VISITOR_TYPES = [
   "Government official",
   "Service engineer",
 ] as const;
-export type VisitorType = (typeof VISITOR_TYPES)[number];
+/** Older visits keep the names of the shorter list. */
+export type VisitorType = (typeof VISITOR_TYPES)[number] | VisitType;
+export const ALL_VISITOR_TYPES = [...VISITOR_TYPES, ...VISIT_TYPES] as const;
+/** Employees are managed elsewhere. Those who registered before are still known at the gate. */
+export const FORM_TYPES = ["visitor", "contractor"] as const;
 
 export const ID_TYPES = [
   "Aadhaar",
@@ -64,6 +70,8 @@ export interface RegistrationDetails {
   parking: string;
   /** The document they will show at the gate. Never its number. */
   id_type: string;
+  /** Equipment, meals, emergency contact and the other details in `visit-extra.ts`. */
+  extra?: VisitExtra;
 }
 
 export interface Registration extends RegistrationDetails {
@@ -91,6 +99,14 @@ export interface OwnRegistration extends RegistrationDetails {
   change_waiting: boolean;
   note: string;
   site: string;
+  /** Live check-in/out and tracked area when checked in at the gate. */
+  check_in_at?: string | undefined;
+  check_out_at?: string | undefined;
+  parking_slot?: string | undefined;
+  current_area?: string | undefined;
+  /** What this site's form asks. Missing when the site has no rules of its own. */
+  form?: FormRules | undefined;
+  photo?: string | undefined;
 }
 
 const PLATE = /^([A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$/;
@@ -111,11 +127,15 @@ const phone = z
   .string()
   .transform((v) => v.replace(/[\s-]/g, "").replace(/^\+?91(?=\d{10}$)/, ""))
   .pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number"));
+const vehicleType = z.enum(ALL_VEHICLE_TYPES as [VehicleType, ...VehicleType[]], {
+  message: "Choose the vehicle type",
+});
+const maybePlate = z.union([z.literal(""), plate], {
+  message: "Check the vehicle number, for example TN 01 AB 1234",
+});
 const vehicleAndLicence = {
   vehicle_number: plate,
-  vehicle_type: z.enum(ALL_VEHICLE_TYPES as [VehicleType, ...VehicleType[]], {
-    message: "Choose the vehicle type",
-  }),
+  vehicle_type: vehicleType,
   licence_last4: z
     .string()
     .trim()
@@ -127,51 +147,57 @@ const vehicleAndLicence = {
   ),
 };
 
+const visit = {
+  name: needed("Enter your name"),
+  phone,
+  company: needed("Enter your company, or Self"),
+  host: needed("Enter who you are meeting"),
+  purpose: needed("Enter the purpose"),
+  visit_at: z.string().min(1, "Choose the visit date and time"),
+  leave_at: z.string().min(1, "Choose when you will leave"),
+  email: z
+    .union([z.literal(""), z.string().trim().email().max(120)], {
+      message: "Check the email address",
+    })
+    .default(""),
+  parking: z.enum(["yes", ""]).default(""),
+  id_type: z.enum(ID_TYPES, { message: "Choose the ID you will bring" }),
+  visitor_type: z.enum(ALL_VISITOR_TYPES, { message: "Choose the type of visit" }),
+};
+type Times = Record<"visit_at" | "leave_at", string>;
+const leavesLater = (d: Times) => Date.parse(d.leave_at) > Date.parse(d.visit_at);
+const LEAVES_LATER = "The check-out time must be after the check-in time";
+const isShortStay = (d: Times) =>
+  Date.parse(d.leave_at) - Date.parse(d.visit_at) <= MAX_STAY_DAYS * 86_400_000;
+const SHORT_STAY = `A visit can be ${MAX_STAY_DAYS} days at most`;
+const work = {
+  ...visit,
+  work_from: date("Enter when the work starts"),
+  work_until: date("Enter when the work ends"),
+};
+type Work = Record<"work_from" | "work_until", string>;
+const workDates = (d: Work) => d.work_until >= d.work_from && d.work_until >= today();
+
 const schemas = {
   visitor: z
-    .object({
-      name: needed("Enter your name"),
-      phone,
-      company: optional,
-      host: needed("Enter who you are meeting"),
-      purpose: needed("Enter the purpose"),
-      vehicle_number: z.union([z.literal(""), plate], {
-        message: "Check the vehicle number, for example TN 01 AB 1234",
-      }),
-      vehicle_type: optional,
-      visit_at: z.string().min(1, "Choose the visit date and time"),
-      leave_at: z.string().min(1, "Choose when you will leave"),
-      email: z.string().trim().email("Check the email address").max(120),
-      parking: z.enum(["yes", ""]).default(""),
-      id_type: z.enum(ID_TYPES, { message: "Choose the ID you will bring" }),
-      visitor_type: z
-        .enum(VISITOR_TYPES, { message: "Choose the type of visitor" })
-        .default("Guest"),
-    })
-    .refine(
-      (d) => Date.parse(d.leave_at) > Date.parse(d.visit_at),
-      "The check-out time must be after the check-in time",
-    )
-    .refine(
-      (d) => Date.parse(d.leave_at) - Date.parse(d.visit_at) <= MAX_STAY_DAYS * 86_400_000,
-      `A visit can be ${MAX_STAY_DAYS} days at most`,
-    ),
+    .object({ ...visit, vehicle_number: maybePlate, vehicle_type: optional })
+    .refine(leavesLater, LEAVES_LATER)
+    .refine(isShortStay, SHORT_STAY),
   contractor: z
-    .object({
-      name: needed("Enter your name"),
-      phone,
-      company: needed("Enter your company"),
-      host: needed("Enter who you are meeting"),
-      purpose: needed("Enter the purpose"),
-      ...vehicleAndLicence,
-      work_from: date("Enter when the work starts"),
-      work_until: date("Enter when the work ends"),
-    })
-    .refine((d) => d.work_until >= d.work_from && d.work_until >= today(), "Check the work dates")
+    .object({ ...work, ...vehicleAndLicence })
+    .refine(leavesLater, LEAVES_LATER)
+    .refine(isShortStay, SHORT_STAY)
+    .refine(workDates, "Check the work dates")
     .refine(
       (d) => d.licence_valid_until >= d.work_from,
       "This driving licence expires before the work starts",
     ),
+  /** Without a vehicle there is no driving licence to check. */
+  contractorOnFoot: z
+    .object({ ...work, vehicle_number: z.literal("") })
+    .refine(leavesLater, LEAVES_LATER)
+    .refine(isShortStay, SHORT_STAY)
+    .refine(workDates, "Check the work dates"),
   employee: z.object({
     name: needed("Enter your name"),
     phone,
@@ -220,7 +246,8 @@ export type CheckedPerson =
   { ok: true; person: Record<string, string> } | { ok: false; error: string };
 
 export function checkPerson(type: PersonType, input: Record<string, string>): CheckedPerson {
-  const result = schemas[type].safeParse(input);
+  const onFoot = type === "contractor" && !input["vehicle_number"]?.trim();
+  const result = schemas[onFoot ? "contractorOnFoot" : type].safeParse(input);
   return result.success
     ? { ok: true, person: result.data }
     : { ok: false, error: result.error.issues[0]?.message ?? "Check the details" };
@@ -231,8 +258,21 @@ export function gateProblem(r: Registration, day = today()): string | null {
   if (r.status !== "approved") return "Not approved yet";
   if (r.work_from && r.work_from > day) return "The work has not started yet";
   if (r.work_until && r.work_until < day) return "The work period has ended";
-  if (r.licence_valid_until < day) return "The driving licence has expired";
+  if (r.licence_valid_until && r.licence_valid_until < day)
+    return "The driving licence has expired";
   return null;
+}
+
+/** Why a pass cannot be used now, or null. It stops by itself after check-out or its last day. */
+export function passProblem(own: OwnRegistration, now = Date.now()): string | null {
+  if (own.status === "waiting") return "The QR code appears here once you are approved.";
+  if (!["expected", "approved", "inside"].includes(own.status)) return "This pass is not valid.";
+  if (own.person_type === "visitor") {
+    return own.leave_at && Date.parse(own.leave_at) < now
+      ? "This pass has expired. Please go to the gate if you are still inside."
+      : null;
+  }
+  return own.work_until && own.work_until < today(now) ? "This pass has expired." : null;
 }
 
 /** Matches a vehicle number or a pass number, also while it is still being typed. */
@@ -268,7 +308,10 @@ const DETAILS = [
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 const rowToDetails = (r: Row) =>
-  Object.fromEntries(DETAILS.map((key) => [key, text(r[key])])) as unknown as RegistrationDetails;
+  ({
+    ...Object.fromEntries(DETAILS.map((key) => [key, text(r[key])])),
+    ...(r["extra"] ? { extra: r["extra"] as VisitExtra } : {}),
+  }) as unknown as RegistrationDetails;
 
 export const rowToRegistration = (r: Row): Registration => ({
   ...rowToDetails(r),
@@ -294,6 +337,12 @@ export const rowToOwn = (r: Row): OwnRegistration => ({
   change_waiting: r["change_waiting"] === true,
   note: text(r["note"]),
   site: text(r["site"]),
+  ...(r["check_in_at"] ? { check_in_at: text(r["check_in_at"]) } : {}),
+  ...(r["check_out_at"] ? { check_out_at: text(r["check_out_at"]) } : {}),
+  ...(r["parking_slot"] ? { parking_slot: text(r["parking_slot"]) } : {}),
+  ...(r["current_area"] ? { current_area: text(r["current_area"]) } : {}),
+  ...(r["form"] ? { form: r["form"] as FormRules } : {}),
+  ...(r["photo"] ? { photo: text(r["photo"]) } : {}),
 });
 
 const STATUSES: VehicleStatus[] = ["Active", "Suspended", "Expired", "Revoked", "Blacklisted"];

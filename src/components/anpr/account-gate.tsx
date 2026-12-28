@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,7 @@ import { useAuth, useWhichApp, type StaffOrUserApp } from "@/lib/anpr/auth-conte
 import { useLeave } from "@/lib/anpr/login-context";
 import { visitorAppUrl } from "@/lib/anpr/registration";
 
-import { TrustgridLogo } from "./app-brand";
+import { AppBrand } from "./app-brand";
 import { AppLoading } from "./app-loading";
 
 /**
@@ -48,11 +49,21 @@ function WrongApp({ app }: { app: StaffOrUserApp }) {
 }
 
 function Frame({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  const app = useWhichApp();
+  const { provider } = useAuth();
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
-      <div className="w-full max-w-sm rounded-lg border border-border bg-card p-6">
-        <TrustgridLogo />
-        <h1 className="mt-4 text-xl font-semibold tracking-tight">{title}</h1>
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-background via-background to-muted/40 p-4 text-foreground">
+      <div className="w-full max-w-md rounded-2xl border border-border/80 bg-card p-6 shadow-sm sm:p-7">
+        <div className="flex items-center justify-between gap-2">
+          <AppBrand app={app} />
+          {provider === "supabase" && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+              <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+              Live DB
+            </span>
+          )}
+        </div>
+        <h1 className="mt-5 text-xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{text}</p>
         <div className="mt-5">{children}</div>
       </div>
@@ -63,8 +74,11 @@ function Frame({ title, text, children }: { title: string; text: string; childre
 /** Visitors have no staff account: they register, or log in with their pass, in their own app. */
 export function VisitorWay() {
   return (
-    <div className="mt-5 border-t border-border pt-5">
-      <Button asChild variant="outline" className="h-12 w-full text-base">
+    <div className="mt-5 border-t border-border/70 pt-5">
+      <p className="mb-2 text-center text-xs text-muted-foreground">
+        Visiting a site? Register or open your QR pass here.
+      </p>
+      <Button asChild variant="outline" className="h-11 w-full text-sm font-medium">
         <a href={visitorAppUrl(window.innerWidth < 768 ? "mobile" : "web")}>Visitor login</a>
       </Button>
     </div>
@@ -75,6 +89,7 @@ function SignInForm() {
   const app = useWhichApp();
   const { login, requestPasswordReset, linkError } = useAuth();
   const [email, setEmail] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(
     linkError ? { error: true, text: linkError } : null,
   );
@@ -102,7 +117,14 @@ function SignInForm() {
   }
 
   return (
-    <Frame title="Sign in to Gatewatch" text="Use the account your administrator gave you.">
+    <Frame
+      title={app === "user" ? "Sign in to Gatewatch User" : "Sign in to Gatewatch"}
+      text={
+        app === "user"
+          ? "View live cameras, vehicles, alerts and reports for your locations."
+          : "Use the account your administrator gave you."
+      }
+    >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="sign-in-email">Email</Label>
@@ -110,6 +132,8 @@ function SignInForm() {
             id="sign-in-email"
             type="email"
             autoComplete="username"
+            placeholder="name@company.com"
+            className="h-11"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -117,29 +141,48 @@ function SignInForm() {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="sign-in-password">Password</Label>
-          <Input
-            id="sign-in-password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
+          <div className="relative">
+            <Input
+              id="sign-in-password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              className="h-11 pr-10"
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              {showPassword ? (
+                <EyeOff className="size-4" aria-hidden="true" />
+              ) : (
+                <Eye className="size-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
         {message && (
           <p
             role={message.error ? "alert" : "status"}
-            className={`text-sm ${message.error ? "text-destructive" : ""}`}
+            className={`rounded-lg border px-3 py-2 text-sm ${
+              message.error
+                ? "border-destructive/30 bg-destructive/10 text-destructive"
+                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+            }`}
           >
             {message.text}
           </p>
         )}
-        <Button type="submit" className="w-full" disabled={busy}>
+        <Button type="submit" className="h-11 w-full text-base" disabled={busy}>
           {busy ? "Please wait…" : "Sign in"}
         </Button>
         <Button
           type="button"
           variant="ghost"
-          className="w-full"
+          className="h-10 w-full text-muted-foreground"
           disabled={busy}
           onClick={() => void handleReset()}
         >

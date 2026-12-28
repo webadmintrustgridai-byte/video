@@ -4,6 +4,9 @@
 // ============================================================================
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+
+import { explainError } from "./shared-store";
 import { getSupabaseClient } from "./supabase-client";
 import { auditService } from "./audit-service";
 import { DEFAULT_SYSTEM_CONFIG, type SystemConfiguration } from "./settings-types";
@@ -41,6 +44,16 @@ function loadInitialSettings(): SystemConfiguration {
   }
 }
 
+/** Saves to the shared database first, when there is one. Returns a message when it was refused. */
+async function saveShared(config: SystemConfiguration): Promise<string | null> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+  const { error } = await supabase
+    .from("system_settings")
+    .upsert({ id: "global-default", config, updated_at: new Date().toISOString() });
+  return error ? explainError(error) : null;
+}
+
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<SystemConfiguration>(loadInitialSettings);
 
@@ -67,7 +80,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           .select("config")
           .order("updated_at", { ascending: false })
           .limit(1)
-          .single();
+          .maybeSingle();
 
         if (data?.config && !error) {
           setConfig((prev) => ({ ...prev, ...data.config }));
@@ -86,6 +99,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     ): Promise<{ success: boolean; error?: string }> => {
       const prev = config;
       const merged: SystemConfiguration = { ...prev, ...updates };
+      const problem = await saveShared(merged);
+      if (problem) return { success: false, error: problem };
       saveConfig(merged);
 
       // Record immutable audit event
@@ -98,26 +113,12 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           category: "SETTINGS",
           entity: "SYSTEM_SETTINGS",
           entityId: "CONFIG-GLOBAL",
-          previousValue: updates,
-          newValue: merged,
+          previousValue: { ...prev } as Record<string, unknown>,
+          newValue: { ...merged } as Record<string, unknown>,
           summary: `System settings updated: ${Object.keys(updates).join(", ")}.`,
         });
       } catch (err) {
         console.warn("Could not record settings audit log", err);
-      }
-
-      // Synchronize with Supabase if online
-      const supabase = getSupabaseClient();
-      if (supabase) {
-        try {
-          await supabase.from("system_settings").upsert({
-            id: "global-default",
-            config: merged,
-            updated_at: new Date().toISOString(),
-          });
-        } catch {
-          // ignore remote sync error
-        }
       }
 
       return { success: true };
@@ -127,6 +128,11 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   const resetToDefaults = useCallback(
     async (actor?: { userId: string; userName: string; userRole: any }) => {
+      const problem = await saveShared(DEFAULT_SYSTEM_CONFIG);
+      if (problem) {
+        toast.error(problem);
+        return;
+      }
       saveConfig(DEFAULT_SYSTEM_CONFIG);
       try {
         await auditService.log({
@@ -137,8 +143,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           category: "SETTINGS",
           entity: "SYSTEM_SETTINGS",
           entityId: "CONFIG-GLOBAL",
-          previousValue: config,
-          newValue: DEFAULT_SYSTEM_CONFIG,
+          previousValue: { ...config } as Record<string, unknown>,
+          newValue: { ...DEFAULT_SYSTEM_CONFIG } as Record<string, unknown>,
           summary: "System configuration reverted to factory defaults.",
         });
       } catch {

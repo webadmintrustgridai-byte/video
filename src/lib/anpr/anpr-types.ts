@@ -1,5 +1,15 @@
 export type VehicleType =
-  "Car" | "SUV" | "Truck" | "Bus" | "Motorcycle" | "Van" | "Auto Rickshaw" | "Commercial" | "Other";
+  | "Car"
+  | "SUV"
+  | "Truck"
+  | "Bus"
+  | "Motorcycle"
+  | "Van"
+  | "Auto Rickshaw"
+  | "Commercial"
+  | "Ambulance"
+  | "Fire vehicle"
+  | "Other";
 
 export const ALL_VEHICLE_TYPES: readonly VehicleType[] = [
   "Motorcycle",
@@ -10,6 +20,8 @@ export const ALL_VEHICLE_TYPES: readonly VehicleType[] = [
   "Van",
   "Auto Rickshaw",
   "Commercial",
+  "Ambulance",
+  "Fire vehicle",
   "Other",
 ] as const;
 
@@ -22,6 +34,8 @@ export const VEHICLE_TYPE_LABELS: Record<VehicleType, string> = {
   Van: "Vans",
   "Auto Rickshaw": "Auto Rickshaws",
   Commercial: "Heavy Commercial",
+  Ambulance: "Ambulances",
+  "Fire vehicle": "Fire vehicles",
   Other: "Other / Unknown",
 };
 
@@ -40,6 +54,8 @@ export function normalizeVehicleType(raw: string | null | undefined): VehicleTyp
   ) {
     return "Motorcycle";
   }
+  if (v === "ambulance") return "Ambulance";
+  if (v === "fire vehicle" || v === "fire truck" || v === "fire engine") return "Fire vehicle";
   if (v === "bus" || v === "shuttle" || v === "coach") return "Bus";
   if (v === "truck" || v === "lorry" || v === "tipper") return "Truck";
   if (v === "van" || v === "minivan" || v === "tempo" || v === "pickup") return "Van";

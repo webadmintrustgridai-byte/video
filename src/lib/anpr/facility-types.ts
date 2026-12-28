@@ -1,3 +1,5 @@
+import type { SiteRules, ZoneAccess } from "./site-rules";
+
 /** Location = facility. Its `locations` are zones; `videoSources` assign cameras to it. */
 export type LocationType = "Interior" | "Exterior" | "Both";
 export type LocationStatus = "ACTIVE" | "INACTIVE" | "MAINTENANCE";
@@ -17,6 +19,8 @@ export interface FacilityLocation {
   status: LocationStatus;
   latitude?: number;
   longitude?: number;
+  /** Who may enter. Without it, only people with this area on their pass. */
+  access?: ZoneAccess;
 }
 
 export interface VideoSourceConfig {
@@ -52,6 +56,8 @@ export interface ManufacturingFacility {
   videoSources: VideoSourceConfig[];
   /** Parking places for visitors, numbered from 1. */
   visitorParking?: number;
+  /** What this site decides for itself. See `site-rules.ts`. */
+  rules?: Partial<SiteRules>;
   createdAt: string;
   updatedAt: string;
 }

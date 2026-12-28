@@ -159,13 +159,14 @@ it("adds the new columns to a sheet that already has records", () => {
     rows.forEach((row) => row.splice(old));
   }
   expect(visits()).toMatchObject([{ name: "Asha Sample", visitor_type: null }]);
-  expect(server.tabs.get("VISITORS")!.rows[0]!.slice(-6)).toEqual([
+  expect(server.tabs.get("VISITORS")!.rows[0]!.slice(-7)).toEqual([
     "visitor_type",
     "host_approval",
     "leave_at",
     "parking",
     "arrived_at",
     "parking_slot",
+    "extra",
   ]);
   expect(checkIn().ok).toBe(true);
 });

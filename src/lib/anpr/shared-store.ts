@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AppRole, AppUser } from "./auth-types";
 import type { CrowdReading, CrowdZone } from "./crowd-engine";
 import type { VisitorType } from "./registration";
+import type { VisitExtra } from "./visit-extra";
 import type { IdType, KycStatus, VisitorRecord, VisitorStatus } from "./visitor-engine";
 
 // Rows and rules are defined in docs/database/shared-access.sql.
@@ -77,6 +78,9 @@ const rowToReading = (r: Row): CrowdReading => ({
   source: r["source"] === "model" ? "model" : "manual",
 });
 
+// One object, so that an unchanged visit compares as equal.
+const NO_EXTRA = {};
+
 export const visitorToRow = (v: VisitorRecord) => ({
   id: v.id,
   facility_id: v.facilityId,
@@ -101,6 +105,7 @@ export const visitorToRow = (v: VisitorRecord) => ({
   created_at: v.createdAt,
   visitor_type: v.visitorType ?? null,
   arrived_at: v.arrivedAt ?? null,
+  extra: v.extra ?? NO_EXTRA,
 });
 
 export const rowToVisitor = (r: Row): VisitorRecord => ({
@@ -132,6 +137,7 @@ export const rowToVisitor = (r: Row): VisitorRecord => ({
   ...(r["arrived_at"] ? { arrivedAt: time(r["arrived_at"]) } : {}),
   ...(r["parking_slot"] ? { parkingSlot: Number(r["parking_slot"]) } : {}),
   ...(r["leave_at"] ? { leaveAt: time(r["leave_at"]) } : {}),
+  ...(r["extra"] && Object.keys(r["extra"]).length > 0 ? { extra: r["extra"] as VisitExtra } : {}),
   ...(r["parking"] === true || r["parking"] === "yes" ? { needsParking: true } : {}),
   ...(r["registration_id"] || text(r["id"]).startsWith("reg-") ? { registeredOnline: true } : {}),
 });

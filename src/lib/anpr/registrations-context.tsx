@@ -15,6 +15,7 @@ import { rowToRegistration, rowToVehicle, today, type Registration } from "./reg
 import { useRegistry } from "./registry-context";
 import { useSiteOps } from "./site-ops-context";
 import { useSharedRefresh } from "./use-shared-refresh";
+import type { VisitExtra } from "./visit-extra";
 
 interface RegistrationsContextValue {
   registrations: Registration[];
@@ -24,7 +25,12 @@ interface RegistrationsContextValue {
   loadError: string | null;
   reload: () => Promise<void>;
   /** Each of these returns an error message, or null when saved. */
-  review: (r: Registration, approve: boolean, note?: string) => Promise<string | null>;
+  review: (
+    r: Registration,
+    approve: boolean,
+    note?: string,
+    zones?: VisitExtra["zones"],
+  ) => Promise<string | null>;
   letIn: (r: Registration) => Promise<string | null>;
   refuse: (r: Registration, reason: string) => Promise<string | null>;
 }
@@ -149,9 +155,9 @@ export function RegistrationsProvider({ children }: { children: ReactNode }) {
       isSample,
       loadError,
       reload: async () => void (await Promise.all([reload(), reloadVisits()])),
-      review: async (r, approve, note) => {
+      review: async (r, approve, note, zones) => {
         if (!r.demo) {
-          return send("reviewRegistration", r, { approve, note });
+          return send("reviewRegistration", r, { approve, note, ...(zones ? { zones } : {}) });
         }
         setSampleRows(
           shown.map((x) =>
@@ -160,6 +166,7 @@ export function RegistrationsProvider({ children }: { children: ReactNode }) {
               : {
                   ...x,
                   ...(approve ? x.pending : {}),
+                  ...(approve && zones ? { extra: { ...x.extra, zones } } : {}),
                   status: approve || x.pending ? "approved" : "refused",
                   pending: null,
                   review_note: note ?? "",
@@ -180,4 +187,8 @@ export function useRegistrations() {
   const context = useContext(RegistrationsContext);
   if (!context) throw new Error("useRegistrations must be used within RegistrationsProvider");
   return context;
+}
+
+export function useOptionalRegistrations() {
+  return useContext(RegistrationsContext);
 }

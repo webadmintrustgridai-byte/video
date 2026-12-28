@@ -30,6 +30,10 @@ const post = (action: string, body: Row = {}) =>
 const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const answer = (question: RegExp, reply: "Yes" | "No") =>
+  fireEvent.click(
+    within(screen.getByRole("group", { name: question })).getByRole("button", { name: reply }),
+  );
 
 function useSession(answer: { data?: Row }) {
   const { session, staff } = answer.data as { session: string; staff: StaffRow };
@@ -61,6 +65,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.unstubAllGlobals();
   window.location.hash = "";
@@ -88,12 +93,16 @@ describe("from the link to the gate", () => {
     type("Company", "Sample Works");
     type("Who are you meeting?", "Ravi");
     type("Purpose", "Repairs");
+    type("ID", "Company ID");
+    type("Type of visit", "Maintenance and Service");
+    type("Email", "karthik@test.in");
+    press("I am coming now");
+    answer(/coming by vehicle/, "Yes");
     type("Vehicle number", "tn 02 cd 5678");
     type("Vehicle type", "Truck");
     type(/last 4 characters only/, "4321");
     type("Driving licence valid until", "2099-01-01");
-    type("Work starts", today());
-    type("Work ends", today());
+    type(/^Last day of work/, today());
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
     press("Send for approval");
     const pass = (await screen.findByText(/^GW-/)).textContent!;
@@ -137,16 +146,19 @@ describe("from the link to the gate", () => {
     await screen.findByText("Plant A");
     type("Your name", "Asha Sample");
     type("Mobile number", "9876543210");
+    type("Company", "Sample Works");
+    type("Type of visit", "Business Meeting");
     type("Who are you meeting?", "Ravi");
     type("Purpose", "Meeting");
     type("Email", "asha@test.in");
-    type("ID you will bring", "Passport");
+    type("ID", "Passport");
+    answer(/coming by vehicle/, "Yes");
     type("How long will you stay?", "4");
     type("Vehicle number", "HELLO");
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
     press("Register");
     expect(await screen.findByRole("alert")).toHaveTextContent("Check the vehicle number");
-    fireEvent.click(screen.getByRole("checkbox", { name: /without a vehicle/ }));
+    answer(/coming by vehicle/, "No");
     press("Register");
     const pass = (await screen.findByText(/^GW-/)).textContent!;
     cleanup();
@@ -157,7 +169,7 @@ describe("from the link to the gate", () => {
     type("Mobile number", "9876543210");
     press("Log in");
     fireEvent.click(await screen.findByRole("button", { name: "Change my details" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /without a vehicle/ }));
+    answer(/coming by vehicle/, "Yes");
     type("Vehicle number", "TN01AB1234");
     fireEvent.click(screen.getByRole("checkbox", { name: /parking place/ }));
     expect(screen.getByLabelText("Email")).toHaveValue("asha@test.in");
@@ -165,7 +177,7 @@ describe("from the link to the gate", () => {
     const shown = await screen.findByRole("region", { name: "My visit" });
     expect(screen.getByRole("region", { name: "My profile" })).toHaveTextContent("TN01AB1234");
     expect(shown).toHaveTextContent("ParkingAsked for");
-    expect(shown).toHaveTextContent("ID to bringPassport");
+    expect(shown).toHaveTextContent("IDPassport");
     const { data } = post("listRecords", { session: admin, tables: ["visitors"] });
     expect(data?.["visitors"]).toMatchObject([{ vehicle_number: "TN01AB1234", parking: "yes" }]);
     const visit = (data!["visitors"] as Array<Record<string, string>>)[0]!;
@@ -179,14 +191,21 @@ describe("from the link to the gate", () => {
   });
 
   it("books a day on the calendar, or now", async () => {
+    // Noon, because the sample location is closed at night.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today()}T12:00:00`) });
     render(<RegisterPage />);
     type("Your name", "Asha Sample");
     type("Mobile number", "9876543210");
     type("Email", "asha@test.in");
     type("Who are you meeting?", "Ravi");
     type("Purpose", "Meeting");
-    type("ID you will bring", "Aadhaar");
-    fireEvent.click(screen.getByRole("checkbox", { name: /without a vehicle/ }));
+    type("ID", "Aadhaar");
+    type("Company", "Self");
+    type("Type of visit", "Interview");
+    type("Department", "Human Resources");
+    type("Emergency contact: name", "Meena Sample");
+    type("Emergency contact: mobile number", "9876500002");
+    fireEvent.click(screen.getByRole("checkbox", { name: /safety rules/ }));
     expect(screen.queryByRole("checkbox", { name: /parking/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /next month/i }));
     const day = screen.getAllByRole("button", { name: /15th/ }).at(-1)!;
@@ -194,33 +213,48 @@ describe("from the link to the gate", () => {
     type("Check-in time", "10:30");
     type("How long will you stay?", "overnight");
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
-    press("Register");
+    press("Send for approval");
     const line = await screen.findByText(/\d{4}, .* to /);
     expect(line).toHaveTextContent(/^15 .* 10:30 am to 16 .* 9:00 am$/i);
     press("Change my details");
     press("I am coming now");
     expect(screen.queryByRole("grid")).toBeNull();
     type("How long will you stay?", "1");
-    press("Save changes");
+    fireEvent.click(screen.getByRole("checkbox", { name: /safety rules/ }));
+    press("Send for approval");
     expect(await screen.findByText(/\d{4}, .* to /)).not.toHaveTextContent(/^15 /);
   });
 
   it("opens without a message, and marks a pass that was not sent", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today()}T12:00:00`) });
     render(<RegisterPage />);
     expect(screen.queryByRole("note")).toBeNull();
-    press("Employee");
+    // Employees are managed elsewhere.
+    expect(screen.queryByRole("button", { name: "Employee" })).toBeNull();
+    press("Contractor");
     type("Your name", "Sample Person");
     type("Mobile number", "9876543210");
-    type("Department", "Stores");
-    type("Vehicle number", "TN01AB1234");
-    type("Vehicle type", "Car");
-    type(/last 4 characters only/, "4321");
-    type("Driving licence valid until", "2099-01-01");
+    type("Company", "Sample Works");
+    type("Email", "sample@test.in");
+    type("ID", "Company ID");
+    type("Emergency contact: name", "Meena Sample");
+    type("Emergency contact: mobile number", "9876500002");
+    type("Type of visit", "Contractor Visit");
+    type("Department", "Maintenance");
+    type("Who are you meeting?", "Ravi");
+    type("Purpose", "Repairs");
+    answer(/need a meal/, "Yes");
+    type("Lunch", "2");
+    answer(/bringing a laptop/, "Yes");
+    type("What is item 1?", "Maintenance tools");
+    fireEvent.click(screen.getByRole("checkbox", { name: /safety rules/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
     press("Send for approval");
     await screen.findByText("GW-SMPL-PASS");
     expect(screen.getByRole("heading", { name: "Sample pass" })).toBeInTheDocument();
     expect(screen.getByText("Not sent")).toBeInTheDocument();
+    expect(screen.getByText("Lunch: 2 at 13:00")).toBeInTheDocument();
+    expect(screen.getByText("1 Maintenance tools")).toBeInTheDocument();
     expect(server.urls).toHaveLength(0);
   });
 

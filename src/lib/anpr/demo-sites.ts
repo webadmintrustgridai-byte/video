@@ -1,6 +1,7 @@
 import { CITY_COORDINATES } from "./india-geo";
-import type { ManufacturingFacility } from "./facility-types";
+import type { FacilityLocation, ManufacturingFacility } from "./facility-types";
 import { assignCamera, facilityForCamera } from "./location-scope";
+import { NEW_SITE_RULES, ZONE_PRESETS, type SiteRules } from "./site-rules";
 import type { CameraRecord } from "./types";
 
 /** The sample client whose sites the User app shows. The other sites belong to someone else. */
@@ -18,6 +19,61 @@ const SITES = [
 export const isDemoSite = (facility: Pick<ManufacturingFacility, "id">) =>
   facility.id.startsWith("demo-site-");
 
+const DEMO_AREAS = [
+  "Administration",
+  "Meeting Rooms",
+  "Production Area",
+  "Warehouse",
+  "Chemical Storage",
+  "Data Center",
+];
+
+/** Sample rules, so every screen has something to show. The numbers are not legal advice. */
+export const DEMO_RULES: SiteRules = {
+  ...NEW_SITE_RULES,
+  form: { ...NEW_SITE_RULES.form, emergencyContact: true, gender: true, listed: true },
+  departments: ["Administration", "Human Resources", "Finance", "Maintenance", "Stores"],
+  hosts: [
+    { name: "Sample Host A", department: "Human Resources", phone: "" },
+    { name: "Sample Host B", department: "Maintenance", phone: "" },
+    { name: "Sample Host C", department: "Stores", phone: "" },
+  ],
+  maxInside: 150,
+  compliance: {
+    ...NEW_SITE_RULES.compliance,
+    confirmedBy: "Sample safety officer",
+    confirmedOn: "2026-12-01",
+    contractorPermits: ["Safety induction"],
+    ppe: ["Helmet", "Safety shoes"],
+  },
+  assembly: { point: "Main gate lawn", name: "Sample safety officer", phone: "" },
+};
+
+/** Sample sites made by an older version have no rules or areas yet. */
+export function withDemoRules(facility: ManufacturingFacility): ManufacturingFacility {
+  if (!isDemoSite(facility) || (facility.rules && Object.keys(facility.rules).length > 0)) {
+    return facility;
+  }
+  const areas = DEMO_AREAS.map((name, i): FacilityLocation => ({
+    id: `${facility.id}-area-${i}`,
+    name,
+    locationType: "Interior",
+    buildingName: "",
+    floorNumber: "",
+    department: "",
+    area: "",
+    internalReference: "",
+    externalReference: "",
+    status: "ACTIVE",
+    access: ZONE_PRESETS[name]!,
+  }));
+  return {
+    ...facility,
+    rules: DEMO_RULES,
+    locations: facility.locations.length > 0 ? facility.locations : areas,
+  };
+}
+
 /** Adds sample sites and spreads any camera without a site across the first four. */
 export function withDemoSites(
   facilities: ManufacturingFacility[],
@@ -26,7 +82,7 @@ export function withDemoSites(
   const now = new Date().toISOString();
   const demo = SITES.map(([name, code, city, state, client]): ManufacturingFacility => {
     const [latitude, longitude] = CITY_COORDINATES[city]!;
-    return {
+    return withDemoRules({
       id: `demo-site-${code.toLowerCase()}`,
       facilityId: code,
       name: `${name} (Demo)`,
@@ -49,7 +105,7 @@ export function withDemoSites(
       visitorParking: 5,
       createdAt: now,
       updatedAt: now,
-    };
+    });
   });
   let next = [...facilities.filter((f) => !isDemoSite(f)), ...demo];
   const free = cameras.filter((c) => !facilityForCamera(facilities, c.cameraId));

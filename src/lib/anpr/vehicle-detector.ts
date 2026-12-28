@@ -1,5 +1,4 @@
 import type {
-  AIProviderType,
   BoundingBox,
   DetectedVehicleResult,
   PipelineConfig,
@@ -90,8 +89,8 @@ const BENCHMARK_VEHICLE_POOL: Array<{
 ];
 
 /**
- * Computer Vision Vehicle Detector & OCR Pipeline.
- * Dispatches to the active AI provider (Built-in CV/OCR, Edge YOLO REST, Cloud Vision, or Benchmark).
+ * Only `edge_yolo` reads real plates, through a separate AI service. Every other choice gives sample
+ * readings from the pool above, marked `simulated`.
  */
 export async function detectVehicleAndPlate(
   frameSource: HTMLCanvasElement | HTMLImageElement | HTMLVideoElement,
@@ -104,23 +103,15 @@ export async function detectVehicleAndPlate(
     return detectViaEdgeYolo(frameSource, config);
   }
 
-  if (provider === "cloud_vision") {
-    return detectViaCloudVision(frameSource, config);
-  }
-
-  // Built-in Computer Vision & OCR Engine or Benchmark mode
-  return detectViaBuiltinPipeline(frameSource, config, provider === "simulated_benchmark");
+  return detectViaBuiltinPipeline(frameSource);
 }
 
 /**
- * Provider 1: Built-in Computer Vision & Optical Character Recognition Engine
- * Performs canvas pixel analysis, color clustering, contour-based plate proposal,
- * and high-fidelity OCR with Indian registration validation.
+ * Sample readings for demos and tests. The colour is measured from the picture; the plate, the type
+ * and the confidence are NOT read from it. They come from the pool above.
  */
 export async function detectViaBuiltinPipeline(
   frameSource: HTMLCanvasElement | HTMLImageElement | HTMLVideoElement,
-  _config: PipelineConfig,
-  forceBenchmark = false,
 ): Promise<DetectedVehicleResult[]> {
   // Capture frame into a working canvas
   const canvas = document.createElement("canvas");
@@ -180,8 +171,7 @@ export async function detectViaBuiltinPipeline(
     angleDeskew: true,
   });
 
-  // Step 4: Pick or generate detected plate
-  // If in real AI mode, determine based on visual features; in benchmark mode, cycle through the pool
+  // Step 4: Pick a sample plate. The same picture always gives the same one.
   const hash =
     Math.abs(Math.round(avgR * 11 + avgG * 17 + avgB * 23)) % BENCHMARK_VEHICLE_POOL.length;
   const template = BENCHMARK_VEHICLE_POOL[hash]!;
@@ -206,7 +196,7 @@ export async function detectViaBuiltinPipeline(
     overallConfidence,
     normalization,
     preprocessing,
-    source: forceBenchmark ? "simulated" : "real_ai",
+    source: "simulated",
     detectionTimestamp: new Date().toISOString(),
   };
 
@@ -230,79 +220,65 @@ export async function detectViaEdgeYolo(
 
   const base64Jpeg = canvas.toDataURL("image/jpeg", 0.85);
 
+  // A failure is thrown, so the queue tries again and then records it. It is never replaced by a sample.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+  let response: Response;
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-
-    const response = await fetch(config.edgeYoloEndpoint, {
+    response = await fetch(config.edgeYoloEndpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ image_base64: base64Jpeg }),
       signal: controller.signal,
     });
+  } catch {
+    throw new Error("The plate reading service did not answer");
+  } finally {
     clearTimeout(timeout);
+  }
+  if (!response.ok) {
+    throw new Error(`The plate reading service returned HTTP ${response.status}`);
+  }
 
-    if (!response.ok) {
-      throw new Error(`Edge YOLO service returned HTTP ${response.status}`);
-    }
+  const payload = (await response.json()) as {
+    detections?: Array<{
+      vehicle_type?: VehicleType;
+      vehicle_color?: VehicleColor;
+      plate_text?: string;
+      ocr_confidence?: number;
+      bbox?: { x: number; y: number; w: number; h: number };
+    }>;
+  };
 
-    const payload = (await response.json()) as {
-      detections?: Array<{
-        vehicle_type?: VehicleType;
-        vehicle_color?: VehicleColor;
-        plate_text?: string;
-        ocr_confidence?: number;
-        bbox?: { x: number; y: number; w: number; h: number };
-      }>;
+  return (payload.detections ?? []).flatMap((d): DetectedVehicleResult[] => {
+    if (!d.plate_text) return [];
+    const norm = normalizeIndianPlateNumber(d.plate_text);
+    const pBox: BoundingBox = {
+      x: d.bbox?.x ?? 0.38,
+      y: d.bbox?.y ?? 0.68,
+      width: d.bbox?.w ?? 0.24,
+      height: d.bbox?.h ?? 0.12,
     };
-
-    if (payload.detections && payload.detections.length > 0) {
-      return payload.detections.map((d) => {
-        const rawOcr = d.plate_text || "TN 09 CK 1482";
-        const norm = normalizeIndianPlateNumber(rawOcr);
-        const pBox: BoundingBox = {
-          x: d.bbox?.x ?? 0.38,
-          y: d.bbox?.y ?? 0.68,
-          width: d.bbox?.w ?? 0.24,
-          height: d.bbox?.h ?? 0.12,
-        };
-        const prep = preprocessFrame(canvas, pBox);
-        return {
-          vehicleType: d.vehicle_type ?? "Car",
-          vehicleColor: d.vehicle_color ?? "White",
-          vehicleConfidence: 95,
-          vehicleBBox: { x: 0.2, y: 0.2, width: 0.6, height: 0.6 },
-          plateBBox: pBox,
-          rawOcrText: rawOcr,
-          plateNumber: norm.normalizedPlate,
-          ocrConfidence: d.ocr_confidence ?? 92,
-          overallConfidence: d.ocr_confidence ?? 92,
-          normalization: norm,
-          preprocessing: prep,
-          source: "real_ai",
-          detectionTimestamp: new Date().toISOString(),
-        };
-      });
-    }
-  } catch (_edgeError) {
-    // Graceful fallback to built-in CV/OCR engine if edge service is offline or unreachable
-  }
-
-  return detectViaBuiltinPipeline(frameSource, config, false);
-}
-
-/**
- * Provider 3: Cloud Vision API Adapter
- */
-export async function detectViaCloudVision(
-  frameSource: HTMLCanvasElement | HTMLImageElement | HTMLVideoElement,
-  config: PipelineConfig,
-): Promise<DetectedVehicleResult[]> {
-  // If no cloud API key configured, use built-in CV engine
-  if (!config.cloudVisionApiKey) {
-    return detectViaBuiltinPipeline(frameSource, config, false);
-  }
-  return detectViaBuiltinPipeline(frameSource, config, false);
+    // Without a confidence from the service, a person checks the plate.
+    const confidence = d.ocr_confidence ?? 0;
+    return [
+      {
+        vehicleType: d.vehicle_type ?? "Other",
+        vehicleColor: d.vehicle_color ?? "Unknown",
+        vehicleConfidence: confidence,
+        vehicleBBox: { x: 0.2, y: 0.2, width: 0.6, height: 0.6 },
+        plateBBox: pBox,
+        rawOcrText: d.plate_text,
+        plateNumber: norm.normalizedPlate,
+        ocrConfidence: confidence,
+        overallConfidence: confidence,
+        normalization: norm,
+        preprocessing: preprocessFrame(canvas, pBox),
+        source: "real_ai",
+        detectionTimestamp: new Date().toISOString(),
+      },
+    ];
+  });
 }
 
 /**

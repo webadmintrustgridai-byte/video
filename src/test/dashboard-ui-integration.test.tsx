@@ -159,9 +159,7 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     // Tab 2: Vehicles -> click plate -> Slide-Over 7-Tab Vehicle Dossier
     fireEvent.click(within(primaryNav).getByRole("tab", { name: /Vehicles/i }));
     await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: /Vehicle Intelligence Directory/i }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Vehicles" })).toBeInTheDocument();
     });
     expect(screen.queryByRole("region", { name: "Operations Summary" })).not.toBeInTheDocument();
 
@@ -186,7 +184,7 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     await waitFor(() => {
       expect(
         screen.getByRole("heading", {
-          name: /Security, Operational, Compliance & Vehicle Incidents/i,
+          name: "Incidents",
         }),
       ).toBeInTheDocument();
     });
@@ -220,9 +218,7 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
 
     // Tab 5: Timeline -> 5 filter inputs
     fireEvent.click(within(primaryNav).getByRole("tab", { name: /Timeline/i }));
-    expect(
-      screen.getByRole("heading", { name: /Unified Chronological Audit Timeline/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Event Timeline" })).toBeInTheDocument();
     expect(screen.getByLabelText("Filter timeline by vehicle")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter timeline by gate")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter timeline by date")).toBeInTheDocument();
@@ -231,9 +227,7 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
 
     // Tab 6: Rules & Policies
     fireEvent.click(within(primaryNav).getByRole("tab", { name: /Rules & Policies/i }));
-    expect(
-      screen.getByRole("heading", { name: /Governance, Security Rules & Compliance Policies/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Rules & Policies" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Rule" })).toBeInTheDocument();
   });
 
@@ -251,9 +245,7 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
       fireEvent.click(within(primaryNav).getByRole("tab", { name: /Reports/i }));
 
       await waitFor(() => {
-        expect(
-          screen.getByRole("heading", { name: /Enterprise Operational & Audit Reports/i }),
-        ).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "Reports" })).toBeInTheDocument();
       });
 
       // Switch across specialized reports to verify all 6 render rows cleanly

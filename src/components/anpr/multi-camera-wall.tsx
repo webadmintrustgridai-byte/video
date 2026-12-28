@@ -17,11 +17,15 @@ import {
   Smartphone,
   Volume2,
   VolumeX,
+  Wifi,
+  WifiOff,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
+
+import { countOnlineCameras } from "@/lib/anpr/location-summary";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -53,6 +57,7 @@ import {
 } from "@/lib/anpr/types";
 import { useOptionalVideoEvidence } from "@/lib/anpr/video-evidence-context";
 import { CameraStatusBadge, StreamProtocolBadge } from "./camera-status-badge";
+import { StatRow } from "./ops-ui";
 import { CameraStreamPlayer, type CameraStreamPlayerHandle } from "./camera-stream-player";
 
 const GRID_OPTIONS: GridLayout[] = ["1x1", "2x2", "3x3", "4x4"];
@@ -690,6 +695,7 @@ export function MultiCameraWall({
     slotAssignments,
     setGridLayout,
     setSlotCamera,
+    healthById,
   } = useCameraPlatform();
   const cameras = useMemo(
     () => allCameras.filter((c) => inScope(cameraScope, c.cameraId)),
@@ -707,6 +713,8 @@ export function MultiCameraWall({
   const [isWallFullscreen, setIsWallFullscreen] = useState(false);
 
   const activeMobileStreams = listActiveMobileStreamIds();
+  const enabled = cameras.filter((c) => c.enabled);
+  const { online } = countOnlineCameras(enabled, healthById);
 
   const filteredCameras = useMemo(() => {
     return cameras.filter((c) => {
@@ -754,6 +762,30 @@ export function MultiCameraWall({
       }
       aria-label="Multi-camera monitoring wall"
     >
+      {!isWallFullscreen && !compactHeader && cameras.length > 0 && (
+        <StatRow
+          label="Camera figures"
+          stats={[
+            { label: "Cameras", value: cameras.length, icon: Camera, tone: "navy" },
+            { label: "Online", value: online, icon: Wifi, tone: "success" },
+            {
+              label: "Offline",
+              value: enabled.length - online,
+              note: "or with a fault",
+              icon: WifiOff,
+              alert: enabled.length > online,
+            },
+            {
+              label: "Phones sending",
+              value: activeMobileStreams.length,
+              note: "live video now",
+              icon: Smartphone,
+              tone: "info",
+            },
+          ]}
+        />
+      )}
+
       {/* Toolbar */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -779,9 +811,8 @@ export function MultiCameraWall({
               </span>
             )}
           </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {filteredCameras.length} camera{filteredCameras.length === 1 ? "" : "s"} active · CCTV,
-            Mobile Phone Streams, ANPR, IP Cameras, RTSP & WebRTC streams
+          <p className="mt-1 text-xs text-muted-foreground">
+            {filteredCameras.length} camera{filteredCameras.length === 1 ? "" : "s"} shown
           </p>
         </div>
 

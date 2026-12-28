@@ -1,5 +1,17 @@
-import { Activity, AlertTriangle, Car, DoorOpen, Film, Flame } from "lucide-react";
-import { useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  CalendarDays,
+  Car,
+  Clock,
+  DoorOpen,
+  Film,
+  Flame,
+  Hourglass,
+  LogIn,
+  LogOut,
+} from "lucide-react";
+import { useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -19,7 +31,12 @@ import {
 import { Badge } from "@/components/ui/badge";
 import type { HeatmapIntensityLevel } from "@/lib/anpr/analytics-types";
 import type { CommandCenterData, OperationalAnalyticsReportData } from "@/lib/anpr/analytics-types";
+import { computeTieredOperationalAnalytics } from "@/lib/anpr/enterprise-reports-engine";
+import type { VehicleMovementRecord } from "@/lib/anpr/registry-types";
 import type { SocIncidentAnalytics, SocVideoAnalytics } from "@/lib/anpr/soc-engine";
+import type { CameraHealthMetrics, CameraRecord } from "@/lib/anpr/types";
+
+import { StatRow } from "./ops-ui";
 
 export type SocAnalyticsSubTab = "traffic" | "vehicles" | "incidents" | "video" | "gates";
 
@@ -53,14 +70,33 @@ export function SocAnalyticsTab({
   incidentAnalytics,
   videoAnalytics,
   initialSubTab = "traffic",
+  visits,
+  cameras,
+  healthById,
+  timeZone = "Asia/Kolkata",
 }: {
   analytics: OperationalAnalyticsReportData;
   commandData: CommandCenterData;
   incidentAnalytics: SocIncidentAnalytics;
   videoAnalytics: SocVideoAnalytics;
   initialSubTab?: SocAnalyticsSubTab | undefined;
+  visits?: VehicleMovementRecord[] | undefined;
+  cameras?: CameraRecord[] | undefined;
+  healthById?: Record<string, CameraHealthMetrics> | undefined;
+  timeZone?: string | undefined;
 }) {
   const [subTab, setSubTab] = useState<SocAnalyticsSubTab>(initialSubTab);
+
+  const tiered = useMemo(() => {
+    if (!visits || !cameras) return null;
+    return computeTieredOperationalAnalytics({
+      visits,
+      cameras,
+      healthById: healthById ?? {},
+      mismatchAlerts: [],
+      timeZone,
+    });
+  }, [visits, cameras, healthById, timeZone]);
 
   const dayHourMap = new Map(
     incidentAnalytics.heatmapDaysHours.map((c) => [`${c.day}::${c.hour}`, c]),
@@ -71,8 +107,10 @@ export function SocAnalyticsTab({
       {/* Sub-Navigation Bar (5 Clean Analytics Sub-Tabs — Strictly Data Insights Only) */}
       <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-lg font-bold text-foreground">Analytics</h1>
-          <p className="text-xs text-muted-foreground">Choose what to look at.</p>
+          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            Analytics
+          </h1>
+          <p className="text-xs text-muted-foreground sm:text-sm">Choose what to look at.</p>
         </div>
 
         <nav
@@ -107,46 +145,60 @@ export function SocAnalyticsTab({
       {/* 1. TRAFFIC ANALYTICS */}
       {subTab === "traffic" && (
         <section className="space-y-5" aria-label="Traffic Analytics Sub Tab">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <p className="text-xs text-muted-foreground">Peak Hour Analysis</p>
-              <p className="mt-1.5 font-mono text-xl font-bold text-foreground">
-                {commandData.trafficAnalytics.peakHourSummary.hour}
-              </p>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                {commandData.trafficAnalytics.peakHourSummary.volume} vehicles (
-                {commandData.trafficAnalytics.peakHourSummary.sharePercent}% share)
-              </p>
-            </article>
-            <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <p className="text-xs text-muted-foreground">Vehicle Stay Duration (Avg)</p>
-              <p className="mt-1.5 font-mono text-xl font-bold text-foreground">
-                {analytics.stayDuration.averageFormatted}
-              </p>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                Min {analytics.stayDuration.minFormatted} · Max{" "}
-                {analytics.stayDuration.maxFormatted}
-              </p>
-            </article>
-            <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <p className="text-xs text-muted-foreground">Peak Day Volume</p>
-              <p className="mt-1.5 font-mono text-xl font-bold text-foreground">
-                {commandData.trafficAnalytics.peakDaySummary.day}
-              </p>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                {commandData.trafficAnalytics.peakDaySummary.volume} movements
-              </p>
-            </article>
-            <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <p className="text-xs text-muted-foreground">Total Daily Traffic</p>
-              <p className="mt-1.5 font-mono text-xl font-bold text-foreground">
-                {analytics.kpis.totalEntries} IN / {analytics.kpis.totalExits} OUT
-              </p>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                {analytics.trafficFlow.imbalanceLabel}
-              </p>
-            </article>
-          </div>
+          {tiered && (
+            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Badge variant="default" className="text-[10px]">
+                    Measured ({tiered.measuredBaselineDays}d baseline)
+                  </Badge>
+                  <Badge
+                    variant={tiered.forecastAvailable ? "outline" : "secondary"}
+                    className="text-[10px]"
+                  >
+                    {tiered.forecastAvailable
+                      ? "Forecast / Estimate Unlocked"
+                      : "Forecast Locked (<14d history)"}
+                  </Badge>
+                </div>
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  Camera failure: {tiered.cameraFailureRatePercent}%
+                  {tiered.recommendedPeakStaffing !== null
+                    ? ` · Est. peak staffing: ${tiered.recommendedPeakStaffing} officers`
+                    : ""}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">{tiered.forecastReadinessNote}</p>
+            </div>
+          )}
+          <StatRow
+            label="Traffic figures"
+            stats={[
+              {
+                label: "Busiest hour",
+                value: commandData.trafficAnalytics.peakHourSummary.hour,
+                note: `${commandData.trafficAnalytics.peakHourSummary.volume} vehicles, ${commandData.trafficAnalytics.peakHourSummary.sharePercent}% of all`,
+                icon: Clock,
+                tone: "navy",
+              },
+              {
+                label: "Usual stay",
+                value: analytics.stayDuration.averageFormatted,
+                note: `${analytics.stayDuration.minFormatted} to ${analytics.stayDuration.maxFormatted}`,
+                icon: Hourglass,
+                tone: "info",
+              },
+              {
+                label: "Busiest day",
+                value: commandData.trafficAnalytics.peakDaySummary.day,
+                note: `${commandData.trafficAnalytics.peakDaySummary.volume} in and out`,
+                icon: CalendarDays,
+                tone: "navy",
+              },
+              { label: "In", value: analytics.kpis.totalEntries, icon: LogIn, tone: "info" },
+              { label: "Out", value: analytics.kpis.totalExits, icon: LogOut, tone: "success" },
+            ]}
+          />
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
@@ -173,14 +225,14 @@ export function SocAnalyticsTab({
                       type="monotone"
                       dataKey="entries"
                       name="Hourly Entry"
-                      stroke="#0ea5e9"
+                      stroke="var(--series-in)"
                       strokeWidth={2}
                     />
                     <Line
                       type="monotone"
                       dataKey="exits"
                       name="Hourly Exit"
-                      stroke="#10b981"
+                      stroke="var(--series-out)"
                       strokeWidth={2}
                     />
                   </LineChart>
@@ -209,8 +261,8 @@ export function SocAnalyticsTab({
                       type="monotone"
                       dataKey="total"
                       name="Daily Volume"
-                      stroke="#6366f1"
-                      fill="#6366f1"
+                      stroke="var(--series-in)"
+                      fill="var(--series-in)"
                       fillOpacity={0.2}
                     />
                   </AreaChart>
@@ -235,7 +287,12 @@ export function SocAnalyticsTab({
                     stroke="var(--muted-foreground)"
                   />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
-                  <Bar dataKey="count" name="Vehicles" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
+                  <Bar
+                    dataKey="count"
+                    name="Vehicles"
+                    fill="var(--series-in)"
+                    radius={[4, 4, 0, 0]}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -367,7 +424,7 @@ export function SocAnalyticsTab({
                       <Bar
                         dataKey="volume"
                         name="Traffic Volume"
-                        fill="#3b82f6"
+                        fill="var(--series-in)"
                         radius={[4, 4, 0, 0]}
                       />
                     </BarChart>
@@ -420,7 +477,12 @@ export function SocAnalyticsTab({
                     <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
                     <YAxis type="category" dataKey="name" width={145} tick={{ fontSize: 10 }} />
                     <Tooltip contentStyle={TOOLTIP_STYLE} />
-                    <Bar dataKey="count" name="Incidents" fill="#6366f1" radius={[0, 4, 4, 0]} />
+                    <Bar
+                      dataKey="count"
+                      name="Incidents"
+                      fill="var(--series-in)"
+                      radius={[0, 4, 4, 0]}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -458,10 +520,15 @@ export function SocAnalyticsTab({
                     <Bar
                       dataKey="count"
                       name="Total Incidents"
-                      fill="#f97316"
+                      fill="var(--ops-warning)"
                       radius={[4, 4, 0, 0]}
                     />
-                    <Bar dataKey="critical" name="Critical" fill="#e11d48" radius={[4, 4, 0, 0]} />
+                    <Bar
+                      dataKey="critical"
+                      name="Critical"
+                      fill="var(--ops-critical)"
+                      radius={[4, 4, 0, 0]}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -476,7 +543,12 @@ export function SocAnalyticsTab({
                     <XAxis dataKey="location" tick={{ fontSize: 10 }} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                     <Tooltip contentStyle={TOOLTIP_STYLE} />
-                    <Bar dataKey="count" name="Incidents" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
+                    <Bar
+                      dataKey="count"
+                      name="Incidents"
+                      fill="var(--series-in)"
+                      radius={[4, 4, 0, 0]}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -685,8 +757,18 @@ export function SocAnalyticsTab({
                     <XAxis dataKey="camera" tick={{ fontSize: 10 }} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                     <Tooltip contentStyle={TOOLTIP_STYLE} />
-                    <Bar dataKey="videos" name="Videos" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="images" name="Images" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+                    <Bar
+                      dataKey="videos"
+                      name="Videos"
+                      fill="var(--series-in)"
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="images"
+                      name="Images"
+                      fill="var(--series-out)"
+                      radius={[4, 4, 0, 0]}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -752,12 +834,22 @@ export function SocAnalyticsTab({
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: "11px" }} />
-                  <Bar dataKey="inCount" name="Entries" fill="#10b981" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="outCount" name="Exits" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
+                  <Bar
+                    dataKey="inCount"
+                    name="Entries"
+                    fill="var(--series-in)"
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="outCount"
+                    name="Exits"
+                    fill="var(--series-out)"
+                    radius={[4, 4, 0, 0]}
+                  />
                   <Bar
                     dataKey="avgWaitSeconds"
                     name="Avg Wait (s)"
-                    fill="#f59e0b"
+                    fill="var(--series-3)"
                     radius={[4, 4, 0, 0]}
                   />
                 </BarChart>

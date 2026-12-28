@@ -22,6 +22,7 @@ import {
 } from "@/lib/anpr/local-move";
 import { useRecordsDb } from "@/lib/anpr/records-db";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
+import { useUnsentCount } from "@/lib/anpr/use-shared-list";
 
 const bar =
   "mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm";
@@ -35,6 +36,8 @@ export function SharedDataNotice() {
   const [local, setLocal] = useState(() => countLocalRecords(readLocalRecords()));
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+
+  const unsent = useUnsentCount();
 
   if (!db) return null;
 
@@ -60,6 +63,14 @@ export function SharedDataNotice() {
 
   return (
     <>
+      {unsent > 0 && (
+        <div role="status" className={bar}>
+          <p className="min-w-0 flex-1">
+            {unsent} {unsent === 1 ? "change is" : "changes are"} saved on this device and will be
+            sent when the connection is back.
+          </p>
+        </div>
+      )}
       {loadError && (
         <div role="alert" className={bar}>
           <p className="min-w-0 flex-1">
@@ -81,7 +92,7 @@ export function SharedDataNotice() {
           {hasRole("admin") && (
             <>
               <Button type="button" size="sm" disabled={busy} onClick={() => void handleMove()}>
-                {busy ? "Moving…" : "Move to {db.name}"}
+                {busy ? "Moving…" : `Move to ${db.name}`}
               </Button>
               <Button
                 type="button"

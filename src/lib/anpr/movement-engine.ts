@@ -100,6 +100,14 @@ export function computeParkingFee(
   }
 
   const billableMinutes = durationMinutes - config.gracePeriodMinutes;
+  // Multi-day stays (>24h) apply maxDailyRate per completed 24h day + remainder capped at maxDailyRate
+  if (billableMinutes > 1440) {
+    const fullDays = Math.floor(billableMinutes / 1440);
+    const remMinutes = billableMinutes % 1440;
+    const remHours = Math.ceil(remMinutes / 60);
+    const remCharge = Math.min(config.maxDailyRate, remHours * config.hourlyRate);
+    return fullDays * config.maxDailyRate + remCharge;
+  }
   const billableHours = Math.ceil(billableMinutes / 60);
   const totalCharge = billableHours * config.hourlyRate;
 
@@ -243,23 +251,84 @@ export function processMovementEvent(
 
   // 4. Handle ENTRY
   if (resolvedDirection === "Entry") {
-    // If vehicle is already active without exit, update its entry heartbeat or log audit
+    // If vehicle is already active without a recorded exit (outside 45s debounce),
+    // preserve the original session as UNRESOLVED_MISSING_EXIT (never fabricate exitTimestamp
+    // or overwrite original entryTimestamp!) and open a fresh ACTIVE visit + warning alert.
     if (existingActiveVisit) {
-      const updated: VehicleMovementRecord = {
+      const closedUnresolved: VehicleMovementRecord = {
         ...existingActiveVisit,
+        status: "COMPLETED",
+        sessionStatus: "UNRESOLVED_MISSING_EXIT",
+        missingExit: true,
+        exitTimestamp: null,
+        durationMinutes: null,
+        durationFormatted: "Unresolved (Missing Exit)",
+        notes:
+          `${existingActiveVisit.notes || ""} [Closed as Unresolved Missing Exit on re-entry at ${now}]`.trim(),
+        updatedAt: now,
+      };
+
+      const freshVisit: VehicleMovementRecord = {
+        id: `VISIT-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        plateNumber: targetPlate,
+        normalizedPlate: targetPlate,
+        vehicleId: registeredVehicle?.id ?? null,
+        vehicleCategory: category,
+        ownerName: registeredVehicle?.ownerName ?? null,
+        departmentOrFlat: registeredVehicle?.departmentOrFlat ?? null,
+        vehicleType: detection.vehicleType,
+        vehicleColor: detection.vehicleColor,
         entryTimestamp: now,
         entryCameraId: camera.cameraId,
         entryCameraName: camera.name,
         entrySnapshotUrl: detection.vehicleSnapshotUrl,
-        notes: `${existingActiveVisit.notes || ""} [Re-entered gate at ${now}]`.trim(),
+        exitTimestamp: null,
+        exitCameraId: null,
+        exitCameraName: null,
+        exitSnapshotUrl: null,
+        durationMinutes: null,
+        durationFormatted: null,
+        status: "ACTIVE",
+        sessionStatus: "ACTIVE",
+        parkingCharge: 0,
+        isOverstay: false,
+        missingEntry: false,
+        missingExit: false,
+        barrierAction: "ALLOWED",
+        notes: registeredVehicle
+          ? `Registered ${registeredVehicle.vehicleCategory} re-entry (prior exit missing).`
+          : "Visitor re-entry (prior exit missing).",
+        createdAt: now,
         updatedAt: now,
       };
 
+      const unresolvedExitAlert: SecurityAlert = {
+        id: `SEC-UNRES-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        vehicleNumber: targetPlate,
+        threatLevel: "Warning",
+        reason: `Potential anti-passback / missing exit: ${targetPlate} re-entered at ${camera.name} without a recorded exit from ${existingActiveVisit.entryCameraName}.`,
+        cameraId: camera.cameraId,
+        cameraName: camera.name,
+        location: camera.location,
+        zone: camera.zone,
+        detectionTimestamp: now,
+        snapshotUrl: detection.vehicleSnapshotUrl,
+        status: "UNACKNOWLEDGED",
+        acknowledgedBy: null,
+        acknowledgedAt: null,
+        resolvedBy: null,
+        resolvedAt: null,
+        resolutionNotes: null,
+        barrierActionTaken: "NONE",
+        createdAt: now,
+      };
+
       return {
-        updatedVisit: updated,
+        updatedVisit: closedUnresolved,
+        newVisit: freshVisit,
         barrierAction: "OPEN",
-        actionReason: "Existing active visit updated with re-entry timestamp",
-        securityAlert,
+        actionReason: "Prior session marked Unresolved (Missing Exit); new active visit opened",
+        securityAlert: securityAlert ?? unresolvedExitAlert,
       };
     }
 
@@ -285,9 +354,11 @@ export function processMovementEvent(
       durationMinutes: null,
       durationFormatted: null,
       status: "ACTIVE",
+      sessionStatus: "ACTIVE",
       parkingCharge: 0,
       isOverstay: false,
       missingEntry: false,
+      missingExit: false,
       barrierAction: "ALLOWED",
       notes: registeredVehicle
         ? `Registered ${registeredVehicle.vehicleCategory} entry.`
@@ -318,6 +389,8 @@ export function processMovementEvent(
       );
       const isOverstay = checkIsOverstay(existingActiveVisit.vehicleCategory, durationMinutes);
 
+      const isOvernight = existingActiveVisit.entryTimestamp.slice(0, 10) !== now.slice(0, 10);
+
       const completedVisit: VehicleMovementRecord = {
         ...existingActiveVisit,
         exitTimestamp: now,
@@ -327,6 +400,8 @@ export function processMovementEvent(
         durationMinutes,
         durationFormatted,
         status: "COMPLETED",
+        sessionStatus: "COMPLETED",
+        isOvernight,
         parkingCharge: charge,
         isOverstay,
         updatedAt: now,
@@ -359,12 +434,14 @@ export function processMovementEvent(
       exitCameraId: camera.cameraId,
       exitCameraName: camera.name,
       exitSnapshotUrl: detection.vehicleSnapshotUrl,
-      durationMinutes: 0,
-      durationFormatted: "0m (No Entry Record)",
+      durationMinutes: null,
+      durationFormatted: "Unresolved (Missing Entry)",
       status: "COMPLETED",
+      sessionStatus: "UNRESOLVED_MISSING_ENTRY",
       parkingCharge: 0,
       isOverstay: false,
       missingEntry: true,
+      missingExit: false,
       barrierAction: "ALLOWED",
       notes: "Exit detected without matching entry visit; automatically reconciled.",
       createdAt: now,
@@ -406,9 +483,13 @@ export function computeCurrentlyParkedSummary(
     totalMinutes += elapsedMinutes;
 
     if (
+      v.vehicleId !== null ||
       v.vehicleCategory === "Resident" ||
       v.vehicleCategory === "Employee" ||
-      v.vehicleCategory === "VIP"
+      v.vehicleCategory === "VIP" ||
+      v.vehicleCategory === "Contractor" ||
+      v.vehicleCategory === "Delivery" ||
+      v.vehicleCategory === "Commercial"
     ) {
       registeredCount += 1;
     } else if (v.vehicleCategory === "Visitor") {

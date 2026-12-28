@@ -101,7 +101,8 @@ export function ANPRPipelineControls() {
           AI Pipeline & OCR Configuration
         </h1>
         <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-          Fine-tune frame sampling cadence, motion differencing thresholds, confidence verification tiers, and database sync.
+          Fine-tune frame sampling cadence, motion differencing thresholds, confidence verification
+          tiers, and database sync.
         </p>
       </div>
 
@@ -126,10 +127,7 @@ export function ANPRPipelineControls() {
                 <Label htmlFor="sample-cadence-select">Frame Capture Interval (2–5 seconds)</Label>
                 <span className="font-mono text-primary font-semibold">{samplingSec} seconds</span>
               </div>
-              <Select
-                value={String(samplingSec)}
-                onValueChange={(v) => setSamplingSec(Number(v))}
-              >
+              <Select value={String(samplingSec)} onValueChange={(v) => setSamplingSec(Number(v))}>
                 <SelectTrigger id="sample-cadence-select" className="text-xs">
                   <SelectValue />
                 </SelectTrigger>
@@ -225,16 +223,16 @@ export function ANPRPipelineControls() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="builtin_cv_ocr" className="text-xs">
-                    Built-in Computer Vision & OCR Engine (Browser native, zero latency)
+                    Sample readings (does not read real plates)
                   </SelectItem>
                   <SelectItem value="edge_yolo" className="text-xs">
-                    Edge YOLOv8/11 + FastOCR REST Microservice
+                    Your own plate reading service (reads real plates)
                   </SelectItem>
-                  <SelectItem value="cloud_vision" className="text-xs">
-                    Cloud Vision API (Google / OpenAI)
+                  <SelectItem value="cloud_vision" className="text-xs" disabled>
+                    Cloud Vision (not available yet)
                   </SelectItem>
                   <SelectItem value="simulated_benchmark" className="text-xs">
-                    Simulated Benchmark Dataset (Deterministic test mode)
+                    Sample readings for testing
                   </SelectItem>
                 </SelectContent>
               </Select>
@@ -269,12 +267,15 @@ export function ANPRPipelineControls() {
                 step={1}
               />
               <p className="text-[10px] text-muted-foreground">
-                Detections at or above this score are auto-approved and marked <strong>Verified</strong>.
+                Detections at or above this score are auto-approved and marked{" "}
+                <strong>Verified</strong>.
               </p>
 
               <div className="pt-2 border-t border-border/60">
                 <div className="flex justify-between text-xs">
-                  <span className="text-ops-warning font-semibold">Medium Confidence Threshold</span>
+                  <span className="text-ops-warning font-semibold">
+                    Medium Confidence Threshold
+                  </span>
                   <span className="font-mono font-bold text-ops-warning">{medThreshold}%</span>
                 </div>
                 <Slider
@@ -286,7 +287,8 @@ export function ANPRPipelineControls() {
                   step={1}
                 />
                 <p className="mt-1 text-[10px] text-muted-foreground">
-                  Scores below {medThreshold}% mandate <strong>Manual Verification Required</strong>.
+                  Scores below {medThreshold}% mandate <strong>Manual Verification Required</strong>
+                  .
                 </p>
               </div>
             </div>
@@ -350,7 +352,9 @@ export function ANPRPipelineControls() {
 
         <div className="flex items-center justify-between rounded-md border border-border/80 bg-ops-panel p-3">
           <div>
-            <Label className="text-xs font-medium">Upload Snapshots to `vehicle-snapshots` Bucket</Label>
+            <Label className="text-xs font-medium">
+              Upload Snapshots to `vehicle-snapshots` Bucket
+            </Label>
             <p className="text-[11px] text-muted-foreground">
               Stores full vehicle JPEG and cropped plate PNG directly in Supabase Storage.
             </p>

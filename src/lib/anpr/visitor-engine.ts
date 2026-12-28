@@ -4,9 +4,10 @@ import { normalizePlateKey } from "./analytics-engine";
 import { WEEKDAYS, weekdayIndex } from "./crowd-engine";
 import type { ManufacturingFacility } from "./facility-types";
 import { localDayHour } from "./gate-counts";
-import { ID_TYPES, VISITOR_TYPES, type IdType, type VisitorType } from "./registration";
+import { ALL_VISITOR_TYPES, ID_TYPES, type IdType, type VisitorType } from "./registration";
 import type { BlacklistRecord } from "./registry-types";
 import type { EnterpriseIncidentRecord } from "./soc-engine";
+import type { EquipmentItem, VisitExtra } from "./visit-extra";
 
 export type VisitorStatus = "expected" | "inside" | "left" | "denied";
 
@@ -64,6 +65,8 @@ export interface VisitorRecord {
   parkingSlot?: number;
   /** When they reached the gate. Until check-in they are waiting. */
   arrivedAt?: string | null;
+  /** Approvals, equipment, meals and the other details in `visit-extra.ts`. */
+  extra?: VisitExtra;
   /** Made from a registration, not typed in by staff. */
   registeredOnline?: boolean;
 }
@@ -96,7 +99,9 @@ export const visitorInputSchema = z.object({
     .transform((v) => v.toUpperCase()),
   facilityId: z.string().min(1, "Choose a location"),
   expectedAt: z.string().datetime(),
-  visitorType: z.enum(VISITOR_TYPES, { message: "Choose the type of visitor" }).default("Guest"),
+  visitorType: z
+    .enum(ALL_VISITOR_TYPES, { message: "Choose the type of visitor" })
+    .default("Guest"),
 });
 export type VisitorInput = z.input<typeof visitorInputSchema>;
 
@@ -367,6 +372,24 @@ export function demoVisitors(facilityIds: string[], now = new Date()): VisitorRe
       };
     };
     const later = (ms: number) => at(-ms);
+    const item = (
+      n: number,
+      kind: EquipmentItem["kind"],
+      detail: string,
+      when: string | null,
+    ): EquipmentItem => ({
+      id: `demo-item-${facilityId}-${n}`,
+      kind,
+      detail,
+      serial: `SAMPLE-${n}`,
+      quantity: 1,
+      reason: "For the visit",
+      clearance: when ? "not_needed" : "waiting",
+      status: when ? "inside" : "declared",
+      inAt: when,
+      outAt: null,
+    });
+    const area = (n: number, name: string) => ({ id: `${facilityId}-area-${n}`, name });
     const current = [
       {
         ...make(0, "inside", "id_seen", 1.5 * hour, null),
@@ -374,9 +397,46 @@ export function demoVisitors(facilityIds: string[], now = new Date()): VisitorRe
         leaveAt: later(2.5 * hour),
         needsParking: true,
         parkingSlot: 1,
+        extra: {
+          category: "visitor" as const,
+          department: "Stores",
+          gender: "Male" as const,
+          safetyAgreedAt: at(1.6 * hour),
+          meals: { lunch: 1 },
+          mealAt: "13:00",
+          zones: [area(3, "Warehouse")],
+          equipment: [item(1, "Laptop", "Sample laptop", at(1.5 * hour))],
+          ppeSeenBy: "Demo officer",
+        },
       },
-      make(1, "inside", f === 0 ? "not_started" : "pending", 0.7 * hour, null),
-      make(2, f === 0 ? "inside" : "left", "id_seen", 9 * hour, f === 0 ? null : 5 * hour),
+      {
+        ...make(1, "inside", f === 0 ? "not_started" : "pending", 0.7 * hour, null),
+        extra: {
+          category: "visitor" as const,
+          department: "Finance",
+          gender: "Female" as const,
+          safetyAgreedAt: at(0.8 * hour),
+          meals: { lunch: 1, refreshments: 2 },
+          mealAt: "13:00",
+        },
+      },
+      {
+        ...make(2, f === 0 ? "inside" : "left", "id_seen", 9 * hour, f === 0 ? null : 5 * hour),
+        extra: {
+          category: "contractor" as const,
+          department: "Maintenance",
+          gender: "Female" as const,
+          safetyAgreedAt: at(9.1 * hour),
+          meals: { lunch: 1 },
+          zones: [area(2, "Production Area")],
+          equipment: [
+            {
+              ...item(2, "Maintenance tools", "Sample tool box", at(9 * hour)),
+              ...(f === 0 ? {} : { status: "returned" as const, outAt: at(5 * hour) }),
+            },
+          ],
+        },
+      },
       { ...make(3, "expected", "pending", null, null), arrivedAt: at(0.2 * hour) },
       make(4, "denied", "rejected", null, null),
     ];
@@ -392,6 +452,24 @@ export function demoVisitors(facilityIds: string[], now = new Date()): VisitorRe
       expectedAt: later(start! * hour),
       leaveAt: later((start! + stay!) * hour),
       needsParking: i < 2,
+      // One visit that still needs answers.
+      ...(i === 0
+        ? {
+            extra: {
+              category: "visitor",
+              department: "Human Resources",
+              safetyAgreedAt: at(hour),
+              equipment: [item(3, "Camera", "Sample camera", null)],
+              approvals: (["host", "security"] as const).map((step) => ({
+                step,
+                status: "waiting",
+                by: "",
+                at: null,
+                note: "",
+              })),
+            },
+          }
+        : {}),
     }));
     const history = Array.from({ length: 24 }, (_, i) => {
       const start = (Math.floor(i / 4) + 1) * 24 * hour + ((i * 7 + f * 3) % 9) * hour;

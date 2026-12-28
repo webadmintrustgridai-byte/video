@@ -17,17 +17,20 @@ import type {
 } from "./registry-types";
 import type { VideoEvidenceRecord } from "./video-evidence-types";
 
-export interface SyncMovementInput extends Partial<VehicleMovementRecord> {
-  recordId?: string;
-  date?: string;
-  vehicleNumber?: string;
-  entryTime?: string;
-  entryCamera?: string;
-  exitTime?: string;
-  exitCamera?: string;
-  totalStayDuration?: string;
-  visitStatus?: string;
-  verificationStatus?: string;
+export interface SyncMovementInput extends Omit<
+  Partial<VehicleMovementRecord>,
+  "verificationStatus"
+> {
+  recordId?: string | undefined;
+  date?: string | undefined;
+  vehicleNumber?: string | undefined;
+  entryTime?: string | undefined;
+  entryCamera?: string | undefined;
+  exitTime?: string | undefined;
+  exitCamera?: string | undefined;
+  totalStayDuration?: string | undefined;
+  visitStatus?: string | undefined;
+  verificationStatus?: string | undefined;
 }
 
 export interface SyncVehicleMasterInput extends Partial<VehicleRecord> {
@@ -295,12 +298,10 @@ export class GoogleSheetsSyncService {
       const config = readSavedAppsScriptConfig();
       const targetUrl = this.customUrl || config.webAppUrl;
       if (!isValidAppsScriptUrl(targetUrl)) {
-        // In offline / local test environments, simulate successful drain
-        this.syncedCount += this.queue.length;
-        this.queue = [];
-        this.status = "SYNCED";
-        this.lastSyncTimestamp = new Date().toISOString();
-        this.lastErrorMessage = null;
+        // Keep items safely queued until a valid Apps Script endpoint is configured
+        // instead of silently dropping records and claiming they were synced.
+        this.status = "IDLE";
+        this.lastErrorMessage = "Google Sheets Web App URL not configured";
         this.persistQueue();
         return;
       }

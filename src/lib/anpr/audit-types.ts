@@ -14,7 +14,8 @@ export type AuditActionCategory =
   | "ALERT"
   | "GATE"
   | "USER"
-  | "SETTINGS";
+  | "SETTINGS"
+  | "SECURITY";
 
 export type ImmutableAuditAction =
   | "LOGIN"
@@ -36,7 +37,16 @@ export type ImmutableAuditAction =
   | "USER_UPDATE"
   | "USER_PERMISSION_CHANGE"
   | "USER_STATUS_CHANGE"
-  | "SETTINGS_UPDATE";
+  | "SETTINGS_UPDATE"
+  | "REPORT_EXPORT"
+  | "DATA_EXPORT"
+  | "SHIFT_HANDOVER"
+  | "EMERGENCY_ESCALATION"
+  | "VISIT_APPROVAL"
+  | "AREA_ACCESS"
+  | "PERMIT_CHANGE"
+  | "EQUIPMENT_CHANGE"
+  | "SECURITY_CHECK";
 
 export interface ImmutableAuditRecord {
   id: string; // e.g. "AUD-20261130-9481"

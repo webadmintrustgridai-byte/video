@@ -34,6 +34,7 @@ import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { formatRelativeHeartbeat, formatUptimeDuration } from "@/lib/anpr/camera-health-engine";
 import type { CameraRecord, SimulatedFaultMode } from "@/lib/anpr/types";
 import { CameraStatusBadge, StreamProtocolBadge } from "./camera-status-badge";
+import { StatRow } from "./ops-ui";
 
 export function CameraHealthPanel({
   readOnly = false,
@@ -204,59 +205,38 @@ export function CameraHealthPanel({
       </div>
 
       {/* KPI Row */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <article className="rounded-lg border border-border/80 bg-card p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-muted-foreground">Fleet Uptime</p>
-            <Gauge className="size-4 text-primary" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-foreground">
-            {summary.avgUptime}%
-          </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {summary.onlineCount}/{summary.enabledCount} enabled online
-          </p>
-        </article>
-
-        <article className="rounded-lg border border-border/80 bg-card p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-muted-foreground">Avg Stream Latency</p>
-            <Activity className="size-4 text-primary" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-foreground">
-            {summary.avgLatencyMs} <span className="text-sm font-normal">ms</span>
-          </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {summary.laggingCount > 0
-              ? `${summary.laggingCount} camera(s) lagging`
-              : "Within nominal threshold"}
-          </p>
-        </article>
-
-        <article className="rounded-lg border border-border/80 bg-card p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-muted-foreground">Offline / Faulted</p>
-            <WifiOff className="size-4 text-ops-warning" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ops-warning">
-            {String(summary.offlineCount).padStart(2, "0")}
-          </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Triggers instant dashboard alert</p>
-        </article>
-
-        <article className="rounded-lg border border-border/80 bg-card p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-muted-foreground">Failures / Reconnects</p>
-            <Clock3 className="size-4 text-muted-foreground" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-foreground">
-            {summary.totalFailures}
-            <span className="mx-1 text-muted-foreground">/</span>
-            {summary.totalReconnects}
-          </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Exponential backoff active</p>
-        </article>
-      </div>
+      <StatRow
+        label="Camera health figures"
+        stats={[
+          {
+            label: "Uptime",
+            value: `${summary.avgUptime}%`,
+            note: `${summary.onlineCount} of ${summary.enabledCount} online`,
+            icon: Gauge,
+            tone: "success",
+          },
+          {
+            label: "Delay",
+            value: `${summary.avgLatencyMs} ms`,
+            note: summary.laggingCount > 0 ? `${summary.laggingCount} slow` : "on average",
+            icon: Activity,
+            tone: summary.laggingCount > 0 ? "warning" : "info",
+          },
+          {
+            label: "Offline",
+            value: summary.offlineCount,
+            note: "or with a fault",
+            icon: WifiOff,
+            alert: summary.offlineCount > 0,
+          },
+          {
+            label: "Failures",
+            value: summary.totalFailures,
+            note: `${summary.totalReconnects} connected again`,
+            icon: Clock3,
+          },
+        ]}
+      />
 
       {/* Live Telemetry Chart + Alert Log */}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.9fr)]">

@@ -1,4 +1,4 @@
-import { Building2, Plus } from "lucide-react";
+import { Building2, Camera, Car, LayoutGrid, Plus, TriangleAlert, UserCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -22,13 +22,16 @@ import { useSensors } from "@/lib/anpr/sensor-context";
 import { newUuid } from "@/lib/anpr/uuid";
 import { CITY_COORDINATES, facilityPosition } from "@/lib/anpr/india-geo";
 import { LocationTable } from "./command-center-tab";
-import { DemoDataBar } from "./demo-data-bar";
 import { IndiaMap, type MapSite } from "./india-map";
 import { EMPTY_FACILITY } from "./facility-monitoring-platform";
-
-const panel = "rounded-lg border border-border bg-card p-4";
-const selectClass =
-  "h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground";
+import { BarList, ChartPanel, ColumnChart } from "./ops-charts";
+import {
+  EmptyState,
+  opsPanel as panel,
+  opsSelect as selectClass,
+  PageHeader,
+  StatRow,
+} from "./ops-ui";
 
 export function LocationsTab({
   locations,
@@ -51,6 +54,13 @@ export function LocationsTab({
   const { hasPermission } = useAuth();
   const canManage = hasPermission("cameras:manage");
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const here = locations.filter((l) => !selectedFacility || l.facility.id === selectedFacility.id);
+  const sum = (count: (l: LocationSummary) => number) => here.reduce((n, l) => n + count(l), 0);
+  // Clients do not get visitor numbers.
+  const shownSites = mapSites.filter((s) => here.some((l) => l.facility.id === s.facility.id));
+  const visitorsInside = shownSites.some((s) => s.visitorsInside === null)
+    ? null
+    : shownSites.reduce((n, s) => n + (s.visitorsInside ?? 0), 0);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -73,33 +83,69 @@ export function LocationsTab({
 
   return (
     <div className="space-y-5" aria-label="Locations">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Locations</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Assign cameras to a location and its vehicles, alerts and reports follow.
-          </p>
-        </div>
-        {canManage && (
-          <Button type="button" onClick={() => setIsAddOpen(true)}>
-            <Plus className="size-4" aria-hidden="true" />
-            Add location
-          </Button>
-        )}
-      </div>
-
-      <DemoDataBar />
+      <PageHeader
+        title="Locations"
+        description="Assign cameras to a location and its vehicles, alerts and reports follow."
+        action={
+          canManage && (
+            <Button type="button" onClick={() => setIsAddOpen(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              Add location
+            </Button>
+          )
+        }
+      />
 
       {facilities.length === 0 ? (
-        <section className={`${panel} py-12 text-center`}>
-          <Building2 className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-semibold">No locations yet</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-            Add your first site, then assign cameras to it below.
-          </p>
-        </section>
+        <EmptyState
+          icon={Building2}
+          title="No locations yet"
+          description="Add your first site, then assign cameras to it below."
+        />
       ) : (
         <>
+          <StatRow
+            label="Location figures"
+            stats={[
+              { label: "Locations", value: here.length, icon: Building2, tone: "navy" },
+              {
+                label: "Areas",
+                value: here.reduce((n, l) => n + l.facility.locations.length, 0),
+                icon: LayoutGrid,
+                tone: "info",
+              },
+              {
+                label: "Cameras online",
+                value: `${sum((l) => l.cameras.online)} of ${sum((l) => l.cameras.total)}`,
+                icon: Camera,
+                tone: "success",
+              },
+              {
+                label: "Vehicles inside",
+                value: sum((l) => l.counts.inside),
+                icon: Car,
+                tone: "info",
+              },
+              ...(visitorsInside === null
+                ? []
+                : [
+                    {
+                      label: "Visitors inside",
+                      value: visitorsInside,
+                      icon: UserCheck,
+                      tone: "navy" as const,
+                    },
+                  ]),
+              {
+                label: "Open alerts",
+                value: sum((l) => l.openAlerts),
+                note: `${sum((l) => l.criticalAlerts)} critical`,
+                icon: TriangleAlert,
+                alert: sum((l) => l.criticalAlerts) > 0,
+                tone: "warning",
+              },
+            ]}
+          />
           <section aria-label="Sites map" className={panel}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">
@@ -122,7 +168,35 @@ export function LocationsTab({
               onSelect={selectFacility}
             />
           </section>
+          {!selectedFacility && (
+            <div className="grid gap-5 lg:grid-cols-2">
+              <ChartPanel title="Who is inside" note="Now, by site">
+                <ColumnChart
+                  labelTitle="Site"
+                  data={mapSites.map((s) => ({
+                    label: s.facility.name.replace(" (Demo)", ""),
+                    vehicles: s.vehiclesInside,
+                    visitors: s.visitorsInside ?? 0,
+                  }))}
+                  series={[
+                    { key: "vehicles", name: "Vehicles" },
+                    ...(visitorsInside === null ? [] : [{ key: "visitors", name: "Visitors" }]),
+                  ]}
+                />
+              </ChartPanel>
+              <ChartPanel title="Open alerts" note="Now, by site">
+                <BarList
+                  items={locations.map((l) => ({
+                    name: l.facility.name,
+                    count: l.openAlerts,
+                    tone: l.criticalAlerts > 0 ? ("critical" as const) : ("warning" as const),
+                  }))}
+                />
+              </ChartPanel>
+            </div>
+          )}
           <section aria-label="All locations" className={`${panel} overflow-x-auto`}>
+            <h2 className="text-base font-semibold">Compare locations</h2>
             <LocationTable locations={locations} onSelect={selectFacility} />
           </section>
         </>

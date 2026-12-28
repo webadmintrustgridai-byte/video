@@ -1,47 +1,63 @@
-import { Download, LogOut, Pencil } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { AlertTriangle, Check, Copy, Download, LogOut, Moon, Pencil, Sun } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ALL_VEHICLE_TYPES } from "@/lib/anpr/anpr-types";
+
 import { promptPwaInstall, usePwaStatus } from "@/lib/anpr/pwa-service";
 import {
-  checkPerson,
-  ID_TYPES,
   passKey,
+  passProblem,
   PERSON_LABEL,
   readRegistrationLink,
   rowToOwn,
+  SUPABASE_LINK,
   today,
-  VISITOR_TYPES,
-  visitTimes,
   type OwnRegistration,
-  type PersonType,
-  type Stay,
 } from "@/lib/anpr/registration";
 import { saveBadge } from "@/lib/anpr/badge";
-import type { Row } from "@/lib/anpr/shared-store";
+import { formRules, NEW_SITE_RULES } from "@/lib/anpr/site-rules";
+import { getDefaultVisitorLinkCode } from "@/lib/anpr/supabase-config";
+import { MEAL_LABEL, MEALS } from "@/lib/anpr/visit-extra";
+import { durationText } from "@/lib/anpr/visit-tracking";
 import { visitorRequests } from "@/lib/anpr/visitor-requests";
 
 import { AppBrand } from "./app-brand";
-import { opsPanel, opsSelect } from "./ops-ui";
+import { Field, Problem } from "./form-field";
+import { opsPanel } from "./ops-ui";
 import { QrImage } from "./qr-image";
-import { VisitTime } from "./visit-time";
+import { RegisterForm, type Send, type SiteChoice } from "./register-form";
 
 type Screen = "form" | "find" | "pass";
 /** The location's link only. Nothing about the person is kept on the phone. */
 const LINK_KEY = "gatewatch_visitor_link_v1";
-type Send = (action: string, body: Record<string, unknown>) => Promise<Row>;
+
+/** Shown without a link, so the form can be tried. Nothing is sent anywhere. */
+const SAMPLE_FORM = {
+  ...formRules(NEW_SITE_RULES),
+  form: { ...NEW_SITE_RULES.form, emergencyContact: true },
+  hosts: [
+    { name: "Sample Host A", department: "Human Resources" },
+    { name: "Sample Host B", department: "Maintenance" },
+  ],
+  hours: { from: "07:00", to: "21:00", days: [1, 2, 3, 4, 5, 6, 7], slotMinutes: 30 },
+};
+const SAMPLE_SITES: SiteChoice[] = ["Sample location", "Second sample location"].map((site, i) => ({
+  id: `sample-${i}`,
+  site,
+  organization: "",
+  form: SAMPLE_FORM,
+}));
 
 const STATUS: Record<string, { label: string; text: string }> = {
   expected: { label: "Expected", text: "Show this pass and your ID at the gate." },
   waiting: {
     label: "Waiting for approval",
-    text: "Your vehicle must be approved before you come. To check, open the link again and press I have a pass number.",
+    text: "You must be approved before you come. To check, open the link again and press I have a pass number.",
   },
-  approved: { label: "Approved", text: "Show this pass and your driving licence at the gate." },
+  approved: { label: "Approved", text: "Show this pass and your ID at the gate." },
   refused: { label: "Not approved", text: "Change your details, or contact the company." },
+  expired: { label: "Expired", text: "The time of this visit is over. Register again." },
   inside: { label: "Checked in", text: "You are checked in." },
   left: { label: "Visit finished", text: "Register again for another visit." },
   denied: { label: "Visit closed", text: "Register again, or contact the company." },
@@ -69,11 +85,17 @@ function showVisit(from: string, until: string): string {
 
 const typeName = (own: OwnRegistration) => own.visitor_type || PERSON_LABEL[own.person_type];
 
+const departmentOf = (own: OwnRegistration) => own.extra?.department || own.department;
+const areasOf = (own: OwnRegistration) => (own.extra?.zones ?? []).map((z) => z.name).join(", ");
+
 /** Lines shown in the saved picture of the pass. */
 function passLines(own: OwnRegistration): string[] {
+  const areas = areasOf(own);
   return [
     own.company || own.department,
     own.host && `Meeting ${own.host}`,
+    own.extra?.department ? `Department ${own.extra.department}` : "",
+    areas && `Areas: ${areas}`,
     own.vehicle_number ? `Vehicle ${own.vehicle_number}` : "No vehicle",
     own.site,
     own.visit_at && showVisit(own.visit_at, own.leave_at),
@@ -88,13 +110,30 @@ function passLines(own: OwnRegistration): string[] {
  * the company's link or QR code. The link is remembered, so the app can be opened again without it.
  */
 export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
-  const [hash] = useState(() =>
-    window.location.hash.length > 1 ? window.location.hash : (localStorage.getItem(LINK_KEY) ?? ""),
-  );
+  const [hash] = useState(() => {
+    if (window.location.hash.length > 1) return window.location.hash;
+    const saved = localStorage.getItem(LINK_KEY);
+    if (saved && saved.length > 1) return saved;
+    const defaultCode = getDefaultVisitorLinkCode();
+    return defaultCode ? `#${SUPABASE_LINK}.${defaultCode}` : "";
+  });
   const link = useMemo(() => readRegistrationLink(hash), [hash]);
   const isSample = hash.length < 2;
   const { canInstall } = usePwaStatus();
-  const [site, setSite] = useState<string | null>(isSample ? "Sample location" : null);
+  const [isLightMode, setIsLightMode] = useState(() =>
+    typeof window === "undefined" ? true : localStorage.getItem("gatewatch_theme") !== "dark",
+  );
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", !isLightMode);
+    document.documentElement.classList.toggle("light", isLightMode);
+  }, [isLightMode]);
+  const toggleTheme = () => {
+    const next = !isLightMode;
+    setIsLightMode(next);
+    localStorage.setItem("gatewatch_theme", next ? "light" : "dark");
+  };
+  const [sites, setSites] = useState<SiteChoice[] | null>(isSample ? SAMPLE_SITES : null);
+  const [isOldServer, setIsOldServer] = useState(false);
   const [problem, setProblem] = useState<string | null>(
     link || isSample ? null : "This link is not complete. Ask the company to send it again.",
   );
@@ -111,7 +150,12 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
       if (!ask) {
         const mine = sample.current;
         const same = (a: unknown, b: string) => passKey(String(a)) === passKey(b);
-        if (mine && same(body["pass"], mine.pass_number) && same(body["phone"], mine.phone)) {
+        const typedPhone = String(body["phone"] ?? "").trim();
+        if (
+          mine &&
+          same(body["pass"], mine.pass_number) &&
+          (!typedPhone || same(typedPhone, mine.phone))
+        ) {
           return { ...mine };
         }
         throw new Error("This is only a sample. Register first, then use that pass number");
@@ -125,7 +169,17 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
     send("registrationSite", {}).then(
       (data) => {
         localStorage.setItem(LINK_KEY, hash);
-        setSite(String(data["site"]));
+        const others = (data["sites"] ?? []) as SiteChoice[];
+        setIsOldServer(!("form" in data));
+        setSites([
+          {
+            id: String(data["id"] ?? ""),
+            site: String(data["site"]),
+            organization: String(data["organization"] ?? ""),
+            form: (data["form"] ?? null) as SiteChoice["form"],
+          },
+          ...others,
+        ]);
       },
       (error: Error) => {
         if (/no longer works/.test(error.message)) localStorage.removeItem(LINK_KEY);
@@ -145,18 +199,40 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header
-        className="border-b border-border bg-card px-4 py-3"
+        className="sticky top-0 z-20 border-b border-border/80 bg-card/95 px-4 py-3 backdrop-blur-md"
         style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
       >
         <div
           className={`mx-auto flex items-center justify-between gap-3 ${view === "web" ? "max-w-5xl" : "max-w-lg"}`}
         >
           <AppBrand app="visitor" />
-          {view === "mobile" && canInstall && (
-            <Button type="button" variant="outline" onClick={() => void promptPwaInstall()}>
-              Install app
+          <div className="flex items-center gap-2">
+            {!isSample && sites && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                Live
+              </span>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="size-10 shrink-0"
+              aria-label={isLightMode ? "Switch to Dark Mode" : "Switch to Light Mode"}
+              onClick={toggleTheme}
+            >
+              {isLightMode ? (
+                <Moon className="size-4" aria-hidden="true" />
+              ) : (
+                <Sun className="size-4" aria-hidden="true" />
+              )}
             </Button>
-          )}
+            {view === "mobile" && canInstall && (
+              <Button type="button" variant="outline" onClick={() => void promptPwaInstall()}>
+                Install app
+              </Button>
+            )}
+          </div>
         </div>
       </header>
       <div
@@ -166,9 +242,13 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
             : "mx-auto max-w-lg px-4 py-5"
         }
       >
-        <main className="space-y-5">
-          {site && !problem && screen !== "pass" && !isChanging && (
-            <div role="group" aria-label="Visitor login" className="grid grid-cols-2 gap-2">
+        <main className="min-w-0 space-y-5">
+          {sites && !problem && screen !== "pass" && !isChanging && (
+            <div
+              role="group"
+              aria-label="Visitor login"
+              className="grid grid-cols-2 gap-1.5 rounded-xl border border-border/80 bg-muted/50 p-1.5"
+            >
               {(
                 [
                   ["form", "New registration"],
@@ -178,9 +258,9 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
                 <Button
                   key={id}
                   type="button"
-                  variant={screen === id ? "default" : "outline"}
+                  variant={screen === id ? "default" : "ghost"}
                   aria-pressed={screen === id}
-                  className="h-11 px-2"
+                  className="h-11 rounded-lg px-2 font-medium"
                   onClick={() => setScreen(id)}
                 >
                   {label}
@@ -192,7 +272,7 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
             <p role="alert" className={opsPanel}>
               {problem}
             </p>
-          ) : !site ? (
+          ) : !sites ? (
             <p role="status" className="text-muted-foreground">
               Opening the form…
             </p>
@@ -215,9 +295,15 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
           ) : (
             <RegisterForm
               key={isChanging ? own?.pass_number : "new"}
-              site={site}
+              sites={
+                isChanging && own
+                  ? [{ id: "own", site: own.site, organization: "", form: own.form ?? null }]
+                  : sites
+              }
               own={isChanging ? own : null}
               isSample={isSample}
+              canSendPhoto={isSample || link?.sheetUrl === SUPABASE_LINK}
+              isOldServer={isOldServer}
               send={send}
               onDone={showPass}
             />
@@ -234,288 +320,12 @@ function Steps() {
   return (
     <aside aria-label="How it works" className={`${opsPanel} hidden self-start text-sm lg:block`}>
       <h2 className="text-base font-semibold">How it works</h2>
-      <ol className="mt-3 list-decimal space-y-3 pl-5">
-        <li>Enter your details and vehicle number, and get a pass number.</li>
-        <li>Contractors and employees wait for approval. Visitors do not.</li>
-        <li>Show the pass and your ID at the gate.</li>
+      <ol className="mt-3 list-decimal space-y-3 pl-5 text-muted-foreground">
+        <li>Fill in your details and get your pass number right away.</li>
+        <li>Log in anytime using your pass number to see your QR pass and full details.</li>
+        <li>Show the QR pass and your ID at the gate.</li>
       </ol>
     </aside>
-  );
-}
-
-function Problem({ text }: { text: string | null }) {
-  return text ? (
-    <p role="alert" className="text-sm text-destructive">
-      {text}
-    </p>
-  ) : null;
-}
-
-function Field({ name, label, children }: { name: string; label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={`reg-${name}`}>{label}</Label>
-      {children}
-    </div>
-  );
-}
-
-function RegisterForm({
-  site,
-  own,
-  isSample,
-  send,
-  onDone,
-}: {
-  site: string;
-  /** Set when someone changes what they entered before. */
-  own: OwnRegistration | null;
-  isSample: boolean;
-  send: Send;
-  onDone: (own: OwnRegistration) => void;
-}) {
-  const [type, setType] = useState<PersonType>(own?.person_type ?? "visitor");
-  const [noVehicle, setNoVehicle] = useState(Boolean(own) && !own?.vehicle_number);
-  const [error, setError] = useState<string | null>(null);
-  const [isSending, setIsSending] = useState(false);
-  const isVisitor = type === "visitor";
-  const needsApproval = !isVisitor;
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const input = Object.fromEntries([...form].map(([key, value]) => [key, String(value)]));
-    const times = isVisitor
-      ? visitTimes({
-          now: input["when"] === "now",
-          day: input["day"] ?? "",
-          time: input["time"] ?? "",
-          stay: input["stay"] as Stay,
-          leave: input["leave"] ?? "",
-        })
-      : {};
-    const checked = checkPerson(type, {
-      vehicle_number: "",
-      ...input,
-      ...times,
-      ...(own ? { phone: own.phone } : {}),
-    });
-    if (!checked.ok) return setError(checked.error);
-    const { person } = checked;
-    setError(null);
-    if (isSample) {
-      const status = isVisitor ? "expected" : "waiting";
-      onDone(rowToOwn({ ...person, person_type: type, status, site, pass_number: "GW-SMPL-PASS" }));
-      return;
-    }
-    setIsSending(true);
-    try {
-      const data = own
-        ? await send("changeMyRegistration", { pass: own.pass_number, phone: own.phone, person })
-        : await send("register", { type, person, consent: input["consent"] === "on" });
-      onDone(rowToOwn(data));
-    } catch (e) {
-      setError((e as Error).message);
-      setIsSending(false);
-    }
-  }
-
-  const box = (
-    name: keyof OwnRegistration,
-    label: string,
-    props: React.ComponentProps<typeof Input> = {},
-  ) => (
-    <Field name={name} label={label}>
-      <Input
-        id={`reg-${name}`}
-        name={name}
-        required
-        maxLength={80}
-        className="h-11"
-        defaultValue={String(own?.[name] ?? "")}
-        {...props}
-      />
-    </Field>
-  );
-
-  return (
-    <>
-      <div>
-        <h1 className="text-2xl font-semibold">
-          {own ? "Change my details" : "Register before you arrive"}
-        </h1>
-        <p className="text-muted-foreground">{site}</p>
-      </div>
-      {!own && (
-        <div role="group" aria-label="I am a" className="grid grid-cols-3 gap-2">
-          {(Object.keys(PERSON_LABEL) as PersonType[]).map((t) => (
-            <Button
-              key={t}
-              type="button"
-              variant={t === type ? "default" : "outline"}
-              aria-pressed={t === type}
-              className="h-11 px-2"
-              onClick={() => {
-                setType(t);
-                setError(null);
-              }}
-            >
-              {PERSON_LABEL[t]}
-            </Button>
-          ))}
-        </div>
-      )}
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {isVisitor && (
-            <Field name="visitor_type" label="Type of visitor">
-              <select
-                id="reg-visitor_type"
-                name="visitor_type"
-                defaultValue={own?.visitor_type || "Guest"}
-                className={`${opsSelect} h-11`}
-              >
-                {VISITOR_TYPES.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </Field>
-          )}
-          {box("name", "Your name", { autoComplete: "name" })}
-          {box("phone", "Mobile number", {
-            type: "tel",
-            autoComplete: "tel-national",
-            disabled: Boolean(own),
-          })}
-          {isVisitor &&
-            box("email", "Email", { type: "email", autoComplete: "email", maxLength: 120 })}
-          {type === "contractor" && box("company", "Company", { autoComplete: "organization" })}
-          {isVisitor && box("company", "Company (optional)", { required: false })}
-          {type === "employee" && (
-            <>
-              {box("department", "Department")}
-              {box("employee_number", "Employee number (optional)", { required: false })}
-            </>
-          )}
-          {type !== "employee" && (
-            <>
-              {box("host", "Who are you meeting?", { placeholder: "Full name" })}
-              {box("purpose", "Purpose")}
-            </>
-          )}
-          {isVisitor && (
-            <Field name="id_type" label="ID you will bring">
-              <select
-                id="reg-id_type"
-                name="id_type"
-                required
-                defaultValue={own?.id_type ?? ""}
-                className={`${opsSelect} h-11`}
-              >
-                <option value="">Choose</option>
-                {ID_TYPES.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </Field>
-          )}
-          {isVisitor && <VisitTime from={own?.visit_at ?? ""} until={own?.leave_at ?? ""} />}
-          {!(isVisitor && noVehicle) && (
-            <>
-              {box("vehicle_number", "Vehicle number", {
-                placeholder: "TN 01 AB 1234",
-                autoCapitalize: "characters",
-                autoComplete: "off",
-              })}
-              <Field
-                name="vehicle_type"
-                label={isVisitor ? "Vehicle type (optional)" : "Vehicle type"}
-              >
-                <select
-                  id="reg-vehicle_type"
-                  name="vehicle_type"
-                  required={!isVisitor}
-                  defaultValue={own?.vehicle_type ?? ""}
-                  className={`${opsSelect} h-11`}
-                >
-                  <option value="">Choose</option>
-                  {ALL_VEHICLE_TYPES.map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
-              </Field>
-            </>
-          )}
-          {!isVisitor && (
-            <>
-              {box("licence_last4", "Driving licence: last 4 characters only", {
-                maxLength: 4,
-                autoCapitalize: "characters",
-                autoComplete: "off",
-              })}
-              {box("licence_valid_until", "Driving licence valid until", {
-                type: "date",
-                min: today(),
-              })}
-            </>
-          )}
-          {type === "contractor" && (
-            <>
-              {box("work_from", "Work starts", { type: "date" })}
-              {box("work_until", "Work ends", { type: "date", min: today() })}
-            </>
-          )}
-        </div>
-        {isVisitor && (
-          <label className="flex min-h-11 items-center gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="size-5 accent-primary"
-              checked={noVehicle}
-              onChange={(e) => setNoVehicle(e.target.checked)}
-            />
-            I am coming without a vehicle
-          </label>
-        )}
-        {isVisitor && !noVehicle && (
-          <label className="flex min-h-11 items-center gap-3 text-sm">
-            <input
-              type="checkbox"
-              name="parking"
-              value="yes"
-              defaultChecked={own?.parking === "yes"}
-              className="size-5 accent-primary"
-            />
-            I need a parking place
-          </label>
-        )}
-        {!own && (
-          <label className="flex items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              name="consent"
-              required
-              className="mt-0.5 size-5 shrink-0 accent-primary"
-            />
-            <span>
-              I agree that the company uses these details to manage entry at the gate. They are
-              deleted 90 days after{" "}
-              {isVisitor ? "the visit" : "they were last used or the work ends"}.
-            </span>
-          </label>
-        )}
-        <Problem text={error} />
-        <Button type="submit" className="h-12 w-full text-base" disabled={isSending}>
-          {isSending
-            ? "Sending…"
-            : needsApproval
-              ? "Send for approval"
-              : own
-                ? "Save changes"
-                : "Register"}
-        </Button>
-      </form>
-    </>
   );
 }
 
@@ -531,7 +341,10 @@ function FindPass({ send, onFound }: { send: Send; onFound: (own: OwnRegistratio
     try {
       onFound(
         rowToOwn(
-          await send("myRegistration", { pass: form.get("pass"), phone: form.get("phone") }),
+          await send("myRegistration", {
+            pass: form.get("pass"),
+            phone: String(form.get("phone") ?? "").trim(),
+          }),
         ),
       );
     } catch (e) {
@@ -541,13 +354,34 @@ function FindPass({ send, onFound }: { send: Send; onFound: (own: OwnRegistratio
   }
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-      <h1 className="text-2xl font-semibold">Visitor login</h1>
+    <form
+      onSubmit={(e) => void handleSubmit(e)}
+      className="space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-xs sm:p-6"
+    >
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Visitor login</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Enter your pass number to open your QR pass and view all your details.
+        </p>
+      </div>
       <Field name="pass" label="Pass number">
-        <Input id="reg-pass" name="pass" required placeholder="GW-XXXX-XXXX" className="h-11" />
+        <Input
+          id="reg-pass"
+          name="pass"
+          required
+          autoCapitalize="characters"
+          placeholder="GW-XXXX-XXXX"
+          className="h-11 font-mono text-base uppercase tracking-wider"
+        />
       </Field>
       <Field name="find-phone" label="Mobile number">
-        <Input id="reg-find-phone" name="phone" type="tel" required className="h-11" />
+        <Input
+          id="reg-find-phone"
+          name="phone"
+          type="tel"
+          placeholder="Optional"
+          className="h-11"
+        />
       </Field>
       <Problem text={error} />
       <Button type="submit" className="h-12 w-full text-base" disabled={isSending}>
@@ -590,9 +424,70 @@ function Profile({
   onChange: () => void;
   onLogOut: () => void;
 }) {
-  const status = isSample ? SAMPLE_PASS : (STATUS[own.status] ?? STATUS["waiting"]!);
+  const [copied, setCopied] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const scheduledEnd = useMemo(() => {
+    if (own.status === "inside" && own.check_in_at) {
+      const checkIn = Date.parse(own.check_in_at);
+      if (!own.leave_at) return checkIn + 8 * 3_600_000;
+      const leave = Date.parse(own.leave_at);
+      const expected = own.visit_at ? Date.parse(own.visit_at) : checkIn;
+      return Math.max(leave, checkIn + (leave - expected));
+    }
+    return own.leave_at ? Date.parse(own.leave_at) : null;
+  }, [own.status, own.check_in_at, own.leave_at, own.visit_at]);
+
+  const overdueMs =
+    !isSample && own.status === "inside" && scheduledEnd !== null && now > scheduledEnd
+      ? now - scheduledEnd
+      : 0;
+  const isOverstaying = overdueMs > 0;
+  const endingSoonMs =
+    !isSample &&
+    own.status === "inside" &&
+    scheduledEnd !== null &&
+    scheduledEnd >= now &&
+    scheduledEnd - now <= 15 * 60_000
+      ? scheduledEnd - now
+      : 0;
+
+  const status = isSample
+    ? SAMPLE_PASS
+    : isOverstaying
+      ? {
+          label: "Overstaying",
+          text: "Your approved visit time is over. Please check out at the gate now or contact your host.",
+        }
+      : (STATUS[own.status] ?? STATUS["waiting"]!);
   const canChange = ["expected", "waiting", "approved", "refused"].includes(own.status);
   const lines = passLines(own);
+  // Keep QR scannable for exit check-out when someone is currently inside and overstaying.
+  const problem = isSample || isOverstaying ? null : passProblem(own, now);
+  const { extra = {} } = own;
+  const meals = MEALS.filter((m) => extra.meals?.[m]).map(
+    (m) => `${MEAL_LABEL[m]}: ${extra.meals![m]}`,
+  );
+  const statusTone = isSample
+    ? "bg-muted text-foreground"
+    : isOverstaying
+      ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+      : ["expected", "approved", "inside"].includes(own.status)
+        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+        : own.status === "waiting"
+          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+          : "bg-rose-500/15 text-rose-700 dark:text-rose-300";
+
+  const copyPass = () => {
+    void navigator.clipboard?.writeText(own.pass_number).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
 
   return (
     <>
@@ -606,6 +501,47 @@ function Profile({
           Log out
         </Button>
       </div>
+      {isOverstaying && scheduledEnd !== null && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-2xl border-2 border-rose-500/60 bg-rose-500/10 p-4 text-rose-950 shadow-xs dark:text-rose-100"
+        >
+          <AlertTriangle
+            className="mt-0.5 size-5 shrink-0 text-rose-600 dark:text-rose-400"
+            aria-hidden="true"
+          />
+          <div className="min-w-0 space-y-1">
+            <p className="text-base font-bold">
+              Overstay Alert — {durationText(overdueMs)} past check-out time
+            </p>
+            <p className="text-sm leading-relaxed">
+              Your approved visit at <span className="font-semibold">{own.site}</span> ended at{" "}
+              <span className="font-semibold">
+                {showTime(new Date(scheduledEnd).toISOString())}
+              </span>
+              {own.current_area ? ` (currently tracked in ${own.current_area})` : ""}. Please show
+              your QR pass at the exit gate to check out now, or contact{" "}
+              <span className="font-semibold">{own.host || "your host"}</span> to extend your visit.
+            </p>
+          </div>
+        </div>
+      )}
+      {!isOverstaying && endingSoonMs > 0 && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-2xl border border-amber-500/60 bg-amber-500/10 p-3.5 text-sm text-amber-950 dark:text-amber-100"
+        >
+          <AlertTriangle
+            className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
+            aria-hidden="true"
+          />
+          <p>
+            Check-out reminder: your visit ends in{" "}
+            <span className="font-semibold">{durationText(endingSoonMs)}</span>. Please head to the
+            gate in time.
+          </p>
+        </div>
+      )}
       {own.change_waiting && (
         <p role="status" className={`${opsPanel} text-sm`}>
           Your changes are waiting for approval. Your old vehicle stays valid until then.
@@ -620,15 +556,61 @@ function Profile({
         <div className="space-y-3">
           <section aria-label="Pass" className={`${opsPanel} space-y-3 text-center`}>
             <h2 className="text-lg font-semibold">{isSample ? "Sample pass" : "My pass"}</h2>
-            <p className="text-3xl font-bold tracking-wide text-primary">{own.pass_number}</p>
-            <p className="inline-block rounded-md bg-primary/10 px-3 py-1 text-sm font-semibold">
+            {own.photo && (
+              <img
+                src={own.photo}
+                alt={`Photo of ${own.name}`}
+                className="mx-auto size-24 rounded-lg object-cover"
+              />
+            )}
+            <div>
+              <p className="text-sm text-muted-foreground">Visitor ID</p>
+              <div className="mt-0.5 flex items-center justify-center gap-2">
+                <p className="text-3xl font-bold tracking-wide text-primary">{own.pass_number}</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 shrink-0"
+                  aria-label="Copy pass number"
+                  onClick={copyPass}
+                >
+                  {copied ? (
+                    <Check className="size-4 text-emerald-600" aria-hidden="true" />
+                  ) : (
+                    <Copy className="size-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </div>
+            </div>
+            <p
+              className={`inline-block rounded-full px-3.5 py-1 text-sm font-semibold ${statusTone}`}
+            >
               {status.label}
             </p>
-            <QrImage text={own.pass_number} alt="QR code of your pass number" className="w-44" />
+            {problem ? (
+              <p role="status" className="text-sm">
+                {problem}
+              </p>
+            ) : (
+              <>
+                <QrImage
+                  text={own.pass_number}
+                  alt="QR code of your pass number"
+                  className="w-44"
+                />
+                {isOverstaying && (
+                  <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                    Show this QR code at the exit gate to check out.
+                  </p>
+                )}
+              </>
+            )}
           </section>
           <Button
             type="button"
             className="h-12 w-full text-base"
+            disabled={problem !== null}
             onClick={() =>
               saveBadge(
                 {
@@ -651,12 +633,16 @@ function Profile({
             title="My profile"
             rows={[
               ["Name", own.name],
+              ["Gender", extra.gender ?? ""],
               ["Registered as", typeName(own)],
               ["Mobile number", own.phone],
               ["Email", own.email],
               ["Company", own.company],
-              ["Department", own.department],
               ["Employee number", own.employee_number],
+              [
+                "Emergency contact",
+                extra.emergencyName ? `${extra.emergencyName}, ${extra.emergencyPhone}` : "",
+              ],
               ["Vehicle", own.vehicle_number || "No vehicle"],
               ["Vehicle type", own.vehicle_type],
             ]}
@@ -665,15 +651,34 @@ function Profile({
             title={own.person_type === "visitor" ? "My visit" : "My work"}
             rows={[
               ["Location", own.site],
+              ["Current area", own.current_area ?? ""],
+              ["Type of visit", own.visitor_type],
+              ["Department", departmentOf(own)],
               ["Meeting", own.host],
+              ["Areas", areasOf(own)],
               ["Purpose", own.purpose],
               ["When", own.visit_at && showVisit(own.visit_at, own.leave_at)],
+              ["Checked in", own.check_in_at ? showTime(own.check_in_at) : ""],
               [
                 "Work dates",
                 own.work_from && `${showDay(own.work_from)} to ${showDay(own.work_until)}`,
               ],
-              ["Parking", own.parking && "Asked for"],
-              ["ID to bring", own.id_type],
+              [
+                "Parking",
+                own.parking_slot
+                  ? `Parking place ${own.parking_slot}`
+                  : own.parking
+                    ? "Asked for"
+                    : "",
+              ],
+              ["ID", own.id_type],
+              ["Meals", meals.length ? `${meals.join(", ")} at ${extra.mealAt}` : ""],
+              [
+                "Equipment",
+                (extra.equipment ?? [])
+                  .map((e) => [`${e.quantity} ${e.kind}`, e.detail].filter(Boolean).join(", "))
+                  .join("; "),
+              ],
             ]}
           />
           {canChange && (
@@ -684,9 +689,9 @@ function Profile({
           )}
         </div>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Keep the pass number. You need it to log in again. Registering does not guarantee entry: the
-        guard decides at the gate.
+      <p className="rounded-xl border border-border/70 bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+        Keep this pass number. You can log in anytime using your pass number to view your QR pass
+        and full details.
       </p>
     </>
   );

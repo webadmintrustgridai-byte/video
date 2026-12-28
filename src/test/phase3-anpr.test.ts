@@ -164,13 +164,13 @@ describe("Phase 3 ANPR — Vehicle Detection & Recognition Pipeline", () => {
   it("respects configured AI providers and marks sources accurately", async () => {
     const frame = createVehicleFrame();
 
-    // Built-in CV OCR provider -> real_ai
+    // The built-in provider does not read the picture, so it must not claim to.
     const builtinResults = await detectVehicleAndPlate(
       frame,
       { ...DEFAULT_PIPELINE_CONFIG, aiProvider: "builtin_cv_ocr" },
       { cameraId: "CAM-01", location: "Main Entry", zone: "Zone A" },
     );
-    expect(builtinResults[0]?.source).toBe("real_ai");
+    expect(builtinResults[0]?.source).toBe("simulated");
 
     // Simulated benchmark provider -> simulated
     const simResults = await detectVehicleAndPlate(
@@ -179,6 +179,27 @@ describe("Phase 3 ANPR — Vehicle Detection & Recognition Pipeline", () => {
       { cameraId: "CAM-01", location: "Main Entry", zone: "Zone A" },
     );
     expect(simResults[0]?.source).toBe("simulated");
+  });
+
+  it("never replaces a missing plate reading with a sample", async () => {
+    const read = () =>
+      detectVehicleAndPlate(
+        createVehicleFrame(),
+        { ...DEFAULT_PIPELINE_CONFIG, aiProvider: "edge_yolo" },
+        { cameraId: "CAM-01", location: "Main Entry", zone: "Zone A" },
+      );
+    const answer = vi.spyOn(globalThis, "fetch");
+    answer.mockRejectedValueOnce(new Error("offline"));
+    await expect(read()).rejects.toThrow("did not answer");
+    answer.mockResolvedValueOnce(Response.json({ detections: [{ vehicle_type: "Car" }] }));
+    expect(await read()).toEqual([]);
+    answer.mockResolvedValueOnce(
+      Response.json({ detections: [{ plate_text: "TN09CK1482", ocr_confidence: 91 }] }),
+    );
+    expect(await read()).toMatchObject([
+      { plateNumber: "TN 09 CK 1482", source: "real_ai", overallConfidence: 91 },
+    ]);
+    answer.mockRestore();
   });
 });
 

@@ -217,8 +217,11 @@ function filterVisitsForCommandCenter(
   });
 }
 
-function classifyAlertCategory(reason: string, barrierAction: string): EnterpriseAlertCategory {
-  const lower = reason.toLowerCase();
+function classifyAlertCategory(
+  reason: string | undefined,
+  barrierAction: string,
+): EnterpriseAlertCategory {
+  const lower = (reason ?? "").toLowerCase();
   if (lower.includes("tailgat")) return "Tailgating detection";
   if (lower.includes("insurance")) return "Insurance expired";
   if (lower.includes("driver")) return "Driver mismatch";
@@ -1245,8 +1248,8 @@ export function computeCommandCenterData(params: {
         barriersLockedOrHeld,
         networkStatus,
         avgLatencyMs,
-        sensorsOnline: onlineCams.length * 2,
-        sensorsTotal: cameras.length * 2,
+        sensorsOnline: onlineCams.length + barriersOperational,
+        sensorsTotal: cameras.length + barrierGates.length,
       },
     },
     trafficAnalytics: {

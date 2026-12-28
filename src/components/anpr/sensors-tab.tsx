@@ -1,4 +1,4 @@
-import { Plus, RadioTower, Trash2 } from "lucide-react";
+import { Plus, RadioTower, Trash2, TriangleAlert, Wifi, WifiOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import { toast } from "sonner";
@@ -32,6 +32,8 @@ import {
 } from "@/lib/anpr/sensor-types";
 import { getSupabaseClient } from "@/lib/anpr/supabase-client";
 
+import { EmptyState, PageHeader, StatRow } from "./ops-ui";
+
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground";
 
@@ -58,23 +60,26 @@ export function SensorsTab() {
   const visible = selectedFacility
     ? sensors.filter((s) => s.facilityId === selectedFacility.id)
     : sensors;
+  const countState = (state: SensorConnectivity) =>
+    visible.filter((s) => sensorConnectivity(s, readings) === state).length;
+  const overLimit = visible.filter(
+    (s) => (latestReading(readings, s.id)?.level ?? "normal") !== "normal",
+  ).length;
 
   return (
     <div className="space-y-5" aria-label="IoT and Sensors">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">IoT &amp; Sensors</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            A threshold breach raises an incident and highlights the linked camera.
-          </p>
-        </div>
-        {canManage && (
-          <Button type="button" onClick={() => setIsAddOpen(true)}>
-            <Plus className="size-4" aria-hidden="true" />
-            Register sensor
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="IoT & Sensors"
+        description="A threshold breach raises an incident and highlights the linked camera."
+        action={
+          canManage && (
+            <Button type="button" onClick={() => setIsAddOpen(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              Register sensor
+            </Button>
+          )
+        }
+      />
 
       {!getSupabaseClient() && (
         <p className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
@@ -83,14 +88,34 @@ export function SensorsTab() {
         </p>
       )}
 
+      {visible.length > 0 && (
+        <StatRow
+          label="Sensor figures"
+          stats={[
+            { label: "Sensors", value: visible.length, icon: RadioTower, tone: "navy" },
+            { label: "Online", value: countState("online"), icon: Wifi, tone: "success" },
+            {
+              label: "Offline",
+              value: countState("offline"),
+              icon: WifiOff,
+              alert: countState("offline") > 0,
+            },
+            {
+              label: "Over a limit",
+              value: overLimit,
+              note: "last reading",
+              icon: TriangleAlert,
+              alert: overLimit > 0,
+            },
+          ]}
+        />
+      )}
       {visible.length === 0 ? (
-        <section className="rounded-lg border border-border bg-card px-4 py-12 text-center">
-          <RadioTower className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-semibold">No sensors registered</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-            Register a device ID and link it to a nearby camera.
-          </p>
-        </section>
+        <EmptyState
+          icon={RadioTower}
+          title="No sensors registered"
+          description="Register a device ID and link it to a nearby camera."
+        />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {visible.map((sensor) => (

@@ -39,7 +39,17 @@ export type SocPrimaryTab =
   | "calendar"
   | "heatmap"
   | "facilities"
-  | "master";
+  | "master"
+  | "all-sites"
+  | "safety"
+  | "areas"
+  | "equipment"
+  | "compliance"
+  | "ambulances"
+  | "canteen"
+  | "security-checks"
+  | "emergency"
+  | "site-rules";
 
 export const SOC_PRIMARY_TABS: Array<{
   id: SocPrimaryTab;
@@ -64,6 +74,16 @@ export const SOC_PRIMARY_TABS: Array<{
   { id: "heatmap", label: "Yearly Heatmap", tagline: "24/7 Activity" },
   { id: "facilities", label: "Facilities & Map", tagline: "Locations" },
   { id: "master", label: "Master Data", tagline: "Configuration" },
+  { id: "all-sites", label: "All Sites", tagline: "Overview" },
+  { id: "safety", label: "Safety & Overstay", tagline: "Site Safety" },
+  { id: "areas", label: "Areas & Permits", tagline: "Site Safety" },
+  { id: "equipment", label: "Equipment", tagline: "Site Safety" },
+  { id: "compliance", label: "Compliance", tagline: "Site Safety" },
+  { id: "ambulances", label: "Ambulances", tagline: "Site Safety" },
+  { id: "canteen", label: "Canteen", tagline: "Site Safety" },
+  { id: "security-checks", label: "Security Checks", tagline: "Site Safety" },
+  { id: "emergency", label: "Emergency", tagline: "Site Safety" },
+  { id: "site-rules", label: "Site Rules", tagline: "Configuration" },
 ];
 
 export type OperationsQuickFilter =
@@ -472,6 +492,7 @@ export interface EnterpriseIncidentRecord {
 }
 
 export interface IncidentWorkflowOverride {
+  cameraId?: string | undefined;
   status?: IncidentStatus | undefined;
   severity?: IncidentSeverity | undefined;
   assignedUser?: string | undefined;

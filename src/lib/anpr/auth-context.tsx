@@ -94,7 +94,7 @@ export interface AuthContextType {
   requestPasswordReset: (email: string) => Promise<{ success: boolean; message: string }>;
 }
 
-const AuthContext = createContext<AuthContextType | null>(null);
+export const AuthContext = createContext<AuthContextType | null>(null);
 
 /** Which app this is. The User app is for clients; the Admin app is for staff. */
 export type StaffOrUserApp = "admin" | "user";

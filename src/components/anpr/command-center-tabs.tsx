@@ -69,6 +69,8 @@ const VEHICLE_TYPE_PALETTE: Record<VehicleType, string> = {
   Van: "#a855f7",
   "Auto Rickshaw": "#10b981",
   Commercial: "#ec4899",
+  Ambulance: "#84cc16",
+  "Fire vehicle": "#b91c1c",
   Other: "#64748b",
 };
 
@@ -586,7 +588,9 @@ export function VehicleCategoriesTab({
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/60 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Peak Usage Hour</p>
-              <p className="font-mono text-lg font-bold text-cyan-700 dark:text-cyan-400">{twoWheelers.peakHour}</p>
+              <p className="font-mono text-lg font-bold text-cyan-700 dark:text-cyan-400">
+                {twoWheelers.peakHour}
+              </p>
             </div>
           </div>
           <div className="mt-3 h-36 w-full min-w-0">
@@ -1073,22 +1077,30 @@ export function SecurityComplianceTab({ commandData }: { commandData: CommandCen
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5">
-              <p className="font-mono text-xl font-bold text-emerald-700 dark:text-emerald-400">{sc.checksCompleted}</p>
+              <p className="font-mono text-xl font-bold text-emerald-700 dark:text-emerald-400">
+                {sc.checksCompleted}
+              </p>
               <p className="text-[10px] text-muted-foreground">Completed</p>
             </div>
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5">
-              <p className="font-mono text-xl font-bold text-amber-700 dark:text-amber-400">{sc.checksPending}</p>
+              <p className="font-mono text-xl font-bold text-amber-700 dark:text-amber-400">
+                {sc.checksPending}
+              </p>
               <p className="text-[10px] text-muted-foreground">Pending</p>
             </div>
             <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5">
-              <p className="font-mono text-xl font-bold text-rose-700 dark:text-rose-400">{sc.checksFailed}</p>
+              <p className="font-mono text-xl font-bold text-rose-700 dark:text-rose-400">
+                {sc.checksFailed}
+              </p>
               <p className="text-[10px] text-muted-foreground">Failed</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 pt-1">
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2.5">
               <p className="text-[10px] text-muted-foreground">Blacklist Matches</p>
-              <p className="font-mono text-lg font-bold text-rose-700 dark:text-rose-400">{sc.blacklistMatches}</p>
+              <p className="font-mono text-lg font-bold text-rose-700 dark:text-rose-400">
+                {sc.blacklistMatches}
+              </p>
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2.5">
               <p className="text-[10px] text-muted-foreground">Unauthorized Attempts</p>
@@ -1533,7 +1545,9 @@ export function OperationalInsightsTab({ commandData }: { commandData: CommandCe
                   </span>
                 </div>
                 <div className="flex items-center gap-2 font-mono">
-                  <span className="font-semibold text-amber-700 dark:text-amber-400">{v.waitOrStayFormatted}</span>
+                  <span className="font-semibold text-amber-700 dark:text-amber-400">
+                    {v.waitOrStayFormatted}
+                  </span>
                   <span className="rounded border border-border px-1.5 py-0.5 text-[9px] text-muted-foreground">
                     {v.isInside ? "INSIDE" : "EXITED"}
                   </span>
@@ -1581,7 +1595,9 @@ export function OperationalInsightsTab({ commandData }: { commandData: CommandCe
                   </Badge>
                 </div>
                 <p className="mt-1 text-muted-foreground">{rec.action}</p>
-                <p className="mt-1 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">Impact: {rec.impact}</p>
+                <p className="mt-1 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
+                  Impact: {rec.impact}
+                </p>
               </div>
             ))}
           </div>

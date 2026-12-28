@@ -42,7 +42,10 @@ import type {
 import { DEFAULT_PARKING_FEE_CONFIG } from "./registry-types";
 import { plateKey } from "./registration";
 import { alertAudio } from "./sound-effects";
+import { loadAudit, onAuditAdded, writeAudit } from "./audit-db";
+import { BY_ID, isShared, useKept, useKeptMap, useSharedList } from "./use-shared-list";
 import { newUuid } from "./uuid";
+import { vehicleTaggingEngine } from "./vehicle-tagging-engine";
 
 export interface RegistryContextValue {
   vehicles: VehicleRecord[];
@@ -61,6 +64,8 @@ export interface RegistryContextValue {
   addVehicle: (
     input: Omit<VehicleRecord, "id" | "createdAt" | "updatedAt">,
   ) => Promise<VehicleRecord>;
+  /** Adds the vehicles of an uploaded file together, with one line in the log. */
+  addVehicles: (inputs: Array<Omit<VehicleRecord, "id" | "createdAt" | "updatedAt">>) => void;
   updateVehicle: (id: string, patch: Partial<VehicleRecord>) => Promise<VehicleRecord>;
   deleteVehicle: (id: string) => Promise<void>;
   /** Replaces the vehicles read from the shared Google Sheet. */
@@ -551,29 +556,56 @@ function createSeedAuditLogs(): SecurityAuditLog[] {
 export function RegistryProvider({ children }: { children: ReactNode }) {
   const { cameras } = useCameraPlatform();
 
-  const [vehicles, setVehicles] = useState<VehicleRecord[]>(() => {
-    return safeReadJson<VehicleRecord[]>(STORAGE_KEYS.VEHICLES) || createSeedVehicles();
-  });
+  const [vehicles, setVehicles] = useState<VehicleRecord[]>(() =>
+    isShared() ? [] : safeReadJson<VehicleRecord[]>(STORAGE_KEYS.VEHICLES) || createSeedVehicles(),
+  );
+  useSharedList("vehicles", vehicles, setVehicles, BY_ID);
 
-  const [visits, setVisits] = useState<VehicleMovementRecord[]>(() => {
-    return safeReadJson<VehicleMovementRecord[]>(STORAGE_KEYS.VISITS) || createSeedVisits();
-  });
+  const [visits, setVisits] = useKept<VehicleMovementRecord>(
+    "visits",
+    STORAGE_KEYS.VISITS,
+    createSeedVisits,
+    BY_ID,
+  );
 
-  const [blacklist, setBlacklist] = useState<BlacklistRecord[]>(() => {
-    return safeReadJson<BlacklistRecord[]>(STORAGE_KEYS.BLACKLIST) || createSeedBlacklist();
-  });
+  const [blacklist, setBlacklist] = useKept<BlacklistRecord>(
+    "blacklist",
+    STORAGE_KEYS.BLACKLIST,
+    createSeedBlacklist,
+    BY_ID,
+  );
 
-  const [securityAlerts, setSecurityAlerts] = useState<SecurityAlert[]>(() => {
-    return safeReadJson<SecurityAlert[]>(STORAGE_KEYS.ALERTS) || createSeedSecurityAlerts();
-  });
+  const [securityAlerts, setSecurityAlerts] = useKept<SecurityAlert>(
+    "alerts",
+    STORAGE_KEYS.ALERTS,
+    createSeedSecurityAlerts,
+    BY_ID,
+  );
 
-  const [barrierGates, setBarrierGates] = useState<BarrierGateState[]>(() => {
-    return safeReadJson<BarrierGateState[]>(STORAGE_KEYS.GATES) || DEFAULT_BARRIER_GATES;
-  });
+  const [barrierGates, setBarrierGates] = useKept<BarrierGateState>(
+    "gates",
+    STORAGE_KEYS.GATES,
+    () => DEFAULT_BARRIER_GATES,
+    { idOf: (gate) => gate.gateId },
+  );
 
-  const [auditLogs, setAuditLogs] = useState<SecurityAuditLog[]>(() => {
-    return safeReadJson<SecurityAuditLog[]>(STORAGE_KEYS.AUDITS) || createSeedAuditLogs();
-  });
+  // Tags are read by the tagging engine, which lives outside React.
+  const [tags, setTags] = useKeptMap<string[]>("vehicle_tags", "gatewatch_vehicle_tags_v7");
+  useEffect(() => {
+    if (isShared()) vehicleTaggingEngine.replaceManualTags(tags);
+  }, [tags]);
+  useEffect(() => {
+    vehicleTaggingEngine.onTagsChanged = setTags;
+    return () => {
+      vehicleTaggingEngine.onTagsChanged = null;
+    };
+  }, [setTags]);
+
+  const [auditLogs, setAuditLogs] = useState<SecurityAuditLog[]>(() =>
+    isShared()
+      ? []
+      : safeReadJson<SecurityAuditLog[]>(STORAGE_KEYS.AUDITS) || createSeedAuditLogs(),
+  );
 
   const [activeFullScreenAlert, setActiveFullScreenAlert] = useState<SecurityAlert | null>(null);
   const [feeConfig] = useState<ParkingFeeConfig>(DEFAULT_PARKING_FEE_CONFIG);
@@ -581,6 +613,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
 
   // Sync state to localStorage
   useEffect(() => {
+    if (isShared()) return;
     safeWriteJson(
       STORAGE_KEYS.VEHICLES,
       vehicles.filter((v) => !v.shared),
@@ -588,24 +621,21 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   }, [vehicles]);
 
   useEffect(() => {
-    safeWriteJson(STORAGE_KEYS.VISITS, visits);
-  }, [visits]);
-
-  useEffect(() => {
-    safeWriteJson(STORAGE_KEYS.BLACKLIST, blacklist);
-  }, [blacklist]);
-
-  useEffect(() => {
-    safeWriteJson(STORAGE_KEYS.ALERTS, securityAlerts);
-  }, [securityAlerts]);
-
-  useEffect(() => {
-    safeWriteJson(STORAGE_KEYS.GATES, barrierGates);
-  }, [barrierGates]);
-
-  useEffect(() => {
-    safeWriteJson(STORAGE_KEYS.AUDITS, auditLogs);
+    if (!isShared()) safeWriteJson(STORAGE_KEYS.AUDITS, auditLogs);
   }, [auditLogs]);
+
+  // With a shared database, the audit log is the one kept there.
+  useEffect(() => {
+    if (!isShared()) return;
+    let current = true;
+    const load = () => void loadAudit().then((logs) => current && setAuditLogs(logs));
+    load();
+    const stop = onAuditAdded(load);
+    return () => {
+      current = false;
+      stop();
+    };
+  }, []);
 
   // Derived Parking State
   const activeVisits = useMemo(
@@ -631,6 +661,18 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   // Audit Logger
   // --------------------------------------------------------------------------
   const logAudit = useCallback((entry: Omit<SecurityAuditLog, "id" | "timestamp">) => {
+    if (isShared()) {
+      void writeAudit({
+        operator_id: entry.operatorId,
+        operator_name: entry.operatorName,
+        action: entry.action,
+        target_type: entry.targetType,
+        target_id: entry.targetId,
+        summary: entry.summary,
+        details: entry.details,
+      });
+      return;
+    }
     const fullLog: SecurityAuditLog = {
       ...entry,
       id: `AUD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -670,6 +712,30 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
 
       toast.success(`Vehicle ${newVehicle.registrationNumber} registered successfully`);
       return newVehicle;
+    },
+    [logAudit],
+  );
+
+  const addVehicles = useCallback(
+    (inputs: Array<Omit<VehicleRecord, "id" | "createdAt" | "updatedAt">>) => {
+      const now = new Date().toISOString();
+      const added = inputs.map((input) => ({
+        ...input,
+        id: `VEH-${newUuid().slice(0, 8).toUpperCase()}`,
+        createdAt: now,
+        updatedAt: now,
+      }));
+      setVehicles((prev) => [...added, ...prev]);
+      for (const vehicle of added) googleSheetsSync.syncVehicleMaster(vehicle);
+      logAudit({
+        operatorId: "OP-01",
+        operatorName: "Security Operator",
+        action: "vehicle_created",
+        targetType: "vehicle",
+        targetId: added[0]?.id ?? "",
+        summary: `Registered ${added.length} vehicles from a file.`,
+        details: { plates: added.map((v) => v.registrationNumber) },
+      });
     },
     [logAudit],
   );
@@ -756,7 +822,8 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       const now = new Date().toISOString();
       const newEntry: BlacklistRecord = {
         ...input,
-        id: `BL-${Date.now().toString().slice(-4)}`,
+        // Four digits of the clock could match an older entry.
+        id: `BL-${newUuid().slice(0, 8).toUpperCase()}`,
         createdAt: now,
         updatedAt: now,
       };
@@ -1091,7 +1158,22 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
         googleSheetsSync.syncDetection(detection);
       }
 
-      if (result.newVisit) {
+      if (result.updatedVisit && result.newVisit) {
+        const closedPrior = result.updatedVisit;
+        const openedNew = result.newVisit;
+        setVisits((prev) => [
+          openedNew,
+          ...prev.map((v) => (v.id === closedPrior.id ? closedPrior : v)),
+        ]);
+        googleSheetsSync.syncMovement(closedPrior);
+        googleSheetsSync.syncMovement(openedNew);
+        googleSheetsSync.syncCurrentlyParked([
+          openedNew,
+          ...activeVisits.filter((v) => v.id !== closedPrior.id),
+        ]);
+        googleSheetsSync.syncDetection(detection);
+        toast.warning(`Movement: ${openedNew.plateNumber} (${result.actionReason})`);
+      } else if (result.newVisit) {
         setVisits((prev) => [result.newVisit!, ...prev]);
         googleSheetsSync.syncMovement(result.newVisit);
         googleSheetsSync.syncCurrentlyParked([result.newVisit, ...activeVisits]);
@@ -1229,6 +1311,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
     feeConfig,
     currentlyParkedSummary,
     addVehicle,
+    addVehicles,
     updateVehicle,
     deleteVehicle,
     setSharedVehicles,

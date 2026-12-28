@@ -19,14 +19,17 @@ const STATIC_FILES = [
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 // Sensitive endpoints & streams that MUST NEVER be stored in client CacheStorage
+// (DPDP & Mobile PWA Privacy Rule: never cache visitor PII, ID docs, signed URLs, or video)
 const SENSITIVE_PATTERNS = [
   /\.m3u8($|\?)/i, // Live HLS playlist
   /\.ts($|\?)/i, // Video transport stream chunks
-  /\/whep($|\?)/i, // WebRTC signaling
-  /\/storage\/v1\/object\/public\/vehicle-snapshots/i, // Vehicle snapshot images
-  /\/storage\/v1\/object\/public\/cctv-recordings/i, // CCTV recordings
-  /\/rest\/v1\/(detections|visits|vehicles|blacklist|security_alerts|security_audit_logs)/i, // ANPR DB queries
-  /\/api\//i,
+  /\.(mp4|webm|mkv)($|\?)/i, // Recorded security video clips
+  /\/(whep|whip)($|\?)/i, // WebRTC signaling
+  /\/storage\/v1\//i, // All private/public Supabase storage media & snapshots
+  /\/rest\/v1\//i, // All Supabase REST queries (visitors, registrations, profiles, detections, visits, alerts, audit)
+  /\/auth\/v1\//i, // Auth sessions & MFA tokens
+  /\/api\//i, // All server API routes & signed CMS media proxy
+  /[?&]token=/i, // Expiring signed media URLs
 ];
 
 function isSensitiveRequest(url) {

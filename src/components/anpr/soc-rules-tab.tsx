@@ -1,4 +1,4 @@
-import { Plus, Shield, ShieldCheck } from "lucide-react";
+import { Plus, ScrollText, Shield, ShieldCheck, ToggleLeft, ToggleRight } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { GovernancePolicyRule, IncidentSeverity, PolicySection } from "@/lib/anpr/soc-engine";
+
+import { PageHeader, StatRow } from "./ops-ui";
 
 const SUB_CATEGORY_MAP: Record<PolicySection, string[]> = {
   "Security Rules": ["Entry Rules", "Exit Rules", "Access Validation Rules"],
@@ -64,30 +66,42 @@ export function SocRulesTab({
 
   return (
     <div className="space-y-5" aria-label="Rules and Policies Tab">
-      <section className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="flex items-center gap-2 text-lg font-bold text-foreground">
-              <Shield className="size-5 text-primary" aria-hidden="true" />
-              Governance, Security Rules &amp; Compliance Policies
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Manage Entry/Exit rules, Escalation SLAs, Queue Thresholds, and
-              Permit/Insurance/License validation rules
-            </p>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 gap-1.5 text-xs"
-            onClick={() => setIsAddOpen(true)}
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
+      <PageHeader
+        title="Rules & Policies"
+        description="Rules for entry, escalation, waiting times and papers."
+        action={
+          <Button type="button" size="sm" onClick={() => setIsAddOpen(true)}>
+            <Plus className="size-4" aria-hidden="true" />
             Add Rule
           </Button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3.5">
+        }
+      />
+      <StatRow
+        label="Rule figures"
+        stats={[
+          { label: "Rules", value: policies.length, icon: ScrollText, tone: "navy" },
+          {
+            label: "Active",
+            value: policies.filter((p) => p.status === "Active").length,
+            icon: ToggleRight,
+            tone: "success",
+          },
+          {
+            label: "Not active",
+            value: policies.filter((p) => p.status !== "Active").length,
+            icon: ToggleLeft,
+          },
+          {
+            label: "Critical",
+            value: policies.filter((p) => p.priority === "Critical").length,
+            note: "highest priority",
+            icon: Shield,
+            tone: "warning",
+          },
+        ]}
+      />
+      <section className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-1.5">
           {SECTIONS.map((sec) => {
             const active = sectionFilter === sec;
             return (

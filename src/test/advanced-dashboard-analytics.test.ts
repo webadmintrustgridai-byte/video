@@ -392,8 +392,8 @@ describe("Enterprise ANPR Vehicle Intelligence Dashboard — Advanced Analytics 
 
   const alerts: SecurityAlert[] = [];
 
-  it("normalizes all 9 vehicle categories and isolates unknown registration numbers", () => {
-    expect(ALL_VEHICLE_TYPES.length).toBe(9);
+  it("normalizes all 11 vehicle categories and isolates unknown registration numbers", () => {
+    expect(ALL_VEHICLE_TYPES.length).toBe(11);
     expect(normalizeVehicleType("Two Wheeler")).toBe("Motorcycle");
     expect(normalizeVehicleType("Auto")).toBe("Auto Rickshaw");
     expect(normalizeVehicleType("Heavy Commercial")).toBe("Commercial");
@@ -459,7 +459,7 @@ describe("Enterprise ANPR Vehicle Intelligence Dashboard — Advanced Analytics 
     ]);
   });
 
-  it("computes all 9 vehicle classifications with previous-period deltas and respects global filters", async () => {
+  it("computes all 11 vehicle classifications with previous-period deltas and respects global filters", async () => {
     const unfiltered = await computeOperationalAnalytics({
       timeRange: "custom",
       customStart: dayCurrent,
@@ -471,7 +471,7 @@ describe("Enterprise ANPR Vehicle Intelligence Dashboard — Advanced Analytics 
       cameras,
     });
 
-    expect(unfiltered.vehicleTypes.length).toBe(9);
+    expect(unfiltered.vehicleTypes.length).toBe(11);
     const carStat = unfiltered.vehicleTypes.find((v) => v.type === "Car")!;
     expect(carStat.count).toBe(1);
     expect(carStat.previousCount).toBe(1); // V-PREV-1 was also a Car
@@ -526,9 +526,9 @@ describe("Enterprise ANPR Vehicle Intelligence Dashboard — Advanced Analytics 
     expect(res.heatmaps.cameraMovement.hasGeoCoordinates).toBe(false);
     expect(res.heatmaps.cameraMovement.rows.length).toBe(3);
 
-    // Vehicle type heatmap covers all 9 classes
-    expect(res.heatmaps.vehicleTypeHeatmap.byTimeBlock.length).toBe(9);
-    expect(res.heatmaps.vehicleTypeHeatmap.byDayOfWeek.length).toBe(9);
+    // Vehicle type heatmap covers all 11 classes
+    expect(res.heatmaps.vehicleTypeHeatmap.byTimeBlock.length).toBe(11);
+    expect(res.heatmaps.vehicleTypeHeatmap.byDayOfWeek.length).toBe(11);
   });
 
   it("generates all management reports and exports valid CSV, Excel (.xlsx), and PDF binary payloads", () => {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { AccountDialog } from "@/components/anpr/account-dialog";
@@ -7,7 +7,7 @@ import { RegisterPage } from "@/components/anpr/register-page";
 import { handleAdminLogin, hashLogin } from "@/lib/admin-login";
 import { APPS_SCRIPT_STORAGE_KEY } from "@/lib/anpr/apps-script-client";
 import { useAuth } from "@/lib/anpr/auth-context";
-import { registrationLink } from "@/lib/anpr/registration";
+import { registrationLink, today } from "@/lib/anpr/registration";
 
 import { sheetServer } from "./sheet-server";
 
@@ -53,12 +53,15 @@ beforeEach(async () => {
   );
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
 it("lets a visitor register, log out and log in again with the pass", async () => {
+  // Noon, because the sample location is closed at night.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today()}T12:00:00`) });
   render(<RegisterPage view="mobile" />);
   expect(screen.getByText("Gatewatch Visitor")).toBeVisible();
   type("Your name", "Asha Sample");
@@ -66,10 +69,18 @@ it("lets a visitor register, log out and log in again with the pass", async () =
   type("Who are you meeting?", "Ravi");
   type("Purpose", "Meeting");
   type("Email", "asha@test.in");
-  type("ID you will bring", "Passport");
+  type("ID", "Passport");
+  type("Company", "Sample Works");
+  type("Emergency contact: name", "Meena Sample");
+  type("Emergency contact: mobile number", "9876500002");
+  type("Type of visit", "Business Meeting");
+  type("Department", "Maintenance");
+  const vehicle = within(screen.getByRole("group", { name: /coming by vehicle/ }));
+  fireEvent.click(vehicle.getByRole("button", { name: "Yes" }));
   type("Vehicle number", "TN 01 AB 1234");
+  fireEvent.click(screen.getByRole("checkbox", { name: /safety rules/ }));
   fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
-  press("Register");
+  press("Send for approval");
   await screen.findByText("GW-SMPL-PASS");
   press("Log out");
   type("Pass number", "GW-SMPL-PASS");
@@ -77,6 +88,11 @@ it("lets a visitor register, log out and log in again with the pass", async () =
   press("Log in");
   expect(await screen.findByRole("alert")).toHaveTextContent("only a sample");
   type("Mobile number", "9876543210");
+  press("Log in");
+  await screen.findByRole("heading", { name: "Hello, Asha Sample" });
+  press("Log out");
+  // Logging in with just the pass number also works and shows all details.
+  type("Pass number", "GW-SMPL-PASS");
   press("Log in");
   await screen.findByRole("heading", { name: "Hello, Asha Sample" });
   const profile = screen.getByRole("region", { name: "My profile" });

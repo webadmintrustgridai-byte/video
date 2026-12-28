@@ -218,6 +218,155 @@ alter table public.visitors add column if not exists parking_slot integer;
 create unique index if not exists visitors_one_per_parking_place
   on public.visitors (facility_id, parking_slot) where status = 'inside';
 create index if not exists visitors_facility_time on public.visitors (facility_id, created_at desc);
+-- What each site decides for itself, written on the Site Rules screen: hours, approvals, limits.
+alter table public.manufacturing_facilities add column if not exists rules jsonb not null default '{}';
+-- Approvals, equipment, meals and the other details of a visit.
+alter table public.visitors add column if not exists extra jsonb not null default '{}';
+
+-- not_needed, waiting, approved or refused.
+create or replace function public.visit_approval(extra jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select case
+    when jsonb_array_length(coalesce(extra -> 'approvals', '[]')) = 0 then 'not_needed'
+    when extra -> 'approvals' @> '[{"status": "refused"}]' then 'refused'
+    when extra -> 'approvals' @> '[{"status": "waiting"}]' then 'waiting'
+    else 'approved' end
+$$;
+
+-- The answers given to each approval step, with the officer and the time of this database.
+create or replace function public.stamp_approvals(before jsonb, after jsonb, may_decide boolean, me text)
+returns jsonb language plpgsql stable set search_path = '' as $$
+declare
+  old_step jsonb;
+  new_step jsonb;
+  result jsonb := '[]';
+begin
+  for old_step in select value from jsonb_array_elements(coalesce(before, '[]')) loop
+    select value into new_step from jsonb_array_elements(coalesce(after, '[]'))
+      where value ->> 'step' = old_step ->> 'step' limit 1;
+    if new_step is null or new_step ->> 'status' = old_step ->> 'status' then
+      result := result || jsonb_build_array(old_step);
+      continue;
+    end if;
+    if old_step ->> 'status' <> 'waiting' or new_step ->> 'status' not in ('approved', 'refused') then
+      raise exception 'There is nothing to approve';
+    end if;
+    -- A guard may write down what the host said. The rest needs a supervisor.
+    if old_step ->> 'step' <> 'host' and not may_decide then
+      raise exception 'Only a supervisor can approve this';
+    end if;
+    if new_step ->> 'status' = 'refused' and trim(coalesce(new_step ->> 'note', '')) = '' then
+      raise exception 'Enter a reason';
+    end if;
+    result := result || jsonb_build_array(jsonb_build_object('step', old_step ->> 'step',
+      'status', new_step ->> 'status', 'by', coalesce(me, ''), 'at', now(),
+      'note', left(coalesce(new_step ->> 'note', ''), 200)));
+  end loop;
+  return result;
+end $$;
+
+-- The equipment list after a change by staff. What was declared stays on the list as it was written,
+-- each item only moves forward, and only a supervisor may allow or refuse one.
+create or replace function public.check_equipment(before jsonb, after jsonb, needs_approval jsonb, may_decide boolean)
+returns jsonb language plpgsql stable set search_path = '' as $$
+declare
+  old_item jsonb;
+  item jsonb;
+  step text;
+  result jsonb := '[]';
+begin
+  for old_item in select value from jsonb_array_elements(coalesce(before, '[]')) loop
+    select value into item from jsonb_array_elements(coalesce(after, '[]'))
+      where value ->> 'id' = old_item ->> 'id' limit 1;
+    if item is null then raise exception 'Equipment cannot be taken off the list'; end if;
+    if item ->> 'clearance' is distinct from old_item ->> 'clearance' then
+      if old_item ->> 'clearance' <> 'waiting' or coalesce(item ->> 'clearance', '') not in ('approved', 'refused') then
+        raise exception 'There is nothing to approve';
+      end if;
+      if not may_decide then raise exception 'Only a supervisor can approve this'; end if;
+    end if;
+    step := (old_item ->> 'status') || '>' || coalesce(item ->> 'status', '');
+    if item ->> 'status' is distinct from old_item ->> 'status'
+        and step not in ('declared>inside', 'inside>returned', 'inside>missing', 'missing>returned') then
+      raise exception 'This item cannot be changed that way';
+    end if;
+    result := result || jsonb_build_array(old_item || jsonb_build_object('clearance', item -> 'clearance',
+      'status', item -> 'status',
+      'inAt', case when step = 'declared>inside' then to_jsonb(now()) else old_item -> 'inAt' end,
+      'outAt', case when step in ('inside>returned', 'missing>returned') then to_jsonb(now()) else old_item -> 'outAt' end));
+  end loop;
+  -- Items found at the gate.
+  for item in select value from jsonb_array_elements(coalesce(after, '[]')) loop
+    continue when exists (select 1 from jsonb_array_elements(coalesce(before, '[]')) o where o.value ->> 'id' = item ->> 'id');
+    if coalesce(item ->> 'id', '') = '' or coalesce(item ->> 'kind', '') = ''
+        or coalesce(item ->> 'quantity', '') !~ '^[1-9]\d{0,2}$' then
+      raise exception 'Enter the kind of equipment and how many';
+    end if;
+    result := result || jsonb_build_array(jsonb_build_object('id', left(item ->> 'id', 60), 'kind', left(item ->> 'kind', 60),
+      'detail', left(coalesce(item ->> 'detail', ''), 120), 'serial', left(coalesce(item ->> 'serial', ''), 60),
+      'quantity', (item ->> 'quantity')::integer, 'reason', left(coalesce(item ->> 'reason', ''), 120), 'undeclared', true,
+      'clearance', case when coalesce(needs_approval, '[]') ? (item ->> 'kind') then 'waiting' else 'not_needed' end,
+      'status', case when item ->> 'status' = 'inside' then 'inside' else 'declared' end,
+      'inAt', case when item ->> 'status' = 'inside' then to_jsonb(now()) else 'null' end, 'outAt', null));
+  end loop;
+  if jsonb_array_length(result) > 40 then raise exception 'Too many items for one visit'; end if;
+  return result;
+end $$;
+
+-- Why this person may not come in now, or null. The app shows the same reasons.
+create or replace function public.gate_block(v public.visitors) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  rules jsonb;
+  law jsonb;
+  clock timestamp := now() at time zone 'Asia/Kolkata';
+  kind text;
+begin
+  select f.rules into rules from public.manufacturing_facilities f where f.id = v.facility_id;
+  case public.visit_approval(v.extra)
+    when 'waiting' then return 'This visit is waiting for approval';
+    when 'refused' then return 'This visit was not approved';
+    else null;
+  end case;
+  if v.leave_at is not null and v.leave_at < now() then return 'The pass has expired'; end if;
+  if v.extra -> 'equipment' @> '[{"clearance": "waiting"}]' then
+    return 'Equipment is waiting for approval';
+  end if;
+  if rules ->> 'maxInside' is not null then
+    -- One at a time, so two gates cannot both let in the last person.
+    perform pg_advisory_xact_lock(hashtext('inside-' || v.facility_id));
+    if (select count(*) from public.visitors x where x.facility_id = v.facility_id and x.status = 'inside')
+        >= (rules ->> 'maxInside')::integer then
+      return 'This site is full';
+    end if;
+  end if;
+  law := rules -> 'compliance';
+  -- Nothing is enforced until someone confirmed that it is right for this site.
+  if coalesce(law ->> 'confirmedBy', '') = '' then return null; end if;
+  if law ->> 'minAge' is not null and coalesce(v.extra ->> 'bornOn', '') <> ''
+      and extract(year from age(clock::date, (v.extra ->> 'bornOn')::date)) < (law ->> 'minAge')::integer then
+    return 'This person is younger than the minimum age of this site';
+  end if;
+  if v.extra ->> 'category' = 'contractor' then
+    for kind in select jsonb_array_elements_text(coalesce(law -> 'contractorPermits', '[]')) loop
+      if to_regclass('public.app_records') is null or not exists (select 1 from public.app_records r
+          where r.collection = 'safety_permits' and r.facility_id = v.facility_id
+            and r.data ->> 'phone' = v.phone and r.data ->> 'kind' = kind
+            and coalesce(r.data ->> 'revoked', 'false') <> 'true'
+            and to_char(clock, 'YYYY-MM-DD') between r.data ->> 'validFrom' and r.data ->> 'validUntil') then
+        return 'No valid ' || lower(kind);
+      end if;
+    end loop;
+    if jsonb_typeof(law -> 'contractorHours') = 'object' and (to_char(clock, 'HH24:MI') < law #>> '{contractorHours,from}'
+        or to_char(clock, 'HH24:MI') >= law #>> '{contractorHours,to}') then
+      return 'Contractors may not work at this time';
+    end if;
+  end if;
+  return null;
+end $$;
+revoke execute on function public.gate_block(public.visitors) from public, anon, authenticated;
+revoke execute on function public.stamp_approvals(jsonb, jsonb, boolean, text) from public, anon, authenticated;
+revoke execute on function public.check_equipment(jsonb, jsonb, jsonb, boolean) from public, anon, authenticated;
 
 -- The same rules as the app, so they still hold if someone bypasses the screens.
 create or replace function public.guard_visitor() returns trigger
@@ -225,6 +374,8 @@ language plpgsql security definer set search_path = '' as $$
 declare
   trusted boolean := auth.role() is null or auth.role() = 'service_role';
   listed boolean := false;
+  stopped text;
+  me text := (select p.full_name from public.user_profiles p where p.user_id = auth.uid());
 begin
   if trusted then
     if tg_op = 'UPDATE' then new.version := old.version + 1; end if;
@@ -242,6 +393,8 @@ begin
       new.created_at := now();
       new.arrived_at := null;
       new.parking_slot := null;
+      -- Areas come with an approval. A registration brings the ones a supervisor chose.
+      if new.registration_id is null and not public.is_supervisor() then new.extra := new.extra - 'zones'; end if;
       if new.status <> 'expected' or new.kyc_status <> 'not_started' then
         raise exception 'A new visitor must start as expected, with no ID check';
       end if;
@@ -258,6 +411,30 @@ begin
   new.check_in_at := old.check_in_at;
   new.check_out_at := old.check_out_at;
   new.parking_slot := old.parking_slot;
+  -- What the person said about themselves stays as they said it. Only they can change it, through
+  -- gatewatch_visitor(), which says so for this one change.
+  if coalesce(current_setting('gatewatch.own_change', true), '') <> 'on' then
+  new.extra := (new.extra - array['category', 'gender', 'bornOn', 'emergencyName', 'emergencyPhone',
+      'institution', 'safetyAgreedAt', 'hasPhoto', 'approvals'])
+    || (select coalesce(jsonb_object_agg(key, value), '{}') from jsonb_each(old.extra)
+      where key in ('category', 'gender', 'bornOn', 'emergencyName', 'emergencyPhone', 'institution',
+        'safetyAgreedAt', 'hasPhoto'))
+    || case when old.extra ? 'approvals' then jsonb_build_object('approvals', public.stamp_approvals(
+        old.extra -> 'approvals', new.extra -> 'approvals', public.is_supervisor(), me)) else '{}' end;
+  if new.extra -> 'equipment' is distinct from old.extra -> 'equipment' then
+    new.extra := new.extra || jsonb_build_object('equipment', public.check_equipment(
+      old.extra -> 'equipment', new.extra -> 'equipment',
+      (select f.rules -> 'equipmentApproval' from public.manufacturing_facilities f where f.id = old.facility_id),
+      public.is_supervisor()));
+  end if;
+  if new.extra ? 'ppeSeenBy' and new.extra -> 'ppeSeenBy' is distinct from old.extra -> 'ppeSeenBy' then
+    new.extra := new.extra || jsonb_build_object('ppeSeenBy', coalesce(me, 'Staff'));
+  end if;
+  if new.extra -> 'zones' is distinct from old.extra -> 'zones' and not public.is_supervisor() then
+    raise exception 'Only a supervisor can change the areas on a pass';
+  end if;
+  end if;
+  if pg_column_size(new.extra) > 20000 then raise exception 'Too many details for one visit'; end if;
   -- The first press of Arrived counts, with the time of this database.
   new.arrived_at := coalesce(old.arrived_at,
     case when new.arrived_at is not null and old.status = 'expected' then now() end);
@@ -273,8 +450,17 @@ begin
             = regexp_replace(upper(new.vehicle_number), '[^A-Z0-9]', '', 'g')) into listed;
         if listed then raise exception 'This vehicle is on the watchlist'; end if;
       end if;
+      stopped := public.gate_block(new);
+      if stopped is not null then raise exception '%', stopped; end if;
       new.check_in_at := now();
       new.arrived_at := coalesce(new.arrived_at, now());
+      -- What they declared comes in with them, except what was refused.
+      if jsonb_array_length(coalesce(new.extra -> 'equipment', '[]')) > 0 then
+        new.extra := jsonb_set(new.extra, '{equipment}', (select jsonb_agg(
+            case when value ->> 'status' = 'declared' and value ->> 'clearance' <> 'refused'
+              then value || jsonb_build_object('status', 'inside', 'inAt', now()) else value end order by ordinality)
+          from jsonb_array_elements(new.extra -> 'equipment') with ordinality));
+      end if;
       if new.parking and new.vehicle_number <> '' then
         -- One at a time, so two gates cannot give away the same place.
         perform pg_advisory_xact_lock(hashtext('parking-' || new.facility_id));
@@ -307,7 +493,7 @@ begin
       end if;
       new.kyc_consent_at := old.kyc_consent_at;
       -- The signed-in officer, whatever name the browser sent.
-      new.kyc_reviewed_by := (select p.full_name from public.user_profiles p where p.user_id = auth.uid());
+      new.kyc_reviewed_by := me;
       new.kyc_reviewed_at := now();
     else
       raise exception 'An ID check cannot go from % to %', old.kyc_status, new.kyc_status;
@@ -452,9 +638,17 @@ create table if not exists public.registrations (
 );
 create unique index if not exists registrations_one_per_phone
   on public.registrations (phone) where person_type <> 'visitor' and status <> 'refused';
-create unique index if not exists registrations_one_per_vehicle
+drop index if exists public.registrations_one_per_vehicle;
+create unique index registrations_one_per_vehicle
   on public.registrations ((details ->> 'vehicle_number'))
-  where person_type <> 'visitor' and status = 'approved';
+  where person_type <> 'visitor' and status = 'approved' and details ->> 'vehicle_number' <> '';
+-- Photos are apart, so that lists stay quick. Only the functions below can read them.
+create table if not exists public.registration_photos (
+  registration_id uuid primary key references public.registrations(id) on delete cascade,
+  photo text not null check (photo like 'data:image/jpeg;base64,%' and length(photo) < 60000)
+);
+alter table public.registration_photos enable row level security;
+revoke all on public.registration_photos from anon, authenticated;
 
 create table if not exists public.registration_links (
   facility_id uuid primary key references public.manufacturing_facilities(id) on delete cascade,
@@ -479,6 +673,7 @@ begin
   if current_user in ('anon', 'authenticated') then
     if tg_op = 'INSERT' then
       new.registration_id := null;
+      new.extra := new.extra - 'approvals';
     else
       new.registration_id := old.registration_id;
       new.visitor_type := old.visitor_type;
@@ -565,8 +760,114 @@ begin
     and gatewatch.plate(b.normalized_plate) = gatewatch.plate(typed));
 end $$;
 
+-- The other details of a visit: only the known fields, each checked.
+create or replace function gatewatch.extra(kind text, e jsonb, rules jsonb, visit_type text) returns jsonb
+language plpgsql stable set search_path = '' as $$
+declare
+  form jsonb := coalesce(rules -> 'form', '{}');
+  d jsonb := jsonb_build_object('category', kind);
+  item jsonb;
+  items jsonb := '[]';
+  meals jsonb := '{}';
+  meal text;
+  how_many integer;
+  field text;
+begin
+  if e is null or jsonb_typeof(e) <> 'object' then e := '{}'; end if;
+  foreach field in array array['department', 'gender', 'bornOn', 'emergencyName', 'emergencyPhone', 'institution', 'mealAt'] loop
+    if trim(coalesce(e ->> field, '')) <> '' then
+      d := d || jsonb_build_object(field, left(trim(e ->> field), 80));
+    end if;
+  end loop;
+  if d ->> 'gender' not in ('Female', 'Male', 'Other', 'Prefer not to say') then raise exception 'Choose from the list'; end if;
+  if d ? 'bornOn' and (not gatewatch.is_day(d ->> 'bornOn') or d ->> 'bornOn' > gatewatch.today()
+      or d ->> 'bornOn' < '1900-01-01') then
+    raise exception 'Check the date of birth';
+  end if;
+  if d ? 'emergencyPhone' then
+    d := d || jsonb_build_object('emergencyPhone', regexp_replace(regexp_replace(d ->> 'emergencyPhone', '[\s-]', '', 'g'), '^\+?91(?=\d{10}$)', ''));
+    if d ->> 'emergencyPhone' !~ '^[6-9]\d{9}$' then raise exception 'Enter a 10-digit emergency number'; end if;
+  end if;
+  if d ? 'mealAt' and d ->> 'mealAt' !~ '^([01]\d|2[0-3]):[0-5]\d$' then raise exception 'Check the meal time'; end if;
+  if jsonb_typeof(e -> 'meals') = 'object' then
+    foreach meal in array array['breakfast', 'lunch', 'dinner', 'refreshments'] loop
+      continue when coalesce(e -> 'meals' ->> meal, '') !~ '^\d{1,2}$';
+      how_many := (e -> 'meals' ->> meal)::integer;
+      if how_many > 20 then raise exception 'Ask for 20 meals at most'; end if;
+      if how_many > 0 then meals := meals || jsonb_build_object(meal, how_many); end if;
+    end loop;
+    if meals <> '{}' then d := d || jsonb_build_object('meals', meals); end if;
+  end if;
+  if jsonb_typeof(e -> 'equipment') = 'array' then
+    if jsonb_array_length(e -> 'equipment') > 20 then raise exception 'List 20 items at most'; end if;
+    for item in select value from jsonb_array_elements(e -> 'equipment') loop
+      if item ->> 'kind' is null or item ->> 'kind' not in ('Laptop', 'Mobile phone', 'Camera', 'USB / storage device', 'Testing equipment',
+          'Maintenance tools', 'Industrial equipment', 'Other materials') then
+        raise exception 'Choose the kind of equipment';
+      end if;
+      if coalesce(item ->> 'quantity', '') !~ '^[1-9]\d{0,2}$' then raise exception 'Enter how many items'; end if;
+      items := items || jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'kind', item ->> 'kind',
+        'detail', left(trim(coalesce(item ->> 'detail', '')), 120), 'serial', left(trim(coalesce(item ->> 'serial', '')), 60),
+        'quantity', (item ->> 'quantity')::integer, 'reason', left(trim(coalesce(item ->> 'reason', '')), 120),
+        'clearance', case when coalesce(rules -> 'equipmentApproval', '[]') ? (item ->> 'kind') then 'waiting' else 'not_needed' end,
+        'status', 'declared', 'inAt', null, 'outAt', null));
+    end loop;
+    if items <> '[]' then d := d || jsonb_build_object('equipment', items); end if;
+  end if;
+
+  if form -> 'emergencyContact' = 'true' and not (d ? 'emergencyName' and d ? 'emergencyPhone') then
+    raise exception 'Enter an emergency contact';
+  end if;
+  if form -> 'gender' = 'true' and not d ? 'gender' then raise exception 'Choose a gender, or Prefer not to say'; end if;
+  if form -> 'birthDate' = 'true' and not d ? 'bornOn' then raise exception 'Enter the date of birth'; end if;
+  if rules #> '{compliance,needsInstitution}' = 'true' and not d ? 'institution'
+      and visit_type in ('Student / Institutional Visit', 'Apprentice / Training Visit') then
+    raise exception 'Enter the school, college or training body';
+  end if;
+  if coalesce(form ->> 'safetyText', '') <> '' then
+    if e -> 'safety' is distinct from 'true' then raise exception 'Agree to the safety rules first'; end if;
+    d := d || jsonb_build_object('safetyAgreedAt', now());
+  end if;
+  -- A site that does not need these must not keep them.
+  if form -> 'gender' is distinct from 'true' then d := d - 'gender'; end if;
+  if form -> 'birthDate' is distinct from 'true' then d := d - 'bornOn'; end if;
+  return d;
+end $$;
+
+-- A visit that still needs answers starts with every step waiting.
+create or replace function gatewatch.first_steps(rules jsonb) returns jsonb
+language sql stable set search_path = '' as $$
+  select case when jsonb_array_length(coalesce(rules -> 'approvals', '[]')) = 0 then '{}' else jsonb_build_object('approvals',
+    (select jsonb_agg(jsonb_build_object('step', value, 'status', 'waiting', 'by', '', 'at', null, 'note', ''))
+      from jsonb_array_elements_text(rules -> 'approvals'))) end
+$$;
+
+-- What the public form may know about a site. Phone numbers of staff are left out.
+create or replace function gatewatch.form_of(f public.manufacturing_facilities) returns jsonb
+language sql stable set search_path = '' as $$
+  select case when f.rules = '{}' then null else jsonb_build_object('form', f.rules -> 'form', 'hours', f.rules -> 'hours',
+    'departments', coalesce(f.rules -> 'departments', '[]'),
+    'hosts', (select coalesce(jsonb_agg(jsonb_build_object('name', h ->> 'name', 'department', h ->> 'department')), '[]')
+      from jsonb_array_elements(coalesce(f.rules -> 'hosts', '[]')) h),
+    'needsApproval', jsonb_array_length(coalesce(f.rules -> 'approvals', '[]')) > 0,
+    'needsInstitution', coalesce(f.rules #> '{compliance,needsInstitution}', 'false')) end
+$$;
+
+create or replace function gatewatch.save_photo(reg uuid, photo jsonb) returns boolean
+language plpgsql set search_path = '' as $$
+begin
+  if photo is null or jsonb_typeof(photo) <> 'string' or photo = '""' then return false; end if;
+  if photo #>> '{}' !~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$' or length(photo #>> '{}') >= 60000 then
+    raise exception 'This photo cannot be used. Choose another one';
+  end if;
+  insert into public.registration_photos values (reg, photo #>> '{}')
+  on conflict (registration_id) do update set photo = excluded.photo;
+  return true;
+end $$;
+
 -- Takes only the known fields, tidies them, and checks them for this kind of person.
-create or replace function gatewatch.details(kind text, typed jsonb) returns jsonb
+drop function if exists gatewatch.details(text, jsonb);
+create or replace function gatewatch.details(kind text, typed jsonb, rules jsonb) returns jsonb
 language plpgsql stable set search_path = '' as $$
 declare
   d jsonb := '{}';
@@ -590,19 +891,26 @@ begin
     if length(d ->> 'host') < 2 then raise exception 'Enter who you are meeting'; end if;
     if length(d ->> 'purpose') < 2 then raise exception 'Enter the purpose'; end if;
   end if;
-  if (d ->> 'vehicle_number' <> '' or kind <> 'visitor') and d ->> 'vehicle_number'
+  if (d ->> 'vehicle_number' <> '' or kind = 'employee') and d ->> 'vehicle_number'
       !~ '^([A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$' then
     raise exception 'Check the vehicle number, for example TN 01 AB 1234';
   end if;
-  if (d ->> 'vehicle_type' <> '' or kind <> 'visitor') and d ->> 'vehicle_type' not in ('Car', 'SUV',
-      'Truck', 'Bus', 'Motorcycle', 'Van', 'Auto Rickshaw', 'Commercial', 'Other') then
+  if d ->> 'vehicle_number' = '' then
+    d := d || '{"vehicle_type": "", "licence_last4": "", "licence_valid_until": ""}';
+  end if;
+  if (d ->> 'vehicle_type' <> '' or (kind <> 'visitor' and d ->> 'vehicle_number' <> '')) and d ->> 'vehicle_type' not in ('Car', 'SUV',
+      'Truck', 'Bus', 'Motorcycle', 'Van', 'Auto Rickshaw', 'Commercial', 'Ambulance', 'Fire vehicle', 'Other') then
     raise exception 'Choose the vehicle type';
   end if;
 
-  if kind = 'visitor' then
+  -- An older copy of the app asks contractors for no visit time.
+  if kind = 'visitor' or (kind = 'contractor' and d ->> 'visit_at' <> '') then
     if d ->> 'visitor_type' = '' then d := d || '{"visitor_type": "Guest"}'; end if;
     if d ->> 'visitor_type' not in ('Guest', 'Vendor', 'Delivery', 'Interview candidate', 'VIP',
-        'Government official', 'Service engineer') then
+        'Government official', 'Service engineer', 'Business Meeting', 'Personal Visit', 'Industrial Visit',
+        'Vendor / Supplier Visit', 'Contractor Visit', 'Maintenance and Service', 'Audit and Inspection',
+        'Government Official Visit', 'Student / Institutional Visit', 'Apprentice / Training Visit', 'Interview',
+        'Material Delivery', 'Emergency Visit', 'Other') then
       raise exception 'Choose the type of visitor';
     end if;
     begin
@@ -611,6 +919,12 @@ begin
     end;
     if at is null or at < now() - interval '1 hour' or at > now() + interval '90 days' then
       raise exception 'Choose a visit time within the next 90 days';
+    end if;
+    if jsonb_typeof(rules -> 'hours') = 'object' and d ->> 'visitor_type' <> 'Emergency Visit'
+        and (not rules #> '{hours,days}' @> to_jsonb(extract(isodow from at at time zone 'Asia/Kolkata')::integer)
+          or to_char(at at time zone 'Asia/Kolkata', 'HH24:MI') < rules #>> '{hours,from}'
+          or to_char(at at time zone 'Asia/Kolkata', 'HH24:MI') >= rules #>> '{hours,to}') then
+      raise exception 'Visits are possible from % to %. Choose another time', rules #>> '{hours,from}', rules #>> '{hours,to}';
     end if;
     -- These may be missing: an older copy of the visitor app does not ask for them.
     if d ->> 'email' <> '' and d ->> 'email' !~ '^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$' then
@@ -632,19 +946,30 @@ begin
       if leave > at + interval '30 days' then raise exception 'A visit can be 30 days at most'; end if;
       d := d || jsonb_build_object('leave_at', to_char(leave at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'));
     end if;
-    return d || jsonb_build_object('visit_at', to_char(at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
-      || '{"department": "", "employee_number": "", "licence_last4": "", "licence_valid_until": "", "work_from": "", "work_until": ""}';
+    d := d || jsonb_build_object('visit_at', to_char(at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+  end if;
+  -- An older copy of the app sends none of the other details.
+  if kind <> 'employee' and (typed ? 'extra' or rules <> '{}') then
+    d := d || jsonb_build_object('extra', gatewatch.extra(kind, typed -> 'extra', rules, d ->> 'visitor_type'));
+  end if;
+  -- Asked by the new form. An older copy of the app sends no `extra`.
+  if kind = 'visitor' and typed ? 'extra' and length(d ->> 'company') < 2 then raise exception 'Enter your company'; end if;
+  if kind <> 'employee' and typed ? 'extra' and rules #> '{form,email}' = 'true' and d ->> 'email' = '' then
+    raise exception 'Enter your email address';
+  end if;
+  if kind = 'visitor' then
+    return d || '{"department": "", "employee_number": "", "licence_last4": "", "licence_valid_until": "", "work_from": "", "work_until": ""}';
   end if;
 
-  d := d || '{"email": "", "leave_at": "", "parking": "", "id_type": ""}';
+  if d ->> 'visit_at' = '' then d := d || '{"email": "", "leave_at": "", "parking": "", "id_type": "", "visitor_type": ""}'; end if;
   -- Four characters exactly, so a full licence number can never be stored.
-  if d ->> 'licence_last4' !~ '^[A-Z0-9]{4}$' then
+  if d ->> 'vehicle_number' = '' then null; -- No vehicle, so no driving licence
+  elsif d ->> 'licence_last4' !~ '^[A-Z0-9]{4}$' then
     raise exception 'Enter only the last 4 characters of the driving licence';
-  end if;
-  if not gatewatch.is_day(d ->> 'licence_valid_until') then
+  elsif not gatewatch.is_day(d ->> 'licence_valid_until') then
     raise exception 'Enter the date your driving licence is valid until';
   end if;
-  if d ->> 'licence_valid_until' < gatewatch.today() then raise exception 'This driving licence has expired'; end if;
+  if d ->> 'licence_valid_until' <> '' and d ->> 'licence_valid_until' < gatewatch.today() then raise exception 'This driving licence has expired'; end if;
   if kind = 'employee' then
     if length(d ->> 'department') < 2 then raise exception 'Enter your department'; end if;
     return d || '{"visitor_type": "", "visit_at": "", "company": "", "host": "", "purpose": "", "work_from": "", "work_until": ""}';
@@ -656,21 +981,92 @@ begin
   if d ->> 'work_until' < d ->> 'work_from' or d ->> 'work_until' < gatewatch.today() then
     raise exception 'Check the work dates';
   end if;
-  if d ->> 'licence_valid_until' < d ->> 'work_from' then
+  if d ->> 'licence_valid_until' <> '' and d ->> 'licence_valid_until' < d ->> 'work_from' then
     raise exception 'This driving licence expires before the work starts';
   end if;
-  return d || '{"visitor_type": "", "visit_at": "", "department": "", "employee_number": ""}';
+  return d || '{"department": "", "employee_number": ""}';
 end $$;
 
--- What the person sees of their own registration. A visitor's status comes from the visit.
+-- What the person sees of their own registration. Active visits carry live check-in, leave time, and tracked area.
 create or replace function gatewatch.own(reg public.registrations) returns jsonb
-language sql stable set search_path = '' as $$
-  select coalesce(reg.pending, reg.details) || jsonb_build_object(
+language plpgsql stable set search_path = '' as $$
+declare
+  base jsonb;
+  v public.visitors;
+  has_visit boolean := false;
+  area_name text := '';
+  area_kind text := '';
+  visit_status text;
+begin
+  base := coalesce(reg.pending, reg.details) || jsonb_build_object(
     'person_type', reg.person_type, 'phone', reg.phone, 'pass_number', reg.pass_number,
     'change_waiting', reg.pending is not null, 'note', reg.review_note,
     'site', (select f.name from public.manufacturing_facilities f where f.id = reg.facility_id),
-    'status', coalesce((select v.status from public.visitors v where v.id = reg.id and reg.person_type = 'visitor'), reg.status))
-$$;
+    'form', (select gatewatch.form_of(f) from public.manufacturing_facilities f where f.id = reg.facility_id),
+    'photo', (select p.photo from public.registration_photos p where p.registration_id = reg.id));
+
+  select x.* into v
+  from public.visitors x
+  where (reg.person_type = 'visitor' and x.id = reg.id)
+     or (reg.person_type <> 'visitor' and x.registration_id = reg.id and x.status = 'inside')
+  order by x.check_in_at desc nulls last, x.created_at desc
+  limit 1;
+  has_visit := found;
+
+  if not has_visit then
+    if reg.person_type <> 'visitor' then
+      return base || jsonb_build_object('status', reg.status);
+    end if;
+    -- The company deleted the visit.
+    return base || '{"status": "expired"}'::jsonb;
+  end if;
+
+  if v.status = 'inside' and v.check_in_at is not null and to_regclass('public.app_records') is not null then
+    execute $q$
+      select e.data ->> 'zoneName', e.data ->> 'kind'
+      from public.app_records e
+      where e.collection = 'access_events'
+        and e.data ->> 'visitorId' = $1
+        and e.data ->> 'kind' <> 'refused'
+        and nullif(e.data ->> 'at', '')::timestamptz >= $2
+      order by nullif(e.data ->> 'at', '')::timestamptz desc nulls last
+      limit 1
+    $q$ into area_name, area_kind using v.id::text, v.check_in_at;
+    if coalesce(area_kind, '') <> 'in' then area_name := ''; end if;
+  end if;
+
+  visit_status := case
+    when v.status <> 'expected' then v.status
+    when public.visit_approval(v.extra) = 'waiting' then 'waiting'
+    when public.visit_approval(v.extra) = 'refused' then 'refused'
+    when coalesce(v.leave_at, v.expected_at + interval '8 hours') < now() then 'expired'
+    else 'expected' end;
+
+  return base || jsonb_build_object(
+    'extra', v.extra,
+    'visit_at', coalesce(
+      to_char(v.expected_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+      coalesce(reg.pending, reg.details) ->> 'visit_at',
+      ''
+    ),
+    'leave_at', coalesce(
+      to_char(v.leave_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+      coalesce(reg.pending, reg.details) ->> 'leave_at',
+      ''
+    ),
+    'check_in_at', coalesce(
+      to_char(v.check_in_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+      ''
+    ),
+    'check_out_at', coalesce(
+      to_char(v.check_out_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+      ''
+    ),
+    'parking_slot', coalesce(v.parking_slot::text, ''),
+    'current_area', coalesce(area_name, ''),
+    'status', visit_status
+  );
+end $$;
 
 -- What staff see.
 create or replace function gatewatch.for_staff(reg public.registrations) returns jsonb
@@ -691,6 +1087,10 @@ begin
     nullif(r.details ->> 'visit_at', '')::timestamptz,
     nullif(r.details ->> 'leave_at', '')::timestamptz,
     nullif(r.details ->> 'work_until', '')::timestamptz) < oldest;
+  if to_regclass('public.app_records') is not null then
+    delete from public.app_records a where a.collection in ('access_events', 'escalations', 'roll_calls')
+      and a.updated_at < oldest;
+  end if;
 end $$;
 
 create or replace function public.gatewatch_visitor(action text, body jsonb) returns jsonb
@@ -701,18 +1101,36 @@ declare
   person jsonb := coalesce(body -> 'person', '{}');
   kind text := body ->> 'type';
   mobile text;
+  pass_key text;
+  rate_key text;
   d jsonb;
 begin
   if action in ('registrationSite', 'register') then
     select f.* into site from public.registration_links l
       join public.manufacturing_facilities f on f.id = l.facility_id where l.code = body ->> 'link';
     if site.id is null then raise exception 'This link no longer works. Ask the company for a new one'; end if;
-    if action = 'registrationSite' then return jsonb_build_object('site', site.name); end if;
+    if action = 'registrationSite' then
+      return jsonb_build_object('site', site.name, 'id', site.id, 'organization', site.company_name,
+        'form', gatewatch.form_of(site),
+        -- Other sites of the same organization that chose to be on the list.
+        'sites', (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'site', f.name,
+            'organization', f.company_name, 'form', gatewatch.form_of(f)) order by f.name), '[]')
+          from public.manufacturing_facilities f where f.id <> site.id and f.status = 'ACTIVE'
+            and f.company_name = site.company_name and f.rules #> '{form,listed}' = 'true'));
+    end if;
+    if coalesce(body ->> 'site', site.id::text) <> site.id::text then
+      select f.* into site from public.manufacturing_facilities f where f.id::text = body ->> 'site'
+        and f.status = 'ACTIVE' and f.company_name = site.company_name and f.rules #> '{form,listed}' = 'true';
+      if site.id is null then raise exception 'This site cannot be chosen'; end if;
+    end if;
 
     mobile := regexp_replace(regexp_replace(coalesce(person ->> 'phone', ''), '[\s-]', '', 'g'),
       '^\+?91(?=\d{10}$)', '');
     if mobile !~ '^[6-9]\d{9}$' then raise exception 'Enter a 10-digit mobile number'; end if;
-    d := gatewatch.details(kind, person);
+    d := gatewatch.details(kind, person, site.rules);
+    if site.rules #> '{form,photo}' = 'true' and coalesce(person ->> 'photo', '') = '' then
+      raise exception 'Add a photo';
+    end if;
     if (body -> 'consent') is distinct from 'true'::jsonb then
       raise exception 'Tick the box to agree first';
     end if;
@@ -735,48 +1153,72 @@ begin
     values (site.id, kind, case when kind = 'visitor' then 'registered' else 'waiting' end,
       'GW-' || gatewatch.new_pass(), mobile, d)
     returning * into reg;
+    if gatewatch.save_photo(reg.id, person -> 'photo') then
+      update public.registrations set details = jsonb_set(details, '{extra}',
+        coalesce(details -> 'extra', '{}') || '{"hasPhoto": true}') where id = reg.id returning * into reg;
+      d := reg.details;
+    end if;
     if kind = 'visitor' then
       -- Someone who never came must not be stopped from registering again.
       update public.visitors set status = 'denied', denied_reason = 'Did not come'
       where phone = mobile and status = 'expected' and registration_id is not null
         and expected_at < now() - interval '1 day';
       insert into public.visitors (id, registration_id, facility_id, name, phone, company, purpose, host,
-        vehicle_number, expected_at, visitor_type, leave_at, parking)
+        vehicle_number, expected_at, visitor_type, leave_at, parking, extra)
       values (reg.id, reg.id, site.id, d ->> 'name', mobile, d ->> 'company', d ->> 'purpose', d ->> 'host',
         d ->> 'vehicle_number', (d ->> 'visit_at')::timestamptz, d ->> 'visitor_type',
-        nullif(d ->> 'leave_at', '')::timestamptz, d ->> 'parking' = 'yes');
+        nullif(d ->> 'leave_at', '')::timestamptz, d ->> 'parking' = 'yes',
+        coalesce(d -> 'extra', '{}') || gatewatch.first_steps(site.rules));
     end if;
     return gatewatch.own(reg);
   end if;
 
   if action in ('myRegistration', 'changeMyRegistration') then
     mobile := right(regexp_replace(coalesce(body ->> 'phone', ''), '\D', '', 'g'), 10);
-    if gatewatch.tries_so_far('pass-' || mobile, 900) >= 5 or gatewatch.tries_so_far('pass-all', 900) >= 60 then
+    pass_key := 'GW' || regexp_replace(gatewatch.plate(body ->> 'pass'), '^GW(?=.{8}$)', '');
+    rate_key := coalesce(nullif(mobile, ''), nullif(pass_key, 'GW'), 'empty');
+    if gatewatch.tries_so_far('pass-' || rate_key, 900) >= 8 or gatewatch.tries_so_far('pass-all', 900) >= 80 then
       raise exception 'Too many wrong tries. Wait 15 minutes';
     end if;
-    select r.* into reg from public.registrations r where r.phone = mobile
-      and gatewatch.plate(r.pass_number)
-        = 'GW' || regexp_replace(gatewatch.plate(body ->> 'pass'), '^GW(?=.{8}$)', '')
-      for update;
+    if length(pass_key) < 6 then
+      perform gatewatch.tried_too_often('pass-' || rate_key, 8, 900);
+      perform gatewatch.tried_too_often('pass-all', 80, 900);
+      return '{"error": "Enter your pass number (for example GW-XXXX-XXXX)"}';
+    end if;
+    select r.* into reg from public.registrations r
+    where gatewatch.plate(r.pass_number) = pass_key
+      and (mobile = '' or r.phone = mobile)
+    for update;
     if reg.id is null then
-      perform gatewatch.tried_too_often('pass-' || mobile, 5, 900);
-      perform gatewatch.tried_too_often('pass-all', 60, 900);
+      perform gatewatch.tried_too_often('pass-' || rate_key, 8, 900);
+      perform gatewatch.tried_too_often('pass-all', 80, 900);
       -- Returned, not raised: raising would also undo the count of wrong tries.
-      return '{"error": "The pass number or mobile number is wrong"}';
+      return case when mobile = ''
+        then '{"error": "Pass number not found. Check it and try again"}'
+        else '{"error": "The pass number or mobile number is wrong"}' end;
     end if;
     if action = 'myRegistration' then return gatewatch.own(reg); end if;
 
     if gatewatch.tried_too_often('change-' || reg.id, 10, 3600) then
       raise exception 'Too many changes just now. Try again in an hour';
     end if;
-    d := gatewatch.details(reg.person_type, person);
+    select f.* into site from public.manufacturing_facilities f where f.id = reg.facility_id;
+    d := gatewatch.details(reg.person_type, person, site.rules);
+    if gatewatch.save_photo(reg.id, person -> 'photo')
+        or exists (select 1 from public.registration_photos p where p.registration_id = reg.id) then
+      d := jsonb_set(d, '{extra}', coalesce(d -> 'extra', '{}') || '{"hasPhoto": true}');
+    end if;
     if reg.person_type = 'visitor' then
+      perform set_config('gatewatch.own_change', 'on', true);
       update public.visitors set name = d ->> 'name', company = d ->> 'company', purpose = d ->> 'purpose',
         host = d ->> 'host', vehicle_number = d ->> 'vehicle_number',
         expected_at = (d ->> 'visit_at')::timestamptz, visitor_type = d ->> 'visitor_type',
-        leave_at = nullif(d ->> 'leave_at', '')::timestamptz, parking = d ->> 'parking' = 'yes'
+        leave_at = nullif(d ->> 'leave_at', '')::timestamptz, parking = d ->> 'parking' = 'yes',
+        -- A changed visit is approved again.
+        extra = coalesce(d -> 'extra', '{}') || gatewatch.first_steps(site.rules)
       where id = reg.id and status = 'expected';
       if not found then raise exception 'This visit can no longer be changed. Register again'; end if;
+      perform set_config('gatewatch.own_change', '', true);
       update public.registrations set details = d, status = 'registered', review_note = null,
         version = version + 1, updated_at = now()
       where id = reg.id returning * into reg;
@@ -813,7 +1255,7 @@ begin
   if not coalesce(public.is_admin()
       or (public.is_supervisor()
         and action = 'reviewRegistration')
-      or (public.is_staff() and action in ('listRegistrations', 'gateRegistration', 'registrationLinks')), false) then
+      or (public.is_staff() and action in ('listRegistrations', 'gateRegistration', 'registrationLinks', 'registrationPhoto')), false) then
     raise exception 'You do not have permission to do this';
   end if;
 
@@ -830,7 +1272,14 @@ begin
           'department', coalesce(nullif(r.details ->> 'department', ''), r.details ->> 'company'),
           'registered_on', (r.created_at at time zone 'Asia/Kolkata')::date, 'status', 'Active',
           'created_at', r.created_at, 'updated_at', r.updated_at)), '[]')
-        from public.registrations r where r.person_type <> 'visitor' and r.status = 'approved'));
+        from public.registrations r where r.person_type <> 'visitor' and r.status = 'approved'
+          and r.details ->> 'vehicle_number' <> ''));
+  end if;
+
+  if action = 'registrationPhoto' then
+    return jsonb_build_object('photo', (select p.photo from public.registration_photos p
+      join public.registrations r on r.id = p.registration_id
+      where r.id = (body ->> 'id')::uuid and public.can_access_location(r.facility_id)));
   end if;
 
   if action in ('reviewRegistration', 'gateRegistration') then
@@ -852,7 +1301,15 @@ begin
       if gatewatch.on_watchlist(d ->> 'vehicle_number') then raise exception 'This vehicle is on the watchlist'; end if;
       select r.details ->> 'name' into other from public.registrations r where r.id <> reg.id
         and r.person_type <> 'visitor' and r.status = 'approved'
-        and r.details ->> 'vehicle_number' = d ->> 'vehicle_number';
+        and r.details ->> 'vehicle_number' = d ->> 'vehicle_number' and d ->> 'vehicle_number' <> '';
+      if jsonb_typeof(body -> 'zones') = 'array' then
+        d := jsonb_set(d, '{extra}', coalesce(d -> 'extra', '{}') || jsonb_build_object('zones', body -> 'zones'));
+      end if;
+      if jsonb_typeof(d #> '{extra,equipment}') = 'array' then
+        -- Approving the contractor also approves what they said they bring.
+        d := jsonb_set(d, '{extra,equipment}', (select jsonb_agg(case when value ->> 'clearance' = 'waiting'
+          then value || '{"clearance": "approved"}' else value end) from jsonb_array_elements(d #> '{extra,equipment}')));
+      end if;
       if other is not null then raise exception 'This vehicle is already registered to %', other; end if;
     elsif note = '' then
       raise exception 'Enter a reason';
@@ -874,18 +1331,25 @@ begin
       if reg.status <> 'approved' then raise exception 'This vehicle is not approved yet'; end if;
       if d ->> 'work_from' > day then raise exception 'The work has not started yet'; end if;
       if d ->> 'work_until' <> '' and d ->> 'work_until' < day then raise exception 'The work period has ended'; end if;
-      if d ->> 'licence_valid_until' < day then raise exception 'The driving licence has expired'; end if;
-      if (body -> 'licence_seen') is distinct from 'true'::jsonb then raise exception 'Check the driving licence first'; end if;
+      if d ->> 'licence_valid_until' <> '' and d ->> 'licence_valid_until' < day then raise exception 'The driving licence has expired'; end if;
+      if (body -> 'licence_seen') is distinct from 'true'::jsonb then raise exception 'Check the driving licence or ID first'; end if;
     elsif note = '' then
       raise exception 'Enter a reason';
     end if;
     insert into public.visitors (registration_id, facility_id, name, phone, company, purpose, host,
-      vehicle_number, expected_at)
+      vehicle_number, expected_at, visitor_type, leave_at, extra)
     values (reg.id, reg.facility_id, d ->> 'name', reg.phone,
       coalesce(nullif(d ->> 'company', ''), d ->> 'department'), coalesce(nullif(d ->> 'purpose', ''), 'Work'),
-      coalesce(nullif(d ->> 'host', ''), d ->> 'department'), d ->> 'vehicle_number', now())
+      coalesce(nullif(d ->> 'host', ''), d ->> 'department'), d ->> 'vehicle_number', now(), nullif(d ->> 'visitor_type', ''),
+      -- As long as they asked for, counted from now.
+      now() + (nullif(d ->> 'leave_at', '')::timestamptz - nullif(d ->> 'visit_at', '')::timestamptz),
+      -- A new set of items for each day they come.
+      coalesce(d -> 'extra', jsonb_build_object('category', reg.person_type)))
     returning id into visit;
-    if yes then
+    if yes and d ->> 'licence_last4' = '' then
+      -- No vehicle. The ID is written down on the ID check screen, like for a visitor.
+      update public.visitors set status = 'inside' where id = visit;
+    elsif yes then
       -- guard_visitor checks the watchlist, and records the time and the officer.
       update public.visitors set status = 'inside', kyc_status = 'pending', kyc_id_type = 'Driving licence',
         kyc_id_last4 = d ->> 'licence_last4', kyc_consent_at = now() where id = visit;

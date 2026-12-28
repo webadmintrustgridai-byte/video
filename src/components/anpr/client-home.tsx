@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { DemoDataBar } from "./demo-data-bar";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { HomeTiles } from "./guard-home";
 
 export type ClientScreen =
@@ -32,6 +32,7 @@ export function ClientHome({
   openAlerts: number;
   onOpen: (screen: ClientScreen | "incidents") => void;
 }) {
+  const { provider } = useAuth();
   const tiles: [ClientScreen | "incidents", string, string, LucideIcon][] = [
     [
       "incidents",
@@ -49,8 +50,35 @@ export function ClientHome({
   ];
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Your locations today</h1>
-      <DemoDataBar onlyWhenOn />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold">Your locations today</h1>
+        {provider === "supabase" && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+            Live Sync
+          </span>
+        )}
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-xl border border-border/80 bg-card p-3 text-center shadow-xs">
+          <p className="text-xs text-muted-foreground">Sites</p>
+          <p className="mt-0.5 text-2xl font-bold tabular-nums">{locations}</p>
+        </div>
+        <div className="rounded-xl border border-border/80 bg-card p-3 text-center shadow-xs">
+          <p className="text-xs text-muted-foreground">Vehicles</p>
+          <p className="mt-0.5 text-2xl font-bold tabular-nums">{vehiclesInside}</p>
+        </div>
+        <div className="rounded-xl border border-border/80 bg-card p-3 text-center shadow-xs">
+          <p className="text-xs text-muted-foreground">Open alerts</p>
+          <p
+            className={`mt-0.5 text-2xl font-bold tabular-nums ${
+              openAlerts > 0 ? "text-orange-700 dark:text-orange-300" : ""
+            }`}
+          >
+            {openAlerts}
+          </p>
+        </div>
+      </div>
       <HomeTiles
         tiles={tiles.map(([id, title, text, icon]) => ({
           title,

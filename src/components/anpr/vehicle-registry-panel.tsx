@@ -1,5 +1,9 @@
 import {
   Car,
+  CircleHelp,
+  Clock,
+  LogIn,
+  ShieldOff,
   CheckCircle2,
   ChevronDown,
   Edit2,
@@ -42,47 +46,21 @@ import { useAuth } from "@/lib/anpr/auth-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { VehicleCategory, VehicleRecord, VehicleStatus } from "@/lib/anpr/registry-types";
 import {
+  VEHICLE_CATEGORIES as CATEGORIES,
+  VEHICLE_COLORS,
+  VEHICLE_STATUSES as STATUSES,
+  VEHICLE_TYPES,
+  type NewVehicle,
+} from "@/lib/anpr/vehicle-file";
+import {
   vehicleTaggingEngine,
   type VehicleIntelligenceProfile,
 } from "@/lib/anpr/vehicle-tagging-engine";
+import { durationText } from "@/lib/anpr/visit-tracking";
 
-const CATEGORIES: VehicleCategory[] = [
-  "Resident",
-  "Employee",
-  "Visitor",
-  "VIP",
-  "Delivery",
-  "Contractor",
-  "Commercial",
-  "Blacklisted",
-];
-
-const STATUSES: VehicleStatus[] = ["Active", "Suspended", "Expired", "Revoked", "Blacklisted"];
-
-const VEHICLE_TYPES: VehicleType[] = [
-  "Car",
-  "SUV",
-  "Truck",
-  "Bus",
-  "Motorcycle",
-  "Van",
-  "Auto Rickshaw",
-  "Commercial",
-  "Other",
-];
-
-const VEHICLE_COLORS: VehicleColor[] = [
-  "White",
-  "Silver",
-  "Black",
-  "Grey",
-  "Blue",
-  "Red",
-  "Yellow",
-  "Green",
-  "Brown",
-  "Unknown",
-];
+import { BarList, ChartPanel, countNames } from "./ops-charts";
+import { PageHeader, StatRow } from "./ops-ui";
+import { VehicleFileUpload } from "./vehicle-file-upload";
 
 export function VehicleRegistryPanel({
   onSelectVehicle,
@@ -94,6 +72,7 @@ export function VehicleRegistryPanel({
     visits,
     securityAlerts,
     addVehicle,
+    addVehicles,
     updateVehicle,
     deleteVehicle,
     toggleVehicleStatus,
@@ -204,16 +183,18 @@ export function VehicleRegistryPanel({
     setCustomTags(customTags.filter((t) => t !== tagToRemove));
   }
 
-  const summary = useMemo(() => {
-    const total = vehicles.length;
-    const residents = vehicles.filter((v) => v.vehicleCategory === "Resident").length;
-    const employees = vehicles.filter((v) => v.vehicleCategory === "Employee").length;
-    const vips = vehicles.filter((v) => v.vehicleCategory === "VIP").length;
-    const blacklisted = vehicles.filter(
+  const summary = {
+    total: vehicles.length,
+    blacklisted: vehicles.filter(
       (v) => v.vehicleCategory === "Blacklisted" || v.status === "Blacklisted",
-    ).length;
-    return { total, residents, employees, vips, blacklisted };
-  }, [vehicles]);
+    ).length,
+  };
+  const insideNow = visits.filter((v) => !v.exitTimestamp && !v.missingEntry);
+  const stays = visits.flatMap((v) => (v.durationMinutes === null ? [] : [v.durationMinutes]));
+  const usualStay =
+    stays.length === 0
+      ? null
+      : durationText((stays.reduce((a, b) => a + b, 0) / stays.length) * 60_000);
 
   function handleOpenAddDialog() {
     setEditingVehicle(null);
@@ -229,8 +210,7 @@ export function VehicleRegistryPanel({
     setIsDialogOpen(true);
   }
 
-  function handleOpenEditDialog(v: VehicleRecord) {
-    setEditingVehicle(v);
+  function fillForm(v: NewVehicle) {
     setFormPlate(v.registrationNumber);
     setFormOwner(v.ownerName);
     setFormContact(v.contactNumber);
@@ -240,6 +220,11 @@ export function VehicleRegistryPanel({
     setFormCategory(v.vehicleCategory);
     setFormStatus(v.status);
     setFormNotes(v.notes);
+  }
+
+  function handleOpenEditDialog(v: VehicleRecord) {
+    setEditingVehicle(v);
+    fillForm(v);
     setIsDialogOpen(true);
   }
 
@@ -284,69 +269,53 @@ export function VehicleRegistryPanel({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            Vehicle Registry
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Central authorization database · Resident, staff, visitor, delivery and blacklisted
-            vehicles
-          </p>
-        </div>
-        {canManage && (
-          <Button
-            type="button"
-            onClick={handleOpenAddDialog}
-            className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            Register Vehicle
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Vehicle Registry"
+        description="Vehicles you know, with their owner and category."
+        action={
+          canManage && (
+            <Button type="button" onClick={handleOpenAddDialog}>
+              <Plus className="size-4" aria-hidden="true" />
+              Register Vehicle
+            </Button>
+          )
+        }
+      />
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <article className="rounded-lg border border-border/80 bg-card p-3.5">
-          <p className="text-[11px] text-muted-foreground">Total Registered</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
-            {summary.total}
-          </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">Authorized fleet</p>
-        </article>
-
-        <article className="rounded-lg border border-border/80 bg-card p-3.5">
-          <p className="text-[11px] text-muted-foreground">Residents</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
-            {summary.residents}
-          </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">Apartment owners/tenants</p>
-        </article>
-
-        <article className="rounded-lg border border-border/80 bg-card p-3.5">
-          <p className="text-[11px] text-muted-foreground">Employees</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
-            {summary.employees}
-          </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">Campus faculty & staff</p>
-        </article>
-
-        <article className="rounded-lg border border-border/80 bg-card p-3.5">
-          <p className="text-[11px] text-muted-foreground">VIP Dignitaries</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-primary">
-            {summary.vips}
-          </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">Priority clearance</p>
-        </article>
-
-        <article className="rounded-lg border border-border/80 bg-card p-3.5">
-          <p className="text-[11px] text-muted-foreground">Blacklisted</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-destructive">
-            {summary.blacklisted}
-          </p>
-          <p className="mt-1 text-[10px] text-destructive">Hold gate trigger</p>
-        </article>
+      <StatRow
+        label="Registry figures"
+        stats={[
+          { label: "Registered", value: summary.total, icon: Car, tone: "navy" },
+          { label: "Inside now", value: insideNow.length, icon: LogIn, tone: "success" },
+          {
+            label: "Not registered",
+            value: insideNow.filter((v) => v.vehicleCategory === "Unregistered").length,
+            note: "inside now",
+            icon: CircleHelp,
+            tone: "warning",
+          },
+          {
+            label: "Usual stay",
+            value: usualStay === null ? "–" : usualStay,
+            note: "average of finished visits",
+            icon: Clock,
+          },
+          {
+            label: "Blocked",
+            value: summary.blacklisted,
+            note: "the gate stays closed",
+            icon: ShieldOff,
+            alert: summary.blacklisted > 0,
+          },
+        ]}
+      />
+      <div className="grid gap-5 md:grid-cols-2">
+        <ChartPanel title="By category" note="Registered vehicles">
+          <BarList items={countNames(vehicles.map((v) => v.vehicleCategory))} />
+        </ChartPanel>
+        <ChartPanel title="By type" note="Registered vehicles">
+          <BarList items={countNames(vehicles.map((v) => v.vehicleType))} />
+        </ChartPanel>
       </div>
 
       {/* Filter & Search Bar */}
@@ -521,7 +490,16 @@ export function VehicleRegistryPanel({
                         variant="ghost"
                         size="sm"
                         className="h-8 gap-1 text-xs text-destructive hover:bg-destructive/10"
-                        onClick={() => deleteVehicle(v.id)}
+                        onClick={() => {
+                          if (
+                            typeof window === "undefined" ||
+                            window.confirm(
+                              `Permanently remove vehicle ${v.registrationNumber} from registry?`,
+                            )
+                          ) {
+                            void deleteVehicle(v.id);
+                          }
+                        }}
                       >
                         <Trash2 className="size-3" />
                       </Button>
@@ -675,7 +653,16 @@ export function VehicleRegistryPanel({
                               size="icon"
                               className="size-7 text-muted-foreground hover:text-destructive"
                               title="Delete vehicle"
-                              onClick={() => deleteVehicle(v.id)}
+                              onClick={() => {
+                                if (
+                                  typeof window === "undefined" ||
+                                  window.confirm(
+                                    `Permanently remove vehicle ${v.registrationNumber} from registry?`,
+                                  )
+                                ) {
+                                  void deleteVehicle(v.id);
+                                }
+                              }}
                             >
                               <Trash2 className="size-3.5" aria-hidden="true" />
                             </Button>
@@ -693,7 +680,7 @@ export function VehicleRegistryPanel({
 
       {/* Add / Edit Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-lg border-border/80 bg-card text-foreground sm:max-w-xl">
+        <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto border-border/80 bg-card text-foreground sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold">
               {editingVehicle ? "Edit Registered Vehicle" : "Register New Vehicle"}
@@ -702,6 +689,23 @@ export function VehicleRegistryPanel({
               Provide vehicle registration details and assign appropriate security clearance.
             </DialogDescription>
           </DialogHeader>
+
+          {!editingVehicle && (
+            <VehicleFileUpload
+              registered={vehicles.map((v) => v.registrationNumber)}
+              onOne={fillForm}
+              onMany={(added, skipped) => {
+                addVehicles(added);
+                toast.success(
+                  `${added.length} ${added.length === 1 ? "vehicle" : "vehicles"} registered`,
+                  skipped > 0
+                    ? { description: `${skipped} with a problem were not added` }
+                    : undefined,
+                );
+                setIsDialogOpen(false);
+              }}
+            />
+          )}
 
           <div className="grid gap-4 py-3 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">

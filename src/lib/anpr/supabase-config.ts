@@ -16,3 +16,8 @@ export function getEnvSupabaseConfig(): SupabaseConfig {
     ).trim(),
   };
 }
+
+/** Optional default site link code so the main visitor app links connect directly to Supabase. */
+export function getDefaultVisitorLinkCode(): string {
+  return String(import.meta.env["VITE_DEFAULT_VISITOR_LINK_CODE"] ?? "").trim();
+}

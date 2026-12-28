@@ -16,6 +16,9 @@ export type ThreatLevel = "Critical" | "Warning" | "Informational";
 
 export type VisitStatus = "ACTIVE" | "COMPLETED";
 
+export type PresenceSessionStatus =
+  "ACTIVE" | "COMPLETED" | "UNRESOLVED_MISSING_EXIT" | "UNRESOLVED_MISSING_ENTRY" | "ESTIMATED";
+
 export type AlertStatus = "UNACKNOWLEDGED" | "ACKNOWLEDGED" | "RESOLVED";
 
 export type GateStatus = "CLOSED" | "OPEN" | "HOLD_CLOSED" | "EMERGENCY_LOCKED";
@@ -79,6 +82,17 @@ export interface VehicleMovementRecord {
   parkingCharge: number;
   isOverstay: boolean;
   missingEntry: boolean;
+  missingExit?: boolean | undefined;
+  sessionStatus?: PresenceSessionStatus | undefined;
+  isOvernight?: boolean | undefined;
+  verificationStatus?:
+    | "auto_verified"
+    | "manual_verified"
+    | "manually_corrected"
+    | "unverified"
+    | "rejected"
+    | undefined;
+  registrationSource?: string | undefined;
   barrierAction: "ALLOWED" | "HELD" | "MANUAL_OPEN";
   notes: string;
   createdAt: string;

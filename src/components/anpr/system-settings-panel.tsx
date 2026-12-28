@@ -43,7 +43,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/anpr/auth-context";
 import { useSettings } from "@/lib/anpr/settings-context";
-import type { SystemConfiguration } from "@/lib/anpr/settings-types";
+import { DEFAULT_SYSTEM_CONFIG, type SystemConfiguration } from "@/lib/anpr/settings-types";
 
 type SettingsTab =
   "ai_ocr" | "streaming" | "storage" | "security" | "localization" | "notifications" | "tariffs";
@@ -101,7 +101,7 @@ export function SystemSettingsPanel() {
       userName: currentUser?.fullName || "Admin",
       userRole: currentUser?.role || "admin",
     });
-    setLocalForm({ ...config });
+    setLocalForm({ ...DEFAULT_SYSTEM_CONFIG });
     setIsResetConfirmOpen(false);
     setFeedback({ type: "success", text: "Settings restored to factory baseline." });
   };
@@ -129,6 +129,12 @@ export function SystemSettingsPanel() {
         userRole: currentUser?.role || "admin",
       });
       if (res.success) {
+        try {
+          const parsed = JSON.parse(content) as Partial<SystemConfiguration>;
+          setLocalForm((prev) => ({ ...prev, ...parsed }));
+        } catch {
+          // ignore
+        }
         setFeedback({ type: "success", text: "Configuration imported successfully." });
       } else {
         setFeedback({ type: "error", text: res.error || "Failed to import JSON file." });
@@ -325,6 +331,9 @@ export function SystemSettingsPanel() {
                     </SelectItem>
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-muted-foreground">
+                  Saved for later. No AI service is connected, so plate readings are samples.
+                </p>
               </div>
 
               <div className="flex items-center justify-between rounded-md border border-border/70 p-3">
@@ -693,7 +702,8 @@ export function SystemSettingsPanel() {
                 SMTP Email & Webhook Delivery Engine
               </h2>
               <p className="text-xs text-muted-foreground">
-                Configure outgoing incident dispatch email servers and webhook retry timeouts.
+                Settings for later. Email and webhook sending is not connected yet, so nothing is
+                sent.
               </p>
             </div>
 

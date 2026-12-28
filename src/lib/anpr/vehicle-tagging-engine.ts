@@ -3,6 +3,7 @@
 // Intelligent Vehicle Tagging & Profiling Engine
 // ============================================================================
 
+import { getSupabaseClient } from "./supabase-client";
 import type { DetectionRecord } from "./anpr-types";
 import { auditService } from "./audit-service";
 import { googleSheetsSync } from "./google-sheets-sync-service";
@@ -68,8 +69,15 @@ export class VehicleTaggingEngine {
     this.loadManualTags();
   }
 
+  /** Tags from the shared database. */
+  public replaceManualTags(tags: Record<string, string[]>) {
+    this.manualTagsByPlate = { ...tags };
+  }
+
+  public onTagsChanged: ((tags: Record<string, string[]>) => void) | null = null;
+
   private loadManualTags() {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || getSupabaseClient()) return;
     try {
       const raw = localStorage.getItem(TAG_STORAGE_KEY);
       if (raw) {
@@ -81,7 +89,8 @@ export class VehicleTaggingEngine {
   }
 
   private saveManualTags() {
-    if (typeof window === "undefined") return;
+    this.onTagsChanged?.({ ...this.manualTagsByPlate });
+    if (typeof window === "undefined" || getSupabaseClient()) return;
     try {
       localStorage.setItem(TAG_STORAGE_KEY, JSON.stringify(this.manualTagsByPlate));
     } catch {
@@ -125,7 +134,7 @@ export class VehicleTaggingEngine {
       );
       blacklistRecord = sources?.blacklist?.find(
         (b) =>
-          b.plateNumber?.replace(/\s+/g, "").toUpperCase() === compact ||
+          b.normalizedPlate?.replace(/\s+/g, "").toUpperCase() === compact ||
           b.vehicleNumber?.replace(/\s+/g, "").toUpperCase() === compact,
       );
       visits = sources?.visits || [];

@@ -91,6 +91,7 @@ export function SocOperationsTab({
   onOpenHeatMaps,
   onOpenMobileCapture,
   onAddCamera,
+  canAddCamera = true,
   onAnalyzeVideo,
   onCheckHealth,
   onSelectKpi,
@@ -115,6 +116,7 @@ export function SocOperationsTab({
   onOpenHeatMaps: () => void;
   onOpenMobileCapture: () => void;
   onAddCamera: () => void;
+  canAddCamera?: boolean | undefined;
   onAnalyzeVideo: () => void;
   onCheckHealth: () => void;
   onSelectKpi: (kpi: CommandCenterKpiCard) => void;
@@ -245,16 +247,18 @@ export function SocOperationsTab({
               <RefreshCw className="size-3.5 text-primary" aria-hidden="true" />
               <span>Check health</span>
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1 text-[11px]"
-              onClick={onAddCamera}
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-              <span>Add camera</span>
-            </Button>
+            {canAddCamera && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1 text-[11px]"
+                onClick={onAddCamera}
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                <span>Add camera</span>
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

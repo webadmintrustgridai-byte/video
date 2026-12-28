@@ -1,4 +1,15 @@
-import { Car, Plus, Search, ShieldAlert } from "lucide-react";
+import {
+  Car,
+  CircleParking,
+  Clock,
+  Hourglass,
+  LogOut,
+  Plus,
+  Search,
+  ShieldAlert,
+  ShieldOff,
+  type LucideIcon,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -6,6 +17,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { VEHICLE_TYPE_LABELS } from "@/lib/anpr/anpr-types";
 import type { SocVehicleRow, SocVehicleStatus } from "@/lib/anpr/soc-engine";
+
+import { BarList, ChartPanel, countNames, ShareBar } from "./ops-charts";
+import { opsTableHead, PageHeader, StatRow, type StatTone } from "./ops-ui";
+
+const STATUSES: Array<[SocVehicleStatus, StatTone, LucideIcon]> = [
+  ["Inside", "success", CircleParking],
+  ["Outside", "info", LogOut],
+  ["Waiting", "warning", Hourglass],
+  ["Overstayed", "navy", Clock],
+  ["Blocked", "critical", ShieldOff],
+];
 
 const STATUS_FILTERS: Array<SocVehicleStatus | "All"> = [
   "All",
@@ -64,50 +86,67 @@ export function SocVehiclesTab({
 
   return (
     <div className="space-y-5" aria-label="Vehicle Intelligence Tab">
-      <section className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="flex items-center gap-2 text-lg font-bold text-foreground">
-              <Car className="size-5 text-primary" aria-hidden="true" />
-              Vehicle Intelligence Directory
-            </h1>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Click any vehicle row to open its Slide-Over Details Panel (Overview, Timeline,
-              Videos, Images, Incidents, Security, Gate Activity)
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <PageHeader
+        title="Vehicles"
+        description="Press a vehicle to see its visits, pictures and incidents."
+        action={
+          <>
             {onOpenBlacklistDrawer && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1.5 text-xs"
-                onClick={onOpenBlacklistDrawer}
-              >
-                <ShieldAlert
-                  className="size-3.5 text-rose-700 dark:text-rose-400"
-                  aria-hidden="true"
-                />
-                Blacklist Watchlist
+              <Button type="button" variant="outline" size="sm" onClick={onOpenBlacklistDrawer}>
+                <ShieldAlert className="size-4 text-[var(--ops-critical)]" aria-hidden="true" />
+                Blacklist
               </Button>
             )}
             {onOpenRegistryDrawer && (
-              <Button
-                type="button"
-                size="sm"
-                className="h-8 gap-1.5 text-xs"
-                onClick={onOpenRegistryDrawer}
-              >
-                <Plus className="size-3.5" aria-hidden="true" />
+              <Button type="button" size="sm" onClick={onOpenRegistryDrawer}>
+                <Plus className="size-4" aria-hidden="true" />
                 Manage Registry
               </Button>
             )}
-          </div>
+          </>
+        }
+      />
+      <StatRow
+        label="Vehicle figures"
+        stats={[
+          {
+            label: "All vehicles",
+            value: vehicleRows.length,
+            icon: Car,
+            tone: "navy",
+            onClick: () => setStatusFilter("All"),
+          },
+          ...STATUSES.map(([label, tone, icon]) => ({
+            label,
+            icon,
+            tone,
+            value: vehicleRows.filter((r) => r.status === label).length,
+            alert: label === "Blocked" && vehicleRows.some((r) => r.status === label),
+            onClick: () => setStatusFilter(label),
+          })),
+        ]}
+      />
+      {vehicleRows.length > 0 && (
+        <div className="grid gap-5 md:grid-cols-2">
+          <ChartPanel title="Where vehicles are">
+            <ShareBar
+              parts={STATUSES.map(([label, tone]) => ({
+                label,
+                tone,
+                count: vehicleRows.filter((r) => r.status === label).length,
+              }))}
+            />
+          </ChartPanel>
+          <ChartPanel title="By type">
+            <BarList
+              items={countNames(vehicleRows.map((r) => VEHICLE_TYPE_LABELS[r.vehicleType]))}
+            />
+          </ChartPanel>
         </div>
-
+      )}
+      <section className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
         {/* Status Toggle Pills + Search */}
-        <div className="flex flex-col gap-3 border-t border-border/60 pt-3.5 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
             {STATUS_FILTERS.map((st) => {
               const active = statusFilter === st;
@@ -144,10 +183,10 @@ export function SocVehiclesTab({
 
       {/* Clean Vehicle Intelligence Table */}
       <section className="rounded-xl border border-border/80 bg-card shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="max-h-[36rem] overflow-auto">
           <table className="w-full min-w-[820px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-border/70 bg-ops-panel/70 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+            <thead className={opsTableHead}>
+              <tr>
                 <th className="px-4 py-3">Vehicle Number</th>
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Status</th>

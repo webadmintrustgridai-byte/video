@@ -14,7 +14,9 @@ import { SettingsProvider } from "@/lib/anpr/settings-context";
 import { VideoEvidenceProvider } from "@/lib/anpr/video-evidence-context";
 import { SensorProvider } from "@/lib/anpr/sensor-context";
 import { SiteOpsProvider } from "@/lib/anpr/site-ops-context";
+import { SiteSafetyProvider } from "@/lib/anpr/site-safety-context";
 import { FacilityProvider } from "@/lib/anpr/facility-context";
+import { MasterDataProvider } from "@/lib/anpr/master-data-context";
 
 export function PlatformProviders({
   children,
@@ -39,17 +41,21 @@ export function PlatformProviders({
                     <VideoEvidenceProvider>
                       <RecordsDbProvider>
                         <FacilityProvider>
-                          <SensorProvider>
-                            {app === "user" ? (
-                              <ClientScope>
-                                <SiteOpsProvider>{children}</SiteOpsProvider>
-                              </ClientScope>
-                            ) : (
-                              <SiteOpsProvider>
-                                <RegistrationsProvider>{children}</RegistrationsProvider>
-                              </SiteOpsProvider>
-                            )}
-                          </SensorProvider>
+                          <MasterDataProvider>
+                            <SensorProvider>
+                              {app === "user" ? (
+                                <ClientScope>
+                                  <SiteOpsProvider>{children}</SiteOpsProvider>
+                                </ClientScope>
+                              ) : (
+                                <SiteOpsProvider>
+                                  <SiteSafetyProvider>
+                                    <RegistrationsProvider>{children}</RegistrationsProvider>
+                                  </SiteSafetyProvider>
+                                </SiteOpsProvider>
+                              )}
+                            </SensorProvider>
+                          </MasterDataProvider>
                         </FacilityProvider>
                       </RecordsDbProvider>
                     </VideoEvidenceProvider>

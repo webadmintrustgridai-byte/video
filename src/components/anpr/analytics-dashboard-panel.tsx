@@ -112,6 +112,8 @@ const VEHICLE_TYPE_COLORS: Record<VehicleType, string> = {
   Van: "#7c3aed",
   "Auto Rickshaw": "#059669",
   Commercial: "#db2777",
+  Ambulance: "#84cc16",
+  "Fire vehicle": "#b91c1c",
   Other: "#64748b",
 };
 

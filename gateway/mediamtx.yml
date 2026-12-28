@@ -1,43 +1,63 @@
-# MediaMTX RTSP-to-HLS / WebRTC Gateway Configuration for Gatewatch ANPR
-# Bridges IP/CCTV RTSP cameras to browser-safe LL-HLS (.m3u8) and WebRTC (WHEP).
+# ============================================================================
+# Hardened MediaMTX Video Gateway Configuration for GateWatch Enterprise
+# Bridges IP/CCTV RTSP cameras & mobile WHIP feeds to browser-safe LL-HLS
+# and WebRTC (WHEP) behind a TLS reverse proxy (Caddy/Nginx).
 # Browsers NEVER connect directly to rtsp:// streams.
+# ============================================================================
 
 logLevel: info
 logDestinations: [stdout]
 
-# Control API for gateway health & active path telemetry
-api: yes
-apiAddress: :9997
-apiAllowOrigin: '*'
+# Security: Server-side HTTP authentication hook validates short-lived JWTs
+# issued by GateWatch BFF (/api/v1/media/gateway-auth) per path & action.
+# For local dev testing, configure authInternalUsers with site credentials.
+authMethod: http
+authHTTPAddress: http://host.docker.internal:3000/api/v1/media/gateway-auth
+authHTTPExclude:
+  - action: api
+    ip: 127.0.0.1/32
 
-# RTSP ingest (CCTV cameras pull/push)
+# Control API bound strictly to localhost (never exposed on public network)
+api: yes
+apiAddress: 127.0.0.1:9997
+apiAllowOrigin: ''
+
+# RTSP ingest (CCTV cameras pull/push on private site VLAN)
 rtsp: yes
 rtspAddress: :8554
-rtspTransports: [tcp, udp]
+rtspTransports: [tcp]
 
-# Low-Latency HLS (.m3u8) egress for Hls.js
+# Low-Latency HLS (.m3u8) egress — restrict CORS to deployed GateWatch origin
 hls: yes
 hlsAddress: :8888
-hlsAllowOrigin: '*'
+hlsAllowOrigin: 'https://video-chi-ten.vercel.app'
 hlsVariant: lowLatency
 hlsSegmentCount: 7
 hlsSegmentDuration: 1s
 hlsPartDuration: 200ms
 hlsAlwaysRemux: no
 
-# WebRTC (WHEP) egress for sub-second browser playback
+# WebRTC (WHEP / WHIP) egress for sub-second browser playback & guard mobile streams
 webrtc: yes
 webrtcAddress: :8889
-webrtcAllowOrigin: '*'
+webrtcAllowOrigin: 'https://video-chi-ten.vercel.app'
 webrtcLocalUDPAddress: :8189
 webrtcLocalTCPAddress: :8189
 
-# Camera path definitions
-# Replace RTSP credentials/IPs with your site's CCTV cameras or publish via FFmpeg.
+# Default rolling recording settings (DPDP-aligned 30-day automatic rollover)
+pathDefaults:
+  record: yes
+  recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S-%f
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 15m
+  recordDeleteAfter: 720h
+
+# Explicit camera & scoped mobile path definitions (open `all_others` disabled!)
 paths:
   cam-01:
     # Example IP camera pull (on-demand to conserve bandwidth when no viewer is active)
-    # source: rtsp://admin:password@192.168.10.21:554/Streaming/Channels/101
+    # source: rtsp://admin:${CAM01_PASS}@192.168.10.21:554/Streaming/Channels/101
     source: publisher
     sourceOnDemand: no
 
@@ -53,6 +73,7 @@ paths:
     source: publisher
     sourceOnDemand: no
 
-  # Allow any dynamic camera path pushed to rtsp://localhost:8554/<camera-slug>
-  all_others:
+  # Scoped mobile guard stream pattern: mobile/<site-slug>/<device-id>
+  "~^mobile/[a-z0-9-]+/[a-z0-9-]+$":
     source: publisher
+    record: yes

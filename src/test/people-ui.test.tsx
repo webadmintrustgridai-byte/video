@@ -18,11 +18,17 @@ const go = (name: string | RegExp) =>
 const click = (name: string, root: HTMLElement = document.body) =>
   fireEvent.click(within(root).getByRole("button", { name }));
 
+/** Loading the samples is in the System & Tools menu. */
+const loadDemo = () => {
+  fireEvent.keyDown(screen.getByRole("button", { name: /System & Tools/ }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: /Load demo data/ }));
+};
+
 describe("People modules", () => {
   it("loads labelled demo data, maps it, filters by site, and removes it all", async () => {
     render(<OperationsDashboard />);
     go("Locations");
-    click("Load demo data");
+    loadDemo();
     expect(await screen.findByText(/Demo data is on/)).toBeInTheDocument();
 
     const map = screen.getByRole("group", { name: /Map of India with 6 sites/ });
@@ -48,7 +54,7 @@ describe("People modules", () => {
   const chennai = () => {
     render(<OperationsDashboard />);
     go("Locations");
-    click("Load demo data");
+    loadDemo();
     fireEvent.change(screen.getByLabelText("Location"), {
       target: {
         value: screen.getAllByRole<HTMLOptionElement>("option", { name: /Chennai Yard/ })[0]!.value,

@@ -25,11 +25,21 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { NotificationCategory, NotificationChannel, NotificationItem } from "@/lib/anpr/analytics-types";
+import type {
+  NotificationCategory,
+  NotificationChannel,
+  NotificationItem,
+} from "@/lib/anpr/analytics-types";
 import { useNotifications } from "@/lib/anpr/notification-context";
 
 export function NotificationCenterPanel() {
@@ -66,7 +76,9 @@ export function NotificationCenterPanel() {
   const [isAddWebhookOpen, setIsAddWebhookOpen] = useState<boolean>(false);
   const [newHookName, setNewHookName] = useState<string>("");
   const [newHookUrl, setNewHookUrl] = useState<string>("");
-  const [newHookSecret, setNewHookSecret] = useState<string>("gw_token_" + Math.random().toString(36).slice(2, 10));
+  const [newHookSecret, setNewHookSecret] = useState<string>(
+    "gw_token_" + Math.random().toString(36).slice(2, 10),
+  );
 
   // Email form state
   const [emailInput, setEmailInput] = useState<string>(emailSettings.recipientEmail);
@@ -135,7 +147,8 @@ export function NotificationCenterPanel() {
             </span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            Centralized notification hub, SIEM webhook dispatchers, email alerts, and incident resolution audit trails
+            Centralized notification hub, SIEM webhook dispatchers, email alerts, and incident
+            resolution audit trails
           </p>
         </div>
 
@@ -198,7 +211,9 @@ export function NotificationCenterPanel() {
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-destructive">
             {criticalCount}
           </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">Active unacknowledged BOLO/threats</p>
+          <p className="mt-1 text-[10px] text-muted-foreground">
+            Active unacknowledged BOLO/threats
+          </p>
         </div>
 
         <div className="rounded-lg border border-border/80 bg-card p-4">
@@ -357,10 +372,13 @@ export function NotificationCenterPanel() {
 
                         <div className="mt-2 flex flex-wrap items-center gap-4 text-[10px] font-mono text-muted-foreground">
                           <span>{new Date(item.createdAt).toLocaleString("en-IN")}</span>
-                          {item.metadata?.location && <span>· Location: {item.metadata.location}</span>}
+                          {item.metadata?.location && (
+                            <span>· Location: {item.metadata.location}</span>
+                          )}
                           {item.status === "RESOLVED" ? (
                             <span className="text-ops-positive font-semibold">
-                              ✓ Resolved by {item.resolvedBy || "Supervisor"} ({item.resolutionNotes || "No notes"})
+                              ✓ Resolved by {item.resolvedBy || "Supervisor"} (
+                              {item.resolutionNotes || "No notes"})
                             </span>
                           ) : item.status === "ACKNOWLEDGED" ? (
                             <span className="text-primary font-semibold">
@@ -434,7 +452,8 @@ export function NotificationCenterPanel() {
             <div>
               <h2 className="text-sm font-semibold text-foreground">Registered Webhook Relays</h2>
               <p className="text-xs text-muted-foreground">
-                Outbound HTTP JSON webhooks dispatched to SIEM and third-party security systems
+                Addresses of other systems to tell about events. Sending is not connected yet, so
+                nothing leaves this app.
               </p>
             </div>
             <Button
@@ -481,9 +500,7 @@ export function NotificationCenterPanel() {
                 </div>
 
                 <div className="flex items-center justify-between border-t border-border/70 pt-2.5 text-[10px] text-muted-foreground font-mono">
-                  <span>
-                    Status: {hook.lastStatus ? `${hook.lastStatus} OK` : "Untested"}
-                  </span>
+                  <span>Status: Not connected</span>
                   <div className="flex items-center gap-1.5">
                     <Button
                       type="button"
@@ -548,7 +565,9 @@ export function NotificationCenterPanel() {
                           </span>
                         </td>
                         <td className="p-3 font-mono text-[10px]">
-                          <span className="text-ops-positive font-bold">{log.responseCode} OK</span>
+                          <span className="font-bold">
+                            {log.status === "SUCCESS" ? `${log.responseCode} OK` : "Not sent"}
+                          </span>
                         </td>
                         <td className="p-3 font-mono text-[10px] text-muted-foreground truncate max-w-xs">
                           {JSON.stringify(log.payload)}
@@ -568,18 +587,22 @@ export function NotificationCenterPanel() {
             <div>
               <h2 className="text-sm font-semibold text-foreground">Email Alert Configuration</h2>
               <p className="text-xs text-muted-foreground">
-                Configure immediate automated email notifications for high-priority security events
+                Choose who should get emails. Email sending is not connected yet, so no email is
+                sent.
               </p>
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="input-email-recipient" className="font-mono text-xs uppercase text-muted-foreground">
+              <label
+                htmlFor="input-email-recipient"
+                className="font-mono text-xs uppercase text-muted-foreground"
+              >
                 Recipient Email Address
               </label>
               <Input
                 id="input-email-recipient"
                 type="email"
-                placeholder="security-operations@isi-campus.ac.in"
+                placeholder="name@company.com"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
                 className="bg-ops-panel"
@@ -589,7 +612,9 @@ export function NotificationCenterPanel() {
             <div className="space-y-3 pt-2">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-semibold text-foreground">Dispatch on Critical Blacklist BOLO</p>
+                  <p className="text-xs font-semibold text-foreground">
+                    Dispatch on Critical Blacklist BOLO
+                  </p>
                   <p className="text-[10px] text-muted-foreground">
                     Send instantaneous email alert when stolen or FIR-flagged vehicle is identified
                   </p>
@@ -599,7 +624,9 @@ export function NotificationCenterPanel() {
 
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-semibold text-foreground">Dispatch on Overstay Warnings</p>
+                  <p className="text-xs font-semibold text-foreground">
+                    Dispatch on Overstay Warnings
+                  </p>
                   <p className="text-[10px] text-muted-foreground">
                     Send digest email when visitors exceed maximum allowable parking duration
                   </p>
@@ -622,12 +649,17 @@ export function NotificationCenterPanel() {
         <Dialog open={Boolean(resolvingItem)} onOpenChange={() => setResolvingItem(null)}>
           <DialogContent className="max-w-md bg-card">
             <DialogHeader>
-              <DialogTitle className="text-base font-semibold">Resolve Security Notification</DialogTitle>
+              <DialogTitle className="text-base font-semibold">
+                Resolve Security Notification
+              </DialogTitle>
             </DialogHeader>
             <div className="space-y-3 py-2">
               <p className="text-xs text-muted-foreground">{resolvingItem.title}</p>
               <div className="space-y-1">
-                <label htmlFor="incident-resolution-notes" className="font-mono text-[10px] uppercase text-muted-foreground">
+                <label
+                  htmlFor="incident-resolution-notes"
+                  className="font-mono text-[10px] uppercase text-muted-foreground"
+                >
                   Resolution Notes & Disposition *
                 </label>
                 <textarea
@@ -641,7 +673,12 @@ export function NotificationCenterPanel() {
               </div>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={() => setResolvingItem(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setResolvingItem(null)}
+              >
                 Cancel
               </Button>
               <Button
@@ -665,11 +702,16 @@ export function NotificationCenterPanel() {
         <Dialog open={isAddWebhookOpen} onOpenChange={setIsAddWebhookOpen}>
           <DialogContent className="max-w-md bg-card">
             <DialogHeader>
-              <DialogTitle className="text-base font-semibold">Add Webhook Relay Endpoint</DialogTitle>
+              <DialogTitle className="text-base font-semibold">
+                Add Webhook Relay Endpoint
+              </DialogTitle>
             </DialogHeader>
             <div className="space-y-3 py-2">
               <div className="space-y-1">
-                <label htmlFor="webhook-name-input" className="font-mono text-[10px] uppercase text-muted-foreground">
+                <label
+                  htmlFor="webhook-name-input"
+                  className="font-mono text-[10px] uppercase text-muted-foreground"
+                >
                   Webhook Name
                 </label>
                 <Input
@@ -682,7 +724,10 @@ export function NotificationCenterPanel() {
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="webhook-url-input" className="font-mono text-[10px] uppercase text-muted-foreground">
+                <label
+                  htmlFor="webhook-url-input"
+                  className="font-mono text-[10px] uppercase text-muted-foreground"
+                >
                   Target Endpoint URL (HTTPS)
                 </label>
                 <Input
@@ -695,7 +740,10 @@ export function NotificationCenterPanel() {
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="webhook-secret-input" className="font-mono text-[10px] uppercase text-muted-foreground">
+                <label
+                  htmlFor="webhook-secret-input"
+                  className="font-mono text-[10px] uppercase text-muted-foreground"
+                >
                   Secret HMAC Token
                 </label>
                 <Input
@@ -707,7 +755,12 @@ export function NotificationCenterPanel() {
               </div>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={() => setIsAddWebhookOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsAddWebhookOpen(false)}
+              >
                 Cancel
               </Button>
               <Button type="button" size="sm" onClick={handleCreateWebhook}>

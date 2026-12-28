@@ -5,6 +5,8 @@ import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BOOK_AHEAD_DAYS, localTime, STAYS, visitTimes, type Stay } from "@/lib/anpr/registration";
+import { dayNames, timeSlots, type SiteRules } from "@/lib/anpr/site-rules";
+import { durationText } from "@/lib/anpr/visit-tracking";
 
 import { opsSelect } from "./ops-ui";
 
@@ -12,8 +14,35 @@ const DAY = 86_400_000;
 const showDay = (at: Date) =>
   at.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
 
+type Hours = SiteRules["hours"];
+/** The times still free on one day. Null when the site has no fixed hours. */
+function slotsOn(day: string, hours: Hours, now: number): string[] | null {
+  if (!hours) return null;
+  if (!hours.days.includes(new Date(`${day}T00:00`).getDay() || 7)) return [];
+  return timeSlots(hours).filter((time) => new Date(`${day}T${time}`).getTime() > now);
+}
+/** The first day from `start` on which the site still takes visitors. */
+function firstOpenDay(start: string, hours: Hours, now: number): string {
+  for (let i = 0; i < BOOK_AHEAD_DAYS; i++) {
+    const at = new Date(`${start.slice(0, 10)}T12:00`);
+    at.setDate(at.getDate() + i);
+    const day = localTime(at.toISOString()).slice(0, 10);
+    if (slotsOn(day, hours, now)?.length !== 0) return day;
+  }
+  return start.slice(0, 10);
+}
+
 /** When a visitor comes and leaves: now, or a day on the calendar. The form reads its fields. */
-export function VisitTime({ from, until }: { from: string; until: string }) {
+export function VisitTime({
+  from,
+  until,
+  hours = null,
+}: {
+  from: string;
+  until: string;
+  /** Only these days and times can be chosen. */
+  hours?: Hours;
+}) {
   const [opened] = useState(() => Date.now());
   // The next full hour, so that a booking for today is not already late.
   const [start] = useState(() => {
@@ -23,16 +52,32 @@ export function VisitTime({ from, until }: { from: string; until: string }) {
     return localTime(next.toISOString());
   });
   const [isNow, setIsNow] = useState(false);
-  const [day, setDay] = useState(start.slice(0, 10));
-  const [time, setTime] = useState(start.slice(11));
+  const [day, setDay] = useState(() =>
+    from ? start.slice(0, 10) : firstOpenDay(start, hours, opened),
+  );
+  const [typedTime, setTime] = useState(start.slice(11));
   const [stay, setStay] = useState<Stay>(until ? "custom" : "2");
   const [leave, setLeave] = useState(localTime(until));
+  const slots = slotsOn(day, hours, opened);
+  const time = !slots || slots.includes(typedTime) ? typedTime : (slots[0] ?? "");
   const chosen = new Date(`${day}T00:00`);
-  const { leave_at: leaveAt } = visitTimes({ now: isNow, day, time, stay, leave });
+  const { visit_at: visitAt, leave_at: leaveAt } = visitTimes({
+    now: isNow,
+    day,
+    time,
+    stay,
+    leave,
+  });
+  const length = visitAt && leaveAt ? Date.parse(leaveAt) - Date.parse(visitAt) : 0;
 
   return (
-    <fieldset className="space-y-3 rounded-lg border border-border p-3 sm:col-span-2">
-      <legend className="px-1 text-sm font-medium">When are you coming?</legend>
+    <fieldset className="min-w-0 space-y-3 rounded-lg border-border sm:col-span-2 sm:border sm:p-3">
+      <legend className="text-sm font-medium sm:px-1">When are you coming?</legend>
+      {hours && (
+        <p className="text-sm text-muted-foreground">
+          Visits are possible from {hours.from} to {hours.to}, {dayNames(hours.days)}.
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         {[true, false].map((now) => (
           <Button
@@ -58,12 +103,15 @@ export function VisitTime({ from, until }: { from: string; until: string }) {
             defaultMonth={chosen}
             startMonth={new Date(opened)}
             endMonth={new Date(opened + BOOK_AHEAD_DAYS * DAY)}
-            disabled={{
-              before: new Date(opened),
-              after: new Date(opened + (BOOK_AHEAD_DAYS - 1) * DAY),
-            }}
+            disabled={[
+              {
+                before: new Date(opened),
+                after: new Date(opened + (BOOK_AHEAD_DAYS - 1) * DAY),
+              },
+              (at: Date) => hours !== null && !hours.days.includes(at.getDay() || 7),
+            ]}
             onSelect={(next) => setDay(localTime(next.toISOString()).slice(0, 10))}
-            className="mx-auto rounded-md border border-border [--cell-size:2.5rem]"
+            className="mx-auto rounded-md border border-border [--cell-size:min(2.5rem,calc((100vw-6.25rem)/7))]"
           />
         )}
         <div className="space-y-4">
@@ -74,15 +122,31 @@ export function VisitTime({ from, until }: { from: string; until: string }) {
               </p>
               <div className="space-y-1.5">
                 <Label htmlFor="reg-time">Check-in time</Label>
-                <Input
-                  id="reg-time"
-                  name="time"
-                  type="time"
-                  required
-                  className="h-11"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                />
+                {slots ? (
+                  <select
+                    id="reg-time"
+                    name="time"
+                    required
+                    className={`${opsSelect} h-11`}
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                  >
+                    {slots.length === 0 && <option value="">No time left on this day</option>}
+                    {slots.map((slot) => (
+                      <option key={slot}>{slot}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    id="reg-time"
+                    name="time"
+                    type="time"
+                    required
+                    className="h-11"
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                  />
+                )}
               </div>
             </>
           )}
@@ -123,6 +187,7 @@ export function VisitTime({ from, until }: { from: string; until: string }) {
                 dateStyle: "medium",
                 timeStyle: "short",
               })}
+              {length > 0 && ` (${durationText(length)})`}
             </p>
           )}
         </div>

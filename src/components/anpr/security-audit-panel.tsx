@@ -38,37 +38,121 @@ import { useRegistry } from "@/lib/anpr/registry-context";
 import type { AuditActionType } from "@/lib/anpr/registry-types";
 
 const ACTION_LABELS: Record<string, { label: string; color: string }> = {
-  LOGIN: { label: "User Login", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  LOGIN: {
+    label: "User Login",
+    color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  },
   LOGOUT: { label: "User Logout", color: "border-muted/60 bg-muted/20 text-muted-foreground" },
   CAMERA_CREATE: { label: "Camera Added", color: "border-primary/50 bg-primary/10 text-primary" },
-  CAMERA_UPDATE: { label: "Camera Modified", color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400" },
-  CAMERA_DELETE: { label: "Camera Deleted", color: "border-destructive/60 bg-destructive/15 text-destructive" },
-  CAMERA_TOGGLE: { label: "Camera Toggled", color: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400" },
-  VEHICLE_CREATE: { label: "Vehicle Registered", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
-  VEHICLE_UPDATE: { label: "Vehicle Updated", color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400" },
-  VEHICLE_DELETE: { label: "Vehicle Deleted", color: "border-destructive/40 bg-destructive/10 text-destructive" },
-  PLATE_CORRECTION: { label: "Plate OCR Corrected", color: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400" },
-  BLACKLIST_ADD: { label: "Blacklist Added", color: "border-destructive/60 bg-destructive/15 text-destructive" },
-  BLACKLIST_REMOVE: { label: "Blacklist Removed", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
-  ALERT_ACKNOWLEDGE: { label: "Alert Acknowledged", color: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400" },
-  ALERT_RESOLVE: { label: "Alert Resolved", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
-  GATE_OVERRIDE: { label: "Gate Override", color: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400" },
-  USER_CREATE: { label: "User Created", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
-  USER_UPDATE: { label: "User Updated", color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400" },
-  USER_PERMISSION_CHANGE: { label: "Permissions Changed", color: "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-400" },
-  USER_STATUS_CHANGE: { label: "User Status Changed", color: "border-destructive/50 bg-destructive/10 text-destructive" },
-  SETTINGS_UPDATE: { label: "Settings Updated", color: "border-primary/40 bg-primary/10 text-primary" },
+  CAMERA_UPDATE: {
+    label: "Camera Modified",
+    color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  },
+  CAMERA_DELETE: {
+    label: "Camera Deleted",
+    color: "border-destructive/60 bg-destructive/15 text-destructive",
+  },
+  CAMERA_TOGGLE: {
+    label: "Camera Toggled",
+    color: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  },
+  VEHICLE_CREATE: {
+    label: "Vehicle Registered",
+    color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  },
+  VEHICLE_UPDATE: {
+    label: "Vehicle Updated",
+    color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  },
+  VEHICLE_DELETE: {
+    label: "Vehicle Deleted",
+    color: "border-destructive/40 bg-destructive/10 text-destructive",
+  },
+  PLATE_CORRECTION: {
+    label: "Plate OCR Corrected",
+    color: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400",
+  },
+  BLACKLIST_ADD: {
+    label: "Blacklist Added",
+    color: "border-destructive/60 bg-destructive/15 text-destructive",
+  },
+  BLACKLIST_REMOVE: {
+    label: "Blacklist Removed",
+    color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  },
+  ALERT_ACKNOWLEDGE: {
+    label: "Alert Acknowledged",
+    color: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  },
+  ALERT_RESOLVE: {
+    label: "Alert Resolved",
+    color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  },
+  GATE_OVERRIDE: {
+    label: "Gate Override",
+    color: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400",
+  },
+  USER_CREATE: {
+    label: "User Created",
+    color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  },
+  USER_UPDATE: {
+    label: "User Updated",
+    color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  },
+  USER_PERMISSION_CHANGE: {
+    label: "Permissions Changed",
+    color: "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  },
+  USER_STATUS_CHANGE: {
+    label: "User Status Changed",
+    color: "border-destructive/50 bg-destructive/10 text-destructive",
+  },
+  SETTINGS_UPDATE: {
+    label: "Settings Updated",
+    color: "border-primary/40 bg-primary/10 text-primary",
+  },
   // Historical backwards compatibility labels
-  manual_plate_correction: { label: "Plate Correction", color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400" },
-  blacklist_add: { label: "Blacklist Add", color: "border-destructive/60 bg-destructive/15 text-destructive" },
-  blacklist_remove: { label: "Blacklist Remove", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
-  alert_ack: { label: "Alert Acknowledged", color: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400" },
-  alert_resolve: { label: "Alert Resolved", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
-  gate_command: { label: "Barrier Command", color: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400" },
-  manual_entry_exit_modification: { label: "Movement Modification", color: "border-primary/40 bg-primary/10 text-primary" },
-  vehicle_created: { label: "Vehicle Registered", color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
-  vehicle_updated: { label: "Vehicle Updated", color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400" },
-  vehicle_deleted: { label: "Vehicle Deleted", color: "border-destructive/40 bg-destructive/10 text-destructive" },
+  manual_plate_correction: {
+    label: "Plate Correction",
+    color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  },
+  blacklist_add: {
+    label: "Blacklist Add",
+    color: "border-destructive/60 bg-destructive/15 text-destructive",
+  },
+  blacklist_remove: {
+    label: "Blacklist Remove",
+    color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  },
+  alert_ack: {
+    label: "Alert Acknowledged",
+    color: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  },
+  alert_resolve: {
+    label: "Alert Resolved",
+    color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  },
+  gate_command: {
+    label: "Barrier Command",
+    color: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-400",
+  },
+  manual_entry_exit_modification: {
+    label: "Movement Modification",
+    color: "border-primary/40 bg-primary/10 text-primary",
+  },
+  vehicle_created: {
+    label: "Vehicle Registered",
+    color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  },
+  vehicle_updated: {
+    label: "Vehicle Updated",
+    color: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  },
+  vehicle_deleted: {
+    label: "Vehicle Deleted",
+    color: "border-destructive/40 bg-destructive/10 text-destructive",
+  },
 };
 
 export function SecurityAuditPanel() {
@@ -102,7 +186,7 @@ export function SecurityAuditPanel() {
       entityId: l.targetId,
       previousValue: null,
       newValue: l.details || null,
-      ipAddress: "192.168.1.105",
+      ipAddress: "Not recorded",
       userAgent: "Gatewatch Security Console",
       summary: l.summary,
       immutable: true,
@@ -175,7 +259,8 @@ export function SecurityAuditPanel() {
             </h1>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            Immutable tamper-evident record · Logins, camera configs, plate corrections, blacklist alterations, gate overrides & user permissions
+            Immutable tamper-evident record · Logins, camera configs, plate corrections, blacklist
+            alterations, gate overrides & user permissions
           </p>
         </div>
 
@@ -211,7 +296,8 @@ export function SecurityAuditPanel() {
             Append-Only Cryptographic Audit Log Active:
           </span>
           <span className="text-muted-foreground">
-            Database triggers and RLS strictly prevent modification or deletion of existing audit records.
+            Database triggers and RLS strictly prevent modification or deletion of existing audit
+            records.
           </span>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
@@ -223,7 +309,10 @@ export function SecurityAuditPanel() {
       {/* Filter / Search Bar */}
       <div className="grid grid-cols-1 gap-3 rounded-lg border border-border/80 bg-card p-3 sm:grid-cols-4 sm:items-center">
         <div className="relative sm:col-span-2">
-          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+          <Search
+            className="absolute left-3 top-2.5 size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -321,7 +410,9 @@ export function SecurityAuditPanel() {
                         </div>
                       </td>
                       <td className="px-3 py-3 font-mono text-foreground whitespace-nowrap">
-                        <span className="text-[10px] text-muted-foreground uppercase">{log.entity}: </span>
+                        <span className="text-[10px] text-muted-foreground uppercase">
+                          {log.entity}:{" "}
+                        </span>
                         <span>{log.entityId}</span>
                       </td>
                       <td className="px-4 py-3 text-foreground max-w-xs truncate">{log.summary}</td>

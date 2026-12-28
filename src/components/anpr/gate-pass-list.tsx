@@ -3,7 +3,12 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { gateProblem, PERSON_LABEL, type Registration } from "@/lib/anpr/registration";
+import { useFacilities } from "@/lib/anpr/facility-context";
 import { useRegistrations } from "@/lib/anpr/registrations-context";
+import { useSiteOps } from "@/lib/anpr/site-ops-context";
+import { useSiteSafety } from "@/lib/anpr/site-safety-context";
+import { gateBlocks } from "@/lib/anpr/visit-extra";
+import { EMPTY_KYC, type VisitorRecord } from "@/lib/anpr/visitor-engine";
 
 import { opsPanel } from "./ops-ui";
 import { ReasonDialog } from "./reason-dialog";
@@ -38,7 +43,32 @@ function GatePass({ r, onRefuse }: { r: Registration; onRefuse: () => void }) {
   const { letIn } = useRegistrations();
   const [seen, setSeen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const problem = gateProblem(r);
+  const { visitors } = useSiteOps();
+  const { facilities } = useFacilities();
+  const { permits } = useSiteSafety();
+  const insideCount = visitors.filter(
+    (v) => v.facilityId === r.facility_id && v.status === "inside",
+  ).length;
+  const visit: VisitorRecord = {
+    id: r.id,
+    name: r.name,
+    phone: r.phone,
+    company: r.company,
+    purpose: r.purpose,
+    host: r.host,
+    vehicleNumber: r.vehicle_number,
+    facilityId: r.facility_id,
+    status: "expected",
+    expectedAt: new Date().toISOString(),
+    checkInAt: null,
+    checkOutAt: null,
+    deniedReason: "",
+    kyc: EMPTY_KYC,
+    createdAt: r.created_at,
+    extra: { ...r.extra, ...(r.person_type === "contractor" ? { category: "contractor" } : {}) },
+  };
+  const facility = facilities.find((f) => f.id === r.facility_id);
+  const problem = gateProblem(r) ?? gateBlocks(visit, { facility, insideCount, permits })[0];
 
   async function handleCheckIn() {
     setIsSaving(true);
@@ -67,9 +97,20 @@ function GatePass({ r, onRefuse }: { r: Registration; onRefuse: () => void }) {
             .join(" · ")}
         </p>
         <p className="text-sm text-muted-foreground">
-          Licence ends in {r.licence_last4}, valid until {r.licence_valid_until}
-          {r.work_until && ` · Work until ${r.work_until}`}
+          {[
+            r.licence_last4 &&
+              `Licence ends in ${r.licence_last4}, valid until ${r.licence_valid_until}`,
+            r.work_until && `Work until ${r.work_until}`,
+            r.extra?.zones?.length && `Areas: ${r.extra.zones.map((z) => z.name).join(", ")}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
+        {r.extra?.equipment?.length ? (
+          <p className="text-sm text-muted-foreground">
+            Brings {r.extra.equipment.map((e) => `${e.quantity} × ${e.kind}`).join(", ")}
+          </p>
+        ) : null}
         <p
           className={`mt-1 text-sm font-medium ${problem ? "text-orange-700 dark:text-orange-300" : ""}`}
         >
@@ -84,7 +125,9 @@ function GatePass({ r, onRefuse }: { r: Registration; onRefuse: () => void }) {
             checked={seen}
             onChange={(e) => setSeen(e.target.checked)}
           />
-          I have seen the driving licence and it matches
+          {r.licence_last4
+            ? "I have seen the driving licence and it matches"
+            : "I have seen their ID and it matches"}
         </label>
       )}
       <div className="flex gap-2">

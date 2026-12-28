@@ -1,25 +1,34 @@
-import { Camera, CheckCircle2, MapPinned, Play } from "lucide-react";
-import { useMemo } from "react";
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+  Activity,
+  AlertTriangle,
+  Camera,
+  Car,
+  CheckCircle2,
+  LogIn,
+  LogOut,
+  MapPinned,
+  Play,
+  Radio,
+  ShieldAlert,
+  ShieldOff,
+  UserCheck,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
 import { countOpenByCategory, rankCameraActivity, SEVERITY_RANK } from "@/lib/anpr/activity-engine";
 import type { DetectionRecord } from "@/lib/anpr/anpr-types";
-import type { HourlyMovement, VehicleCounts } from "@/lib/anpr/gate-counts";
+import { localDayHour, type HourlyMovement, type VehicleCounts } from "@/lib/anpr/gate-counts";
 import type { LocationSummary } from "@/lib/anpr/location-summary";
+import { useSettings } from "@/lib/anpr/settings-context";
+import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import type { EnterpriseIncidentRecord } from "@/lib/anpr/soc-engine";
 import type { CameraRecord } from "@/lib/anpr/types";
-import { DemoDataBar } from "./demo-data-bar";
 import { IndiaMap, type MapSite } from "./india-map";
+import { BarList, ChartPanel, ColumnChart, ShareBar } from "./ops-charts";
+import { KpiCard, opsPanel, PageHeader, type StatItem } from "./ops-ui";
 import { SeverityBadge } from "./severity-badge";
 
 export interface DeviceCount {
@@ -27,7 +36,6 @@ export interface DeviceCount {
   total: number;
 }
 
-const panel = "rounded-lg border border-border bg-card";
 const time = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", {
     day: "2-digit",
@@ -48,12 +56,17 @@ export function CommandCenterTab({
   locations,
   people,
   visitorsInside,
+  visitorsNote,
+  visitorsAlert,
+  overstayingCount = 0,
   title = "Command Center",
   mapSites,
   selectedLocationId,
   unassignedCameraCount,
   onWatchCamera,
   onOpenIncidents,
+  onOpenSafety,
+  onOpenVisitors,
   onAcknowledge,
   onSelectLocation,
   onOpenLocations,
@@ -71,12 +84,17 @@ export function CommandCenterTab({
   people: number | null;
   /** Null hides visitors. */
   visitorsInside: number | null;
+  visitorsNote?: string | undefined;
+  visitorsAlert?: boolean | undefined;
+  overstayingCount?: number | undefined;
   title?: string;
   mapSites: MapSite[];
   selectedLocationId: string | null;
   unassignedCameraCount: number;
   onWatchCamera: (camera: CameraRecord) => void;
   onOpenIncidents: () => void;
+  onOpenSafety?: (() => void) | undefined;
+  onOpenVisitors?: (() => void) | undefined;
   onAcknowledge: (incidentId: string) => void;
   onSelectLocation: (facilityId: string) => void;
   onOpenLocations: () => void;
@@ -98,90 +116,238 @@ export function CommandCenterTab({
         ),
     [incidents],
   );
-  const hasMovements = hourly.some((h) => h.checkIns + h.checkOuts > 0);
-  const maxCategory = Math.max(1, ...categories.map((c) => c.count));
+  const { visitors } = useSiteOps();
+  const timeZone = useSettings().config.timezone || "Asia/Kolkata";
+  const visitorHours = useMemo(() => {
+    const today = localDayHour(new Date().toISOString(), timeZone).day;
+    const hours = Array.from({ length: 24 }, (_, hour) => ({
+      label: `${String(hour).padStart(2, "0")}:00`,
+      in: 0,
+      out: 0,
+    }));
+    const add = (iso: string | null | undefined, way: "in" | "out") => {
+      if (!iso) return;
+      const at = localDayHour(iso, timeZone);
+      if (at.day === today) hours[at.hour]![way] += 1;
+    };
+    for (const v of visitors) {
+      if (selectedLocationId && v.facilityId !== selectedLocationId) continue;
+      add(v.checkInAt, "in");
+      add(v.checkOutAt, "out");
+    }
+    return hours;
+  }, [visitors, selectedLocationId, timeZone]);
 
-  const kpis: Array<{ label: string; value: string; note: string; alert?: boolean }> = [
-    { label: "Vehicle movements", value: String(counts.totalMovements), note: "in and out, today" },
-    { label: "Checked in", value: String(counts.checkIns), note: "today" },
-    { label: "Checked out", value: String(counts.checkOuts), note: "today" },
-    { label: "Inside now", value: String(counts.inside), note: "includes earlier days" },
-    { label: "People", value: people === null ? "–" : String(people), note: "in counted zones" },
+  const kpis: StatItem[] = [
+    {
+      label: "Vehicle movements",
+      value: String(counts.totalMovements),
+      note: "in and out, today",
+      icon: Activity as LucideIcon,
+      tone: "navy",
+    },
+    {
+      label: "Checked in",
+      value: String(counts.checkIns),
+      note: "today",
+      icon: LogIn as LucideIcon,
+      tone: "info",
+    },
+    {
+      label: "Checked out",
+      value: String(counts.checkOuts),
+      note: "today",
+      icon: LogOut as LucideIcon,
+      tone: "success",
+    },
+    {
+      label: "Inside now",
+      value: String(counts.inside),
+      note: "includes earlier days",
+      icon: Car as LucideIcon,
+      tone: "navy",
+    },
+    {
+      label: "People",
+      value: people === null ? "–" : String(people),
+      note: "in counted zones",
+      icon: Users as LucideIcon,
+      tone: "info",
+    },
     ...(visitorsInside === null
       ? []
-      : [{ label: "Visitors", value: String(visitorsInside), note: "inside now" }]),
+      : [
+          {
+            label: "Visitors",
+            value: String(visitorsInside),
+            note: visitorsNote || "inside now",
+            alert: Boolean(visitorsAlert),
+            icon: UserCheck as LucideIcon,
+            tone: visitorsAlert ? ("critical" as const) : ("success" as const),
+            ...(onOpenVisitors ? { onClick: onOpenVisitors } : {}),
+          },
+        ]),
     {
       label: "Blocked attempts",
       value: String(counts.blockedAttempts),
       note: "not counted as entries",
       alert: counts.blockedAttempts > 0,
+      icon: ShieldOff as LucideIcon,
+      tone: counts.blockedAttempts > 0 ? "critical" : "default",
     },
     {
       label: "Rejected reads",
       value: String(counts.unauthorizedAttempts),
       note: "by an officer, today",
       alert: counts.unauthorizedAttempts > 0,
+      icon: ShieldAlert as LucideIcon,
+      tone: counts.unauthorizedAttempts > 0 ? "warning" : "default",
     },
     {
       label: "Devices online",
       value: `${devices.online}/${devices.total}`,
       note: "cameras and sensors",
       alert: devices.online < devices.total,
+      icon: Radio as LucideIcon,
+      tone: devices.online === devices.total ? "success" : "warning",
     },
     {
       label: "Open alerts",
       value: String(openIncidents.length),
       note: `${openIncidents.filter((i) => i.severity === "Critical").length} critical`,
       alert: openIncidents.length > 0,
+      icon: AlertTriangle as LucideIcon,
+      tone: openIncidents.length > 0 ? "critical" : "success",
+      onClick: onOpenIncidents,
     },
   ];
 
   return (
-    <div className="space-y-5" aria-label="Command Center">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">{locationName}</p>
-        </div>
-        {unassignedCameraCount > 0 && (
-          <Button type="button" variant="outline" size="sm" onClick={onOpenLocations}>
-            <MapPinned className="size-4" aria-hidden="true" />
-            {unassignedCameraCount} camera{unassignedCameraCount === 1 ? " has" : "s have"} no
-            location
-          </Button>
-        )}
-      </div>
+    <div className="space-y-4" aria-label="Command Center">
+      <PageHeader
+        title={title}
+        description={locationName}
+        action={
+          unassignedCameraCount > 0 ? (
+            <Button type="button" variant="outline" size="sm" onClick={onOpenLocations}>
+              <MapPinned className="size-4" aria-hidden="true" />
+              {unassignedCameraCount} camera{unassignedCameraCount === 1 ? " has" : "s have"} no
+              location
+            </Button>
+          ) : undefined
+        }
+      />
 
-      <DemoDataBar onlyWhenOn />
+      {overstayingCount > 0 && onOpenSafety && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/45 bg-red-500/8 px-4 py-3 text-sm"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-red-500/15 text-red-600 dark:text-red-400">
+              <AlertTriangle className="size-4" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="font-semibold text-red-900 dark:text-red-200">
+                Safety &amp; Overstay Alert — {overstayingCount} visitor
+                {overstayingCount === 1 ? "" : "s"} past scheduled check-out
+              </p>
+              <p className="text-xs text-red-800/80 dark:text-red-300/80">
+                Approved visit duration exceeded. Review active visitor records and assist gate
+                check-out.
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            className="h-8 shrink-0"
+            onClick={onOpenSafety}
+          >
+            Review Overstays
+          </Button>
+        </div>
+      )}
 
       <section
         aria-label="Key figures"
-        className={`${panel} grid grid-cols-2 gap-px overflow-hidden bg-border sm:grid-cols-5`}
+        className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5"
       >
         {kpis.map((kpi) => (
-          <div key={kpi.label} className="bg-card p-4">
-            <p className="text-xs font-medium text-muted-foreground">{kpi.label}</p>
-            <p
-              className={`mt-1 text-3xl font-semibold tabular-nums ${
-                kpi.alert ? "text-orange-700 dark:text-orange-300" : "text-foreground"
-              }`}
-            >
-              {kpi.value}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{kpi.note}</p>
-          </div>
+          <KpiCard key={kpi.label} stat={kpi} compact />
         ))}
       </section>
 
-      {mapSites.length > 0 && (
-        <section aria-label="Sites map" className={`${panel} p-4`}>
-          <h2 className="mb-3 text-base font-semibold">Sites across India</h2>
-          <IndiaMap sites={mapSites} selectedId={selectedLocationId} onSelect={onSelectLocation} />
+      <div className="grid gap-5 lg:grid-cols-2">
+        <ChartPanel title="Vehicle movements by hour" note="Today">
+          <ColumnChart
+            labelTitle="Hour"
+            data={hourly.map((h) => ({ label: h.hour, in: h.checkIns, out: h.checkOuts }))}
+            series={[
+              { key: "in", name: "Checked in" },
+              { key: "out", name: "Checked out" },
+            ]}
+          />
+        </ChartPanel>
+        {visitorsInside === null ? null : (
+          <ChartPanel title="Visitor movements by hour" note="Today">
+            <ColumnChart
+              labelTitle="Hour"
+              data={visitorHours}
+              series={[
+                { key: "in", name: "Checked in" },
+                { key: "out", name: "Checked out" },
+              ]}
+            />
+          </ChartPanel>
+        )}
+        {mapSites.length > 1 && (
+          <ChartPanel title="Who is inside" note="Now, by site">
+            <ColumnChart
+              labelTitle="Site"
+              data={mapSites.map((s) => ({
+                label: s.facility.name.replace(" (Demo)", ""),
+                vehicles: s.vehiclesInside,
+                visitors: s.visitorsInside ?? 0,
+              }))}
+              series={[
+                { key: "vehicles", name: "Vehicles" },
+                ...(visitorsInside === null ? [] : [{ key: "visitors", name: "Visitors" }]),
+              ]}
+            />
+          </ChartPanel>
+        )}
+        <section aria-label="Open alerts by type" className={opsPanel}>
+          <h2 className="text-base font-semibold">Open alerts</h2>
+          <p className="mb-3 text-xs text-muted-foreground">How serious, and what they are about</p>
+          <ShareBar
+            empty="No open alerts."
+            parts={(
+              [
+                ["Critical", "critical"],
+                ["High", "warning"],
+                ["Medium", "info"],
+                ["Low", "default"],
+              ] as const
+            ).map(([label, tone]) => ({
+              label,
+              tone,
+              count: openIncidents.filter((i) => i.severity === label).length,
+            }))}
+          />
+          {categories.length > 0 && (
+            <div className="mt-4">
+              <BarList
+                items={categories.slice(0, 5).map((c) => ({ name: c.category, count: c.count }))}
+              />
+            </div>
+          )}
         </section>
-      )}
+      </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-        <section aria-label="Feeds needing attention" className={`${panel} p-4`}>
+        <section aria-label="Feeds needing attention" className={opsPanel}>
           <h2 className="text-base font-semibold">Feeds needing attention</h2>
           {feeds.length > 0 ? (
             <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -253,7 +419,7 @@ export function CommandCenterTab({
           )}
         </section>
 
-        <section aria-label="Open alerts" className={`${panel} flex flex-col p-4`}>
+        <section aria-label="Open alerts" className={`${opsPanel} flex flex-col`}>
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold">Open alerts</h2>
             <Button type="button" variant="ghost" size="sm" onClick={onOpenIncidents}>
@@ -294,122 +460,15 @@ export function CommandCenterTab({
         </section>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-        <section aria-label="Vehicle movements by hour" className={`${panel} p-4`}>
-          <h2 className="text-base font-semibold">Vehicle movements by hour, today</h2>
-          {hasMovements ? (
-            <>
-              <div className="mt-3 h-64" aria-hidden="true">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={hourly} barGap={2} margin={{ left: -20, right: 8 }}>
-                    <CartesianGrid vertical={false} stroke="var(--border)" />
-                    <XAxis
-                      dataKey="hour"
-                      tickLine={false}
-                      axisLine={false}
-                      minTickGap={16}
-                      tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      tickLine={false}
-                      axisLine={false}
-                      tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
-                    />
-                    <Tooltip
-                      cursor={{ fill: "var(--muted)", opacity: 0.5 }}
-                      contentStyle={{
-                        background: "var(--popover)",
-                        border: "1px solid var(--border)",
-                        borderRadius: 6,
-                        color: "var(--popover-foreground)",
-                        fontSize: 12,
-                      }}
-                      itemStyle={{ color: "var(--popover-foreground)" }}
-                    />
-                    <Legend
-                      verticalAlign="top"
-                      align="right"
-                      iconType="square"
-                      iconSize={10}
-                      formatter={(label: string) => (
-                        <span className="text-xs text-foreground">{label}</span>
-                      )}
-                    />
-                    <Bar
-                      dataKey="checkIns"
-                      name="Checked in"
-                      fill="var(--series-in)"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={20}
-                    />
-                    <Bar
-                      dataKey="checkOuts"
-                      name="Checked out"
-                      fill="var(--series-out)"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={20}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-              <details className="mt-2 text-xs text-muted-foreground">
-                <summary className="cursor-pointer">Show as table</summary>
-                <table className="mt-2 w-full max-w-sm text-left tabular-nums">
-                  <thead>
-                    <tr>
-                      <th className="py-1 font-medium">Hour</th>
-                      <th className="font-medium">Checked in</th>
-                      <th className="font-medium">Checked out</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {hourly
-                      .filter((h) => h.checkIns + h.checkOuts > 0)
-                      .map((h) => (
-                        <tr key={h.hour} className="border-t border-border">
-                          <td className="py-1">{h.hour}</td>
-                          <td>{h.checkIns}</td>
-                          <td>{h.checkOuts}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </details>
-            </>
-          ) : (
-            <p className="mt-3 text-sm text-muted-foreground">
-              No vehicles have entered or left today.
-            </p>
-          )}
+      {mapSites.length > 0 && (
+        <section aria-label="Sites map" className={opsPanel}>
+          <h2 className="mb-3 text-base font-semibold">Sites across India</h2>
+          <IndiaMap sites={mapSites} selectedId={selectedLocationId} onSelect={onSelectLocation} />
         </section>
-
-        <section aria-label="Open alerts by type" className={`${panel} p-4`}>
-          <h2 className="text-base font-semibold">Open alerts by type</h2>
-          <ul className="mt-3 space-y-3">
-            {categories.slice(0, 7).map((c) => (
-              <li key={c.category} title={`${c.category}: ${c.count}`}>
-                <div className="flex justify-between text-sm">
-                  <span>{c.category}</span>
-                  <span className="font-semibold tabular-nums">{c.count}</span>
-                </div>
-                <div className="mt-1 h-2 rounded-r bg-secondary">
-                  <div
-                    className="h-full rounded-r bg-[var(--series-in)]"
-                    style={{ width: `${(c.count / maxCategory) * 100}%` }}
-                  />
-                </div>
-              </li>
-            ))}
-            {categories.length === 0 && (
-              <li className="text-sm text-muted-foreground">No open alerts.</li>
-            )}
-          </ul>
-        </section>
-      </div>
+      )}
 
       {locations.length > 0 && (
-        <section aria-label="Location comparison" className={`${panel} overflow-x-auto p-4`}>
+        <section aria-label="Location comparison" className={`${opsPanel} overflow-x-auto`}>
           <h2 className="text-base font-semibold">Compare locations</h2>
           <LocationTable locations={locations} onSelect={onSelectLocation} />
         </section>

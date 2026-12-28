@@ -57,6 +57,7 @@ export function VehicleDetailDrawer({
   onSelectGateCamera,
   incidents = [],
   onSelectIncident,
+  onOpenFull360,
 }: {
   plateNumber: string | null;
   initialTab?: VehicleDetailTabId | undefined;
@@ -65,6 +66,7 @@ export function VehicleDetailDrawer({
   onSelectGateCamera?: ((cameraId: string) => void) | undefined;
   incidents?: EnterpriseIncidentRecord[] | undefined;
   onSelectIncident?: ((incident: EnterpriseIncidentRecord) => void) | undefined;
+  onOpenFull360?: ((plateNumber: string) => void) | undefined;
 }) {
   const { detections } = useANPR();
   const { vehicles, visits, blacklist, securityAlerts, acknowledgeAlert } = useRegistry();
@@ -293,15 +295,28 @@ export function VehicleDetailDrawer({
               </SheetDescription>
             </div>
 
-            <Button
-              type="button"
-              size="sm"
-              className="gap-1.5 text-xs shrink-0"
-              onClick={() => setActiveTab("videos")}
-            >
-              <Video className="size-4" />
-              View All Videos ({profile.linkedVideos.length})
-            </Button>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              {onOpenFull360 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 text-xs"
+                  onClick={() => onOpenFull360(profile.displayPlate)}
+                >
+                  Open Full Vehicle 360°
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                className="gap-1.5 text-xs"
+                onClick={() => setActiveTab("videos")}
+              >
+                <Video className="size-4" />
+                View All Videos ({profile.linkedVideos.length})
+              </Button>
+            </div>
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-2.5 text-left sm:grid-cols-4">

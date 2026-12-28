@@ -1,4 +1,18 @@
-import { Camera, Edit3, Eye, Layers, MapPin, Plus, Radio, Search, Trash2, Tv } from "lucide-react";
+import {
+  Camera,
+  Edit3,
+  Eye,
+  Layers,
+  MapPin,
+  Plus,
+  PowerOff,
+  Radio,
+  Search,
+  Trash2,
+  Tv,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
 import {
@@ -33,6 +47,7 @@ import { AssignZoneDialog } from "./assign-zone-dialog";
 import { CameraDetailsDialog } from "./camera-details-dialog";
 import { CameraFormDialog } from "./camera-form-dialog";
 import { CameraStatusBadge, StreamProtocolBadge } from "./camera-status-badge";
+import { StatRow } from "./ops-ui";
 
 interface CameraManagementPanelProps {
   onWatchCameraLive: (camera: CameraRecord) => void;
@@ -175,38 +190,32 @@ export function CameraManagementPanel({ onWatchCameraLive }: CameraManagementPan
       </div>
 
       {/* Inventory KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-lg border border-border/80 bg-card px-4 py-3">
-          <p className="text-[11px] text-muted-foreground">Registered Cameras</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
-            {String(counts.total).padStart(2, "0")}
-          </p>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">
-            {zones.length} configured zones
-          </p>
-        </div>
-        <div className="rounded-lg border border-border/80 bg-card px-4 py-3">
-          <p className="text-[11px] text-muted-foreground">Online / Streaming</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ops-positive">
-            {String(counts.online).padStart(2, "0")}
-          </p>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">Live heartbeat verified</p>
-        </div>
-        <div className="rounded-lg border border-border/80 bg-card px-4 py-3">
-          <p className="text-[11px] text-muted-foreground">Offline / Error</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ops-warning">
-            {String(counts.offlineOrError).padStart(2, "0")}
-          </p>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">Auto-reconnect active</p>
-        </div>
-        <div className="rounded-lg border border-border/80 bg-card px-4 py-3">
-          <p className="text-[11px] text-muted-foreground">Disabled by Operator</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-muted-foreground">
-            {String(counts.disabled).padStart(2, "0")}
-          </p>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">Excluded from outage alerts</p>
-        </div>
-      </div>
+      <StatRow
+        label="Camera figures"
+        stats={[
+          {
+            label: "Cameras",
+            value: counts.total,
+            note: `${zones.length} zones`,
+            icon: Camera,
+            tone: "navy",
+          },
+          { label: "Online", value: counts.online, icon: Wifi, tone: "success" },
+          {
+            label: "Offline",
+            value: counts.offlineOrError,
+            note: "or with a fault",
+            icon: WifiOff,
+            alert: counts.offlineOrError > 0,
+          },
+          {
+            label: "Switched off",
+            value: counts.disabled,
+            note: "no alerts for these",
+            icon: PowerOff,
+          },
+        ]}
+      />
 
       {/* Filter Bar */}
       <div className="flex flex-col gap-2.5 rounded-lg border border-border/80 bg-card p-3 sm:flex-row sm:flex-wrap sm:items-center">

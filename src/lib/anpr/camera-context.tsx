@@ -37,6 +37,7 @@ import type {
   StreamTelemetryReport,
   UploadedVideoAsset,
 } from "./types";
+import { BY_ID, isShared, useSharedList } from "./use-shared-list";
 
 const STORAGE_KEYS = {
   CAMERAS: "gatewatch_p2_cameras_v1",
@@ -169,13 +170,15 @@ export function CameraPlatformProvider({
   children: ReactNode;
   initialHealthIntervalSec?: number;
 }) {
-  const initialCameras = useMemo(() => createDefaultCameras(), []);
+  const initialCameras = useMemo(() => (isShared() ? [] : createDefaultCameras()), []);
 
   const [cameras, setCameras] = useState<CameraRecord[]>(initialCameras);
   const [healthById, setHealthById] = useState<Record<string, CameraHealthMetrics>>(() =>
     createInitialHealthMap(initialCameras),
   );
-  const [alerts, setAlerts] = useState<CameraAlert[]>(createDefaultAlerts);
+  const [alerts, setAlerts] = useState<CameraAlert[]>(() =>
+    isShared() ? [] : createDefaultAlerts(),
+  );
   const [snapshots, setSnapshots] = useState<CapturedSnapshot[]>([]);
   const [uploadedVideos, setUploadedVideos] = useState<UploadedVideoAsset[]>([]);
   const [faultModes, setFaultModes] = useState<Record<string, SimulatedFaultMode>>(() =>
@@ -193,6 +196,25 @@ export function CameraPlatformProvider({
   const [gridLayout, setGridLayout] = useState<GridLayout>("2x2");
   const [slotAssignments, setSlotAssignments] = useState<Record<number, string>>({});
   const [hydrated, setHydrated] = useState(false);
+
+  const showSharedCameras = useCallback((next: CameraRecord[]) => {
+    setCameras(next);
+    setHealthById((prev) => {
+      const now = new Date();
+      const added = next.filter((cam) => !prev[cam.id]);
+      if (added.length === 0) return prev;
+      return {
+        ...prev,
+        ...Object.fromEntries(added.map((cam) => [cam.id, createInitialHealth(cam, now)])),
+      };
+    });
+  }, []);
+  // Each screen works out for itself whether it can reach a camera.
+  useSharedList("cameras", cameras, showSharedCameras, {
+    ...BY_ID,
+    ignore: ["status", "lastHeartbeat"],
+    onlyHere: (cam) => cam.streamUrl.startsWith("blob:"),
+  });
 
   const liveTelemetryRef = useRef<Record<string, StreamTelemetryReport>>({});
   const camerasRef = useRef<CameraRecord[]>(cameras);
@@ -222,14 +244,14 @@ export function CameraPlatformProvider({
 
   // Client-only hydration from localStorage to avoid SSR hydration mismatches
   useEffect(() => {
-    const savedCameras = safeReadJson<CameraRecord[]>(STORAGE_KEYS.CAMERAS);
+    const savedCameras = isShared() ? null : safeReadJson<CameraRecord[]>(STORAGE_KEYS.CAMERAS);
     if (savedCameras && Array.isArray(savedCameras) && savedCameras.length > 0) {
       setCameras(savedCameras);
       setHealthById(createInitialHealthMap(savedCameras));
       setFaultModes(createInitialFaultModes(savedCameras));
     }
 
-    const savedAlerts = safeReadJson<CameraAlert[]>(STORAGE_KEYS.ALERTS);
+    const savedAlerts = isShared() ? null : safeReadJson<CameraAlert[]>(STORAGE_KEYS.ALERTS);
     if (savedAlerts && Array.isArray(savedAlerts)) {
       setAlerts(savedAlerts);
     }
@@ -249,12 +271,12 @@ export function CameraPlatformProvider({
 
   // Persist changes back to localStorage after hydration
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || isShared()) return;
     safeWriteJson(STORAGE_KEYS.CAMERAS, cameras);
   }, [cameras, hydrated]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || isShared()) return;
     safeWriteJson(STORAGE_KEYS.ALERTS, alerts.slice(0, 100));
   }, [alerts, hydrated]);
 

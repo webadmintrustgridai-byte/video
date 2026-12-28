@@ -28,6 +28,14 @@ import { TAB_NEEDS } from "@/lib/anpr/menu-guide";
 import { newUuid } from "@/lib/anpr/uuid";
 import { IndiaMap, type MapSite } from "./india-map";
 import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
+import { PageHeader } from "./ops-ui";
+
+const SUB_TAB_HELP: Record<PlatformSubTab, string> = {
+  calendar: "Videos and photos of each day of the week.",
+  heatmap: "When videos and photos were taken, by day and hour.",
+  facilities: "Every site with its address, areas and cameras.",
+  master: "Add or change a site, its areas and its cameras.",
+};
 
 type PlatformSubTab = "calendar" | "heatmap" | "facilities" | "master";
 
@@ -57,6 +65,12 @@ export const EMPTY_FACILITY: ManufacturingFacility = {
 
 function makeId(prefix: string) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** The day on this computer's own calendar. In UTC, midnight in India is still the day before. */
+function dayKey(date: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
 function startOfWeek(date: Date) {
@@ -146,7 +160,7 @@ export function FacilityMonitoringPlatform({
   const evidenceByDay = useMemo(() => {
     const map = new Map<string, typeof evidenceList>();
     evidenceList.forEach((item) => {
-      const key = new Date(item.capturedAt).toISOString().slice(0, 10);
+      const key = dayKey(new Date(item.capturedAt));
       map.set(key, [...(map.get(key) ?? []), item]);
     });
     return map;
@@ -214,7 +228,7 @@ export function FacilityMonitoringPlatform({
     evidenceList.forEach((item) => {
       const date = new Date(item.capturedAt);
       if (date.getFullYear() !== year) return;
-      const dateKey = date.toISOString().slice(0, 10);
+      const dateKey = dayKey(date);
       const hour = date.getHours();
       const existing = result.find((cell) => cell.date === dateKey && cell.hour === hour);
       if (existing) existing.count += 1;
@@ -224,21 +238,19 @@ export function FacilityMonitoringPlatform({
   }, [evidenceList, year]);
 
   const SUB_TABS: Array<{ id: PlatformSubTab; label: string; icon: typeof CalendarDays }> = [
-    { id: "calendar", label: "Weekly Calendar", icon: CalendarDays },
-    { id: "heatmap", label: "24/7 Heatmap", icon: Building2 },
+    { id: "calendar", label: "Calendar", icon: CalendarDays },
+    { id: "heatmap", label: "Yearly Heatmap", icon: Building2 },
     { id: "facilities", label: "Facilities & Map", icon: MapPin },
     { id: "master", label: "Master Data", icon: Plus },
   ];
 
   return (
     <div className="space-y-5" aria-label="Facility and Video Monitoring Platform">
-      <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-foreground">Facility Video Operations</h1>
-          <p className="text-xs text-muted-foreground">
-            Shared facility, location, recording and analytics records
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageHeader
+          title={SUB_TABS.find((t) => t.id === subTab)!.label}
+          description={SUB_TAB_HELP[subTab]}
+        />
         <nav className="flex flex-wrap gap-1 rounded-lg border border-border/80 bg-ops-panel p-1">
           {SUB_TABS.filter((tab) => {
             const needs = tab.id === "facilities" || tab.id === "master" ? TAB_NEEDS[tab.id] : null;
@@ -276,7 +288,8 @@ export function FacilityMonitoringPlatform({
             </Button>
             <div className="text-center">
               <p className="text-sm font-semibold">
-                {weekDays[0].toLocaleDateString()} – {weekDays[6].toLocaleDateString()}
+                {weekDays[0]?.toLocaleDateString() ?? ""} –{" "}
+                {weekDays[6]?.toLocaleDateString() ?? ""}
               </p>
               <p className="text-[10px] text-muted-foreground">
                 Actual recorded evidence timestamps
@@ -292,7 +305,7 @@ export function FacilityMonitoringPlatform({
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-7">
             {weekDays.map((day) => {
-              const key = day.toISOString().slice(0, 10);
+              const key = dayKey(day);
               const records = evidenceByDay.get(key) ?? [];
               return (
                 <article
@@ -345,7 +358,7 @@ export function FacilityMonitoringPlatform({
         <section className="space-y-4 rounded-xl border border-border/80 bg-card p-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold">24/7 Yearly Activity</h2>
+              <h2 className="text-sm font-semibold">Activity by day and hour</h2>
               <p className="text-xs text-muted-foreground">One row per day, 24 hourly cells</p>
             </div>
             <div className="flex items-center gap-1">
@@ -371,7 +384,7 @@ export function FacilityMonitoringPlatform({
                 {Array.from({ length: 366 }, (_, dayIndex) => {
                   const date = new Date(year, 0, dayIndex + 1);
                   if (date.getFullYear() !== year) return null;
-                  const dateKey = date.toISOString().slice(0, 10);
+                  const dateKey = dayKey(date);
                   const dayCells = heatmapHours.filter((cell) => cell.date === dateKey);
                   if (dayCells.length === 0) return null;
                   return (

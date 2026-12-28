@@ -1,0 +1,19 @@
+// Joins the database scripts into docs/database/setup-all.sql, so there is one file to paste.
+// Run after changing any of them: node scripts/build-database-setup.mjs
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+const folder = path.resolve(import.meta.dirname, "../docs/database");
+const read = (file) =>
+  readFileSync(path.join(folder, file), "utf8").replaceAll("\r\n", "\n").trim();
+const [base, ...rest] = readdirSync(path.join(folder, "migrations"))
+  .filter((f) => f.endsWith(".sql"))
+  .sort()
+  .map((f) => `migrations/${f}`);
+const parts = [base, "shared-access.sql", ...rest].map(
+  (file) => `-- >>>>>>>> ${file} <<<<<<<<\n${read(file)}\n`,
+);
+writeFileSync(
+  path.join(folder, "setup-all.sql"),
+  `-- Made by scripts/build-database-setup.mjs. Do not edit; change the files it is made from.\n-- Paste all of it into the Supabase SQL Editor and press Run. Safe to run again.\n\n${parts.join("\n")}`,
+);

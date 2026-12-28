@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { SecurityAlert } from "@/lib/anpr/registry-types";
 
@@ -38,6 +39,11 @@ export function SecurityAlertModal() {
     isAudioMuted,
     toggleAudioMute,
   } = useRegistry();
+
+  const { currentUser, hasPermission } = useAuth();
+  const canResolve = hasPermission("alerts:resolve");
+  const canOverride = hasPermission("gates:override");
+  const actorName = currentUser?.fullName || "Security Operator";
 
   const [isResolvePromptOpen, setIsResolvePromptOpen] = useState(false);
   const [resolutionNotes, setResolutionNotes] = useState("");
@@ -55,22 +61,24 @@ export function SecurityAlertModal() {
   const matchingGate = barrierGates.find((g) => g.cameraId === alert.cameraId);
 
   function handleAcknowledge() {
-    acknowledgeAlert(alert.id, "Security Commander (Shift Lead)");
+    acknowledgeAlert(alert.id, actorName);
     dismissFullScreenAlert();
   }
 
   function handleConfirmResolve() {
-    resolveAlert(alert.id, resolutionNotes || "Security perimeter clearance verified", "Security Commander");
+    if (!canResolve) return;
+    resolveAlert(alert.id, resolutionNotes || "Security perimeter clearance verified", actorName);
     setIsResolvePromptOpen(false);
     dismissFullScreenAlert();
   }
 
   function handleEmergencyUnlock() {
+    if (!canOverride) return;
     if (matchingGate) {
       operateGate(
         matchingGate.gateId,
         "OPEN",
-        "Security Commander",
+        actorName,
         operatorPin || undefined,
         "Emergency security clearance override",
       );
@@ -197,7 +205,7 @@ export function SecurityAlertModal() {
                 </div>
               </div>
 
-              {matchingGate && (
+              {matchingGate && canOverride && (
                 <Button
                   type="button"
                   variant="outline"
@@ -222,15 +230,17 @@ export function SecurityAlertModal() {
               >
                 Acknowledge Alert
               </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => setIsResolvePromptOpen(true)}
-                className="text-xs"
-              >
-                Resolve Security Incident
-              </Button>
+              {canResolve && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setIsResolvePromptOpen(true)}
+                  className="text-xs"
+                >
+                  Resolve Security Incident
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -282,7 +292,7 @@ export function SecurityAlertModal() {
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               {matchingGate?.isRealHardware
-                ? "Physical hardware barrier requires supervisor authorization PIN (e.g. 9944)."
+                ? "Physical hardware barrier requires your site-issued supervisor authorization PIN."
                 : "Confirm manual barrier opening for this vehicle."}
             </DialogDescription>
           </DialogHeader>

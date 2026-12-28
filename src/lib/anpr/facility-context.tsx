@@ -11,11 +11,18 @@ import { toast } from "sonner";
 
 import { useWhichApp } from "./auth-context";
 import { CameraPlatformContext } from "./camera-context";
-import { DEMO_CLIENT, isDemoSite, withDemoSites, withoutClaimedCameras } from "./demo-sites";
+import {
+  DEMO_CLIENT,
+  isDemoSite,
+  withDemoRules,
+  withDemoSites,
+  withoutClaimedCameras,
+} from "./demo-sites";
 import { ALL_LOCATIONS, assignCamera } from "./location-scope";
 import { useRecordsDb, type RecordsDb } from "./records-db";
 import { useSharedRefresh } from "./use-shared-refresh";
 import type { ManufacturingFacility } from "./facility-types";
+import { NEW_SITE_RULES } from "./site-rules";
 import type { CameraRecord } from "./types";
 
 export const LOCAL_FACILITIES_KEY = "gatewatch_manufacturing_facilities_v1";
@@ -49,9 +56,10 @@ const FacilityContext = createContext<FacilityContextValue | null>(null);
 function readLocal(): ManufacturingFacility[] {
   if (typeof window === "undefined") return [];
   try {
-    return JSON.parse(
+    const saved = JSON.parse(
       window.localStorage.getItem(LOCAL_FACILITIES_KEY) || "[]",
     ) as ManufacturingFacility[];
+    return saved.map(withDemoRules);
   } catch {
     return [];
   }
@@ -65,32 +73,33 @@ function writeLocal(facilities: ManufacturingFacility[]) {
 
 function rowToFacility(row: Record<string, unknown>): ManufacturingFacility {
   return {
-    id: String(row.id),
-    facilityId: String(row.facility_id ?? row.id),
-    name: String(row.name ?? ""),
-    companyName: String(row.company_name ?? ""),
-    category: (row.category as ManufacturingFacility["category"]) ?? "Manufacturing Facility",
-    description: String(row.description ?? ""),
-    status: (row.status as ManufacturingFacility["status"]) ?? "ACTIVE",
-    contactName: String(row.contact_name ?? ""),
-    contactEmail: String(row.contact_email ?? ""),
-    contactPhone: String(row.contact_phone ?? ""),
-    country: String(row.country ?? ""),
-    state: String(row.state ?? ""),
-    city: String(row.city ?? ""),
-    address: String(row.address ?? ""),
-    latitude: typeof row.latitude === "number" ? row.latitude : null,
-    longitude: typeof row.longitude === "number" ? row.longitude : null,
-    locationType: (row.location_type as ManufacturingFacility["locationType"]) ?? "Both",
-    locations: Array.isArray(row.locations)
-      ? (row.locations as ManufacturingFacility["locations"])
+    id: String(row["id"]),
+    facilityId: String(row["facility_id"] ?? row["id"]),
+    name: String(row["name"] ?? ""),
+    companyName: String(row["company_name"] ?? ""),
+    category: (row["category"] as ManufacturingFacility["category"]) ?? "Manufacturing Facility",
+    description: String(row["description"] ?? ""),
+    status: (row["status"] as ManufacturingFacility["status"]) ?? "ACTIVE",
+    contactName: String(row["contact_name"] ?? ""),
+    contactEmail: String(row["contact_email"] ?? ""),
+    contactPhone: String(row["contact_phone"] ?? ""),
+    country: String(row["country"] ?? ""),
+    state: String(row["state"] ?? ""),
+    city: String(row["city"] ?? ""),
+    address: String(row["address"] ?? ""),
+    latitude: typeof row["latitude"] === "number" ? row["latitude"] : null,
+    longitude: typeof row["longitude"] === "number" ? row["longitude"] : null,
+    locationType: (row["location_type"] as ManufacturingFacility["locationType"]) ?? "Both",
+    locations: Array.isArray(row["locations"])
+      ? (row["locations"] as ManufacturingFacility["locations"])
       : [],
-    videoSources: Array.isArray(row.video_sources)
-      ? (row.video_sources as ManufacturingFacility["videoSources"])
+    videoSources: Array.isArray(row["video_sources"])
+      ? (row["video_sources"] as ManufacturingFacility["videoSources"])
       : [],
     visitorParking: Number(row["visitor_parking"] ?? 0),
-    createdAt: String(row.created_at ?? new Date().toISOString()),
-    updatedAt: String(row.updated_at ?? new Date().toISOString()),
+    rules: (row["rules"] as ManufacturingFacility["rules"]) ?? {},
+    createdAt: String(row["created_at"] ?? new Date().toISOString()),
+    updatedAt: String(row["updated_at"] ?? new Date().toISOString()),
   };
 }
 
@@ -115,6 +124,7 @@ export const facilityToRow = (facility: ManufacturingFacility) => ({
   locations: facility.locations,
   video_sources: facility.videoSources,
   visitor_parking: facility.visitorParking ?? 0,
+  rules: facility.rules ?? {},
   created_at: facility.createdAt,
   updated_at: facility.updatedAt,
 });
@@ -189,7 +199,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     setFacilities((items) => items.filter((f) => !isDemoSite(f)));
   };
 
-  const createFacility = async (facility: ManufacturingFacility) => {
+  const createFacility = async (input: ManufacturingFacility) => {
+    const facility = { ...input, rules: input.rules ?? NEW_SITE_RULES };
     const exists = facilities.some(
       (item) =>
         item.facilityId.toLowerCase() === facility.facilityId.toLowerCase() ||

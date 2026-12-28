@@ -23,6 +23,17 @@ export const MENU_HELP: Record<SocPrimaryTab, string> = {
   facilities: "Add or edit your sites, put them on the map and choose their cameras.",
   master: "The lists the system uses: vehicles, gates, zones, departments and types.",
   rules: "The rules that raise alerts, such as overstay and restricted vehicles.",
+  "all-sites": "Today at every site on one page: people, alerts, equipment, meals and ambulances.",
+  safety: "Who is inside, in which area and until when. Answer the alerts of people who overstay.",
+  areas: "Record who goes in and out of each area, and add the permits people need.",
+  equipment: "What visitors brought in, what is still inside and what is missing.",
+  compliance: "Safety rules that are not met right now, and which sites confirmed their rules.",
+  ambulances: "Ambulances and fire vehicles on the way, inside and gone, with a chart.",
+  canteen: "How many meals the kitchen must make, for employees, visitors and contractors.",
+  "security-checks": "Write down checks you asked an authority for, and their answers.",
+  emergency: "Count everyone at the assembly point in an emergency or a drill.",
+  "site-rules":
+    "What each site asks on the form, its hours, approvals, areas and who is told of an overstay.",
 };
 
 export type ToolId =
@@ -53,6 +64,16 @@ export const TAB_NEEDS: Partial<Record<SocPrimaryTab, AppPermission>> = {
   facilities: "cameras:manage",
   master: "settings:manage",
   rules: "settings:manage",
+  "all-sites": "registry:manage",
+  safety: "visitors:view",
+  areas: "visitors:view",
+  equipment: "visitors:view",
+  compliance: "visitors:view",
+  ambulances: "visitors:view",
+  canteen: "visitors:view",
+  "security-checks": "registry:manage",
+  emergency: "visitors:view",
+  "site-rules": "settings:manage",
 };
 
 export const TOOLS: Record<ToolId, { label: string; help: string; needs?: AppPermission }> = {

@@ -1,14 +1,14 @@
 # Connect the shared database
 
-This uses Supabase for staff sign-in, locations, crowd counts, visitors, ID checks
-and pre-registrations. No server of your own is needed. Until it is done, the app keeps
-working as before.
+This uses Supabase for staff sign-in and all shared records: locations, visitors, registrations, vehicles,
+movements, alerts, cases, evidence and settings. No server of your own is needed. Until it is done, the
+app keeps working as before.
 
 ## 1. Set up the database
 
 1. In your Supabase project, open **SQL Editor**, paste the whole of
-   [shared-access.sql](./shared-access.sql) and press **Run**. It is enough on its own for a new
-   project, and it is safe to run again. If Lovable manages the project, ask Lovable to apply it.
+   [setup-all.sql](./setup-all.sql) and press **Run**. It is enough on its own for a new project,
+   deletes no records, and is safe to run again. If Lovable manages the project, ask Lovable to apply it.
 2. Under **Authentication**, turn off public sign-up.
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the anon or publishable key) before building
    the admin, user and visitor apps. Never use the service role key.
@@ -19,6 +19,9 @@ stop working until it signs in or runs on a server.
 
 Visitors do not sign in. Their page can only call `gatewatch_visitor`, which adds one registration,
 or opens one with its pass number and mobile number.
+
+If you ran an older `setup-all.sql` before, run the new one again. It adds the site safety records (script `007`) and
+the site rules, and keeps everything already saved.
 
 ## 2. Create the first administrator
 
@@ -58,14 +61,9 @@ records. Only records the database accepted are removed from the browser. Demo d
 
 ## Still open
 
-- **Vehicles, alerts, gates and recordings** need sign-in, but are not split by location: every
-  signed-in member of staff sees them all. Cameras and vehicle history are still kept in each browser.
-- **The client dashboard** (User app) is switched off: its links open the Visitor app. If it returns, it shows a client its locations and crowd counts from the database. Cameras, vehicles,
-  sensors, alerts and incidents are not in the database yet, so it cannot show real ones.
-- **Vehicle photos** can be opened by anyone who has the exact link. The same may be true of
-  recordings.
-- **Vehicle readings, alerts and the watchlist** are not moved to a new Supabase project. They stay
-  in each browser.
+- **Live updates between screens** and the file links have been tried on a local copy only, not on Supabase.
+- **Vehicle photos and recordings** are private. The app opens them with links that end after 15 minutes.
+- **Vehicles, movements, alerts and the watchlist** already in a browser are not moved to a new project.
 - **Records in Google Sheets** are not copied across automatically.
 - **Deleting old visitor records** needs a period from you. Only registrations made online, and the
   visits made from them, are deleted 90 days after they were last used.

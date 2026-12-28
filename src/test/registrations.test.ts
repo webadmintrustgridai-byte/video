@@ -114,7 +114,14 @@ beforeEach(() => {
 
 describe("registering before arrival", () => {
   it("puts a visitor on the expected list with a pass number", () => {
-    expect(post("registrationSite", { link }).data).toEqual({ site: "Plant A" });
+    // A site without rules says so, and the form asks only the usual questions.
+    expect(post("registrationSite", { link }).data).toEqual({
+      site: "Plant A",
+      id: "site-a",
+      organization: "",
+      form: null,
+      sites: [],
+    });
     const answer = post("register", visitor());
     expect(answer.data).toMatchObject({ status: "expected", site: "Plant A" });
     expect(answer.data?.["pass_number"]).toMatch(/^GW-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
@@ -135,7 +142,9 @@ describe("registering before arrival", () => {
     expect(listed(guard).vehicles).toMatchObject([
       { number: "TN02CD5678", owner: "Karthik Sample", category: "Contractor", status: "Active" },
     ]);
-    expect(gate(guard, { licence_seen: false }).error).toBe("Check the driving licence first");
+    expect(gate(guard, { licence_seen: false }).error).toBe(
+      "Check the driving licence or ID first",
+    );
     expect(gate(guard).ok).toBe(true);
     expect(visits()).toMatchObject([
       { status: "inside", kyc_status: "id_seen", kyc_reviewed_by: "Test security_operator" },

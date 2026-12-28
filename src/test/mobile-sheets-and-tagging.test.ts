@@ -117,11 +117,11 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
 
       const queue = service.getPendingQueue();
       expect(queue.length).toBe(5);
-      expect(queue[0].action).toBe("syncVehicleMaster");
-      expect(queue[1].action).toBe("syncMovement");
-      expect(queue[2].action).toBe("syncCurrentlyParked");
-      expect(queue[3].action).toBe("syncDailyReport");
-      expect(queue[4].action).toBe("syncVehicleTags");
+      expect(queue[0]?.action).toBe("syncVehicleMaster");
+      expect(queue[1]?.action).toBe("syncMovement");
+      expect(queue[2]?.action).toBe("syncCurrentlyParked");
+      expect(queue[3]?.action).toBe("syncDailyReport");
+      expect(queue[4]?.action).toBe("syncVehicleTags");
 
       vi.unstubAllGlobals();
     });
@@ -151,7 +151,10 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
       // Create new service instance simulating page reload / restart
       const service2 = new GoogleSheetsSyncService();
       expect(service2.getPendingQueue().length).toBe(1);
-      expect(service2.getPendingQueue()[0].payload.vehicleNumber).toBe("MH 02 BB 5566");
+      expect(
+        (service2.getPendingQueue()[0]?.payload as { vehicleNumber?: string } | undefined)
+          ?.vehicleNumber,
+      ).toBe("MH 02 BB 5566");
 
       vi.unstubAllGlobals();
     });
@@ -215,7 +218,7 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
 
       // Item should be retained in queue for exponential backoff retry
       expect(service.getPendingQueue().length).toBe(1);
-      expect(service.getPendingQueue()[0].retryCount).toBe(1);
+      expect(service.getPendingQueue()[0]?.retryCount).toBe(1);
       expect(service.getState().status).toBe("ERROR");
       expect(service.getState().lastErrorMessage).toContain("Network timeout");
 
@@ -288,9 +291,12 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
       fps: 30,
       direction: "Entry",
       status: "ONLINE",
+      enabled: true,
       installationDate: "2026-01-01",
       lastHeartbeat: new Date().toISOString(),
       description: "Main Vehicle Ingress Lane",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
     };
 
     const exitCamera: CameraRecord = {
@@ -306,9 +312,12 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
       fps: 30,
       direction: "Exit",
       status: "ONLINE",
+      enabled: true,
       installationDate: "2026-01-01",
       lastHeartbeat: new Date().toISOString(),
       description: "Main Vehicle Egress Lane",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
     };
 
     const registeredVehicle: VehicleRecord = {
@@ -329,24 +338,31 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
     };
 
     it("checks in an entering vehicle and records ACTIVE visit status", () => {
-      const detection: DetectionRecord = {
+      const detection = {
         id: "det-101",
         detectionTimestamp: "2026-11-30T10:00:00.000Z",
         cameraId: entryCamera.id,
         cameraName: entryCamera.name,
-        location: entryCamera.location,
-        direction: "Entry",
+        cameraLocation: entryCamera.location,
+        zone: entryCamera.zone,
         plateNumber: "DL 03 CA 9900",
-        normalizedPlate: "DL 03 CA 9900",
-        confidence: 0.94,
-        plateBoundingBox: { x: 10, y: 10, width: 100, height: 40 },
-        vehicleBoundingBox: { x: 5, y: 5, width: 200, height: 150 },
+        rawOcrText: "DL 03 CA 9900",
+        confidence: 94,
+        confidenceTier: "high",
+        plateBBox: { x: 10, y: 10, width: 100, height: 40 },
+        vehicleBBox: { x: 5, y: 5, width: 200, height: 150 },
         vehicleType: "Car",
         vehicleColor: "White",
-        fullSnapshotUrl: "data:image/jpeg;base64,full",
+        vehicleSnapshotUrl: "data:image/jpeg;base64,full",
         plateSnapshotUrl: "data:image/jpeg;base64,plate",
-        status: "verified",
-      };
+        verificationStatus: "verified",
+        processingStatus: "completed",
+        source: "real_ai",
+        formatType: "standard",
+        auditTrail: [],
+        createdAt: "2026-11-30T10:00:00.000Z",
+        updatedAt: "2026-11-30T10:00:00.000Z",
+      } as DetectionRecord;
 
       const result = processMovementEvent(
         detection,
@@ -365,8 +381,9 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
     });
 
     it("checks out an exiting vehicle, calculates stay duration, and marks visit COMPLETED", () => {
-      const activeVisit: VehicleMovementRecord = {
+      const activeVisit = {
         id: "mov-active-1",
+        vehicleId: "VEH-101",
         plateNumber: "DL 03 CA 9900",
         normalizedPlate: "DL 03 CA 9900",
         vehicleType: "Car",
@@ -378,30 +395,47 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
         entryCameraId: entryCamera.id,
         entryCameraName: entryCamera.name,
         entrySnapshotUrl: "data:image/jpeg;base64,full",
-        entryPlateSnapshotUrl: "data:image/jpeg;base64,plate",
+        exitTimestamp: null,
+        exitCameraId: null,
+        exitCameraName: null,
+        exitSnapshotUrl: null,
+        durationMinutes: null,
+        durationFormatted: null,
         status: "ACTIVE",
-        ocrConfidence: 0.94,
+        parkingCharge: 0,
+        isOverstay: false,
+        missingEntry: false,
+        barrierAction: "ALLOWED",
+        notes: "",
         createdAt: "2026-11-30T10:00:00.000Z",
-      };
+        updatedAt: "2026-11-30T10:00:00.000Z",
+      } as VehicleMovementRecord;
 
-      const exitDetection: DetectionRecord = {
+      const exitDetection = {
         id: "det-102",
         detectionTimestamp: "2026-11-30T13:30:00.000Z",
         cameraId: exitCamera.id,
         cameraName: exitCamera.name,
-        location: exitCamera.location,
-        direction: "Exit",
+        cameraLocation: exitCamera.location,
+        zone: exitCamera.zone,
         plateNumber: "DL 03 CA 9900",
-        normalizedPlate: "DL 03 CA 9900",
-        confidence: 0.95,
-        plateBoundingBox: { x: 10, y: 10, width: 100, height: 40 },
-        vehicleBoundingBox: { x: 5, y: 5, width: 200, height: 150 },
+        rawOcrText: "DL 03 CA 9900",
+        confidence: 95,
+        confidenceTier: "high",
+        plateBBox: { x: 10, y: 10, width: 100, height: 40 },
+        vehicleBBox: { x: 5, y: 5, width: 200, height: 150 },
         vehicleType: "Car",
         vehicleColor: "White",
-        fullSnapshotUrl: "data:image/jpeg;base64,exit-full",
+        vehicleSnapshotUrl: "data:image/jpeg;base64,exit-full",
         plateSnapshotUrl: "data:image/jpeg;base64,exit-plate",
-        status: "verified",
-      };
+        verificationStatus: "verified",
+        processingStatus: "completed",
+        source: "real_ai",
+        formatType: "standard",
+        auditTrail: [],
+        createdAt: "2026-11-30T13:30:00.000Z",
+        updatedAt: "2026-11-30T13:30:00.000Z",
+      } as DetectionRecord;
 
       const result = processMovementEvent(
         exitDetection,
@@ -419,42 +453,62 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
     });
 
     it("debounces rapid duplicate detections (< 45s cooldown) on the same lane", () => {
-      const activeVisit: VehicleMovementRecord = {
+      const activeVisit = {
         id: "mov-active-dup",
+        vehicleId: "VEH-101",
         plateNumber: "DL 03 CA 9900",
         normalizedPlate: "DL 03 CA 9900",
         vehicleType: "Car",
         vehicleColor: "White",
         vehicleCategory: "Resident",
+        ownerName: "Rajesh Kumar",
+        departmentOrFlat: "Apt 501",
         entryTimestamp: "2026-11-30T10:00:00.000Z",
         entryCameraId: entryCamera.id,
         entryCameraName: entryCamera.name,
         entrySnapshotUrl: "data:image/jpeg;base64,full",
-        entryPlateSnapshotUrl: "data:image/jpeg;base64,plate",
+        exitTimestamp: null,
+        exitCameraId: null,
+        exitCameraName: null,
+        exitSnapshotUrl: null,
+        durationMinutes: null,
+        durationFormatted: null,
         status: "ACTIVE",
-        ocrConfidence: 0.94,
+        parkingCharge: 0,
+        isOverstay: false,
+        missingEntry: false,
+        barrierAction: "ALLOWED",
+        notes: "",
         createdAt: "2026-11-30T10:00:00.000Z",
-      };
+        updatedAt: "2026-11-30T10:00:00.000Z",
+      } as VehicleMovementRecord;
 
       // Duplicate detection 15 seconds after entry
-      const dupDetection: DetectionRecord = {
+      const dupDetection = {
         id: "det-103",
         detectionTimestamp: "2026-11-30T10:00:15.000Z",
         cameraId: entryCamera.id,
         cameraName: entryCamera.name,
-        location: entryCamera.location,
-        direction: "Entry",
+        cameraLocation: entryCamera.location,
+        zone: entryCamera.zone,
         plateNumber: "DL 03 CA 9900",
-        normalizedPlate: "DL 03 CA 9900",
-        confidence: 0.93,
-        plateBoundingBox: { x: 10, y: 10, width: 100, height: 40 },
-        vehicleBoundingBox: { x: 5, y: 5, width: 200, height: 150 },
+        rawOcrText: "DL 03 CA 9900",
+        confidence: 93,
+        confidenceTier: "high",
+        plateBBox: { x: 10, y: 10, width: 100, height: 40 },
+        vehicleBBox: { x: 5, y: 5, width: 200, height: 150 },
         vehicleType: "Car",
         vehicleColor: "White",
-        fullSnapshotUrl: "data:image/jpeg;base64,full",
+        vehicleSnapshotUrl: "data:image/jpeg;base64,full",
         plateSnapshotUrl: "data:image/jpeg;base64,plate",
-        status: "verified",
-      };
+        verificationStatus: "verified",
+        processingStatus: "completed",
+        source: "real_ai",
+        formatType: "standard",
+        auditTrail: [],
+        createdAt: "2026-11-30T10:00:15.000Z",
+        updatedAt: "2026-11-30T10:00:15.000Z",
+      } as DetectionRecord;
 
       const result = processMovementEvent(
         dupDetection,
@@ -474,12 +528,7 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
   // 4. Intelligent Vehicle Tagging Engine
   // --------------------------------------------------------------------------
   describe("Intelligent Vehicle Tagging across 5 Dimensions", () => {
-    const mockSources: {
-      vehicles: VehicleRecord[];
-      visits: VehicleMovementRecord[];
-      alerts: SecurityAlert[];
-      blacklist?: BlacklistRecord[];
-    } = {
+    const mockSources = {
       vehicles: [
         {
           id: "VEH-1",
@@ -488,7 +537,7 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
           ownerName: "Anil Kapoor",
           contactNumber: "+91 98888 11111",
           departmentOrFlat: "Flat 204",
-          vehicleType: "Sedan",
+          vehicleType: "Sedan" as unknown as VehicleRecord["vehicleType"],
           vehicleColor: "Black",
           vehicleCategory: "Resident",
           registrationDate: "2026-01-01",
@@ -497,7 +546,7 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
           createdAt: "2026-01-01T00:00:00.000Z",
           updatedAt: "2026-01-01T00:00:00.000Z",
         },
-      ],
+      ] as VehicleRecord[],
       visits: [
         // 5 visits for KA 01 MJ 1122 -> Should trigger "Frequent Visitor"
         {
@@ -513,9 +562,7 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
           entryCameraId: "cam1",
           entryCameraName: "Gate 1",
           entrySnapshotUrl: "",
-          entryPlateSnapshotUrl: "",
           status: "COMPLETED",
-          ocrConfidence: 0.95,
           createdAt: "2026-11-20T09:00:00.000Z",
         },
         {
@@ -531,9 +578,7 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
           entryCameraId: "cam1",
           entryCameraName: "Gate 1",
           entrySnapshotUrl: "",
-          entryPlateSnapshotUrl: "",
           status: "COMPLETED",
-          ocrConfidence: 0.95,
           createdAt: "2026-11-21T09:00:00.000Z",
         },
         {
@@ -549,9 +594,7 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
           entryCameraId: "cam1",
           entryCameraName: "Gate 1",
           entrySnapshotUrl: "",
-          entryPlateSnapshotUrl: "",
           status: "COMPLETED",
-          ocrConfidence: 0.95,
           createdAt: "2026-11-22T09:00:00.000Z",
         },
         {
@@ -567,9 +610,7 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
           entryCameraId: "cam1",
           entryCameraName: "Gate 1",
           entrySnapshotUrl: "",
-          entryPlateSnapshotUrl: "",
           status: "COMPLETED",
-          ocrConfidence: 0.95,
           createdAt: "2026-11-23T09:00:00.000Z",
         },
         {
@@ -585,13 +626,11 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
           entryCameraId: "cam1",
           entryCameraName: "Gate 1",
           entrySnapshotUrl: "",
-          entryPlateSnapshotUrl: "",
           status: "COMPLETED",
-          ocrConfidence: 0.95,
           createdAt: "2026-11-24T09:00:00.000Z",
         },
-      ],
-      alerts: [],
+      ] as unknown as VehicleMovementRecord[],
+      alerts: [] as SecurityAlert[],
     };
 
     it("generates tags covering Type, Color, Category, Activity, and Security", () => {
@@ -609,25 +648,23 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
     it("tags first-time visitors with 1 visit", () => {
       const singleVisitSources = {
         ...mockSources,
-        vehicles: [],
+        vehicles: [] as VehicleRecord[],
         visits: [
           {
             id: "v-single",
             plateNumber: "HR 26 DA 4433",
             normalizedPlate: "HR26DA4433",
-            vehicleType: "Hatchback",
+            vehicleType: "Car",
             vehicleColor: "White",
             vehicleCategory: "Visitor" as const,
             entryTimestamp: "2026-11-30T11:00:00.000Z",
             entryCameraId: "cam1",
             entryCameraName: "Gate 1",
             entrySnapshotUrl: "",
-            entryPlateSnapshotUrl: "",
             status: "ACTIVE" as const,
-            ocrConfidence: 0.91,
             createdAt: "2026-11-30T11:00:00.000Z",
           },
-        ],
+        ] as unknown as VehicleMovementRecord[],
       };
 
       const profile = vehicleTaggingEngine.generateProfile("HR 26 DA 4433", singleVisitSources);
@@ -652,12 +689,10 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
             entryCameraId: "cam1",
             entryCameraName: "Gate 1",
             entrySnapshotUrl: "",
-            entryPlateSnapshotUrl: "",
             status: "ACTIVE" as const,
-            ocrConfidence: 0.92,
             createdAt: new Date().toISOString(),
           },
-        ],
+        ] as unknown as VehicleMovementRecord[],
       };
 
       const profile = vehicleTaggingEngine.generateProfile("UP 16 AB 9999", overstaySources);
@@ -707,9 +742,12 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
           fps: 30,
           direction: "Entry",
           status: "ONLINE",
+          enabled: true,
           installationDate: "2026-01-01",
           lastHeartbeat: new Date().toISOString(),
           description: "",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
         },
       ],
       vehicles: [
@@ -735,53 +773,88 @@ describe("Mobile, Google Sheets Integration, Duration Engine & Intelligent Taggi
           id: "vis-1",
           plateNumber: "TN 09 CK 1482",
           normalizedPlate: "TN09CK1482",
+          vehicleId: "veh-1",
+          ownerName: "Owner 1",
+          departmentOrFlat: "Unit 1",
           vehicleType: "SUV",
           vehicleColor: "Silver",
           vehicleCategory: "Resident",
           entryTimestamp: "2026-11-30T09:00:00.000Z",
           exitTimestamp: "2026-11-30T17:00:00.000Z",
+          exitCameraId: "cam-1",
+          exitCameraName: "Main Entry",
+          exitSnapshotUrl: null,
           durationMinutes: 480,
+          durationFormatted: "8h",
           entryCameraId: "cam-1",
           entryCameraName: "Main Entry",
           entrySnapshotUrl: "",
-          entryPlateSnapshotUrl: "",
           status: "COMPLETED",
-          ocrConfidence: 0.95,
+          parkingCharge: 0,
+          isOverstay: false,
+          missingEntry: false,
+          barrierAction: "ALLOWED",
+          notes: "",
           createdAt: "2026-11-30T09:00:00.000Z",
+          updatedAt: "2026-11-30T17:00:00.000Z",
         },
         {
           id: "vis-2",
           plateNumber: "DL 01 AB 9988",
           normalizedPlate: "DL01AB9988",
+          vehicleId: null,
+          ownerName: null,
+          departmentOrFlat: null,
           vehicleType: "Car",
           vehicleColor: "White",
           vehicleCategory: "Visitor",
           entryTimestamp: "2026-11-30T10:30:00.000Z",
           exitTimestamp: "2026-11-30T12:00:00.000Z",
+          exitCameraId: "cam-1",
+          exitCameraName: "Main Entry",
+          exitSnapshotUrl: null,
           durationMinutes: 90,
+          durationFormatted: "1h 30m",
           entryCameraId: "cam-1",
           entryCameraName: "Main Entry",
           entrySnapshotUrl: "",
-          entryPlateSnapshotUrl: "",
           status: "COMPLETED",
-          ocrConfidence: 0.92,
+          parkingCharge: 40,
+          isOverstay: false,
+          missingEntry: false,
+          barrierAction: "ALLOWED",
+          notes: "",
           createdAt: "2026-11-30T10:30:00.000Z",
+          updatedAt: "2026-11-30T12:00:00.000Z",
         },
         {
           id: "vis-3",
           plateNumber: "KA 05 CD 1122",
           normalizedPlate: "KA05CD1122",
+          vehicleId: null,
+          ownerName: null,
+          departmentOrFlat: null,
           vehicleType: "Motorcycle",
           vehicleColor: "Black",
           vehicleCategory: "Visitor",
           entryTimestamp: "2026-11-30T14:00:00.000Z",
+          exitTimestamp: null,
+          exitCameraId: null,
+          exitCameraName: null,
+          exitSnapshotUrl: null,
+          durationMinutes: null,
+          durationFormatted: null,
           entryCameraId: "cam-1",
           entryCameraName: "Main Entry",
           entrySnapshotUrl: "",
-          entryPlateSnapshotUrl: "",
           status: "ACTIVE",
-          ocrConfidence: 0.91,
+          parkingCharge: 0,
+          isOverstay: false,
+          missingEntry: false,
+          barrierAction: "ALLOWED",
+          notes: "",
           createdAt: "2026-11-30T14:00:00.000Z",
+          updatedAt: "2026-11-30T14:00:00.000Z",
         },
       ],
       detections: [],

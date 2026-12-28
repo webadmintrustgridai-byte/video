@@ -1,8 +1,8 @@
-import { FlaskConical } from "lucide-react";
+import { FlaskConical, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { useAuth, useWhichApp } from "@/lib/anpr/auth-context";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { isDemoSite } from "@/lib/anpr/demo-sites";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
@@ -32,47 +32,60 @@ export function DemoDataByDefault() {
   return null;
 }
 
-/** Sample data is always labelled, and removed in one click. */
-export function DemoDataBar({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
+/** Whether samples are showing, and the switch for them. */
+export function useDemoData() {
   const { facilities, addDemoSites, removeDemoSites } = useFacilities();
   const { hasDemoData, loadDemoData, clearDemoData } = useSiteOps();
-  const active = hasDemoData || facilities.some(isDemoSite);
-  const isUserApp = useWhichApp() === "user";
+  const isOn = hasDemoData || facilities.some(isDemoSite);
+  const toggle = () => {
+    if (isOn) {
+      clearDemoData();
+      removeDemoSites();
+      remember("off");
+      toast.info("Demo data removed");
+    } else {
+      loadDemoData(addDemoSites());
+      remember(today());
+      toast.success("Demo data loaded");
+    }
+  };
+  return { isOn, toggle };
+}
 
-  if (onlyWhenOn && !active) return null;
+/** Sample data is always labelled. Staff see this small label at the top of every page. */
+export function DemoChip() {
+  const { isOn, toggle } = useDemoData();
+  if (!isOn) return null;
   return (
-    <div
+    <span
       role="note"
-      className={`flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm ${
-        active ? "border-amber-500/50 bg-amber-500/10" : "border-border bg-card"
-      }`}
+      className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/10 pl-2 text-[11px] font-medium text-amber-800 dark:text-amber-200"
+    >
+      <FlaskConical className="size-3" aria-hidden="true" />
+      Demo data is on
+      <button
+        type="button"
+        aria-label="Remove demo data"
+        title="Remove demo data"
+        className="flex size-6 items-center justify-center rounded-full hover:bg-amber-500/20"
+        onClick={toggle}
+      >
+        <X className="size-3" aria-hidden="true" />
+      </button>
+    </span>
+  );
+}
+
+/** Clients read it in full, and cannot remove it. */
+export function SampleClientNote() {
+  if (!useDemoData().isOn) return null;
+  return (
+    <p
+      role="note"
+      className="flex items-center gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
     >
       <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
-      <p className={`flex-1 ${isUserApp ? "min-w-60" : ""}`}>
-        {active
-          ? isUserApp
-            ? "This is sample data for a sample client. No real camera, sensor or site is connected yet."
-            : "Demo data is on"
-          : "Demo data is off"}
-      </p>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className={isUserApp ? "hidden" : ""}
-        onClick={() => {
-          if (active) {
-            clearDemoData();
-            removeDemoSites();
-            remember("off");
-          } else {
-            loadDemoData(addDemoSites());
-            remember(today());
-          }
-        }}
-      >
-        {active ? "Remove demo data" : "Load demo data"}
-      </Button>
-    </div>
+      This is sample data for a sample client. No real camera, sensor or site is connected yet.
+    </p>
   );
 }

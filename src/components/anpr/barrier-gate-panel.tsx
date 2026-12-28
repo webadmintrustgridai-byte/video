@@ -2,6 +2,8 @@ import {
   AlertOctagon,
   CheckCircle2,
   Cpu,
+  DoorOpen,
+  Hourglass,
   KeyRound,
   Lock,
   Radio,
@@ -26,10 +28,46 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRegistry } from "@/lib/anpr/registry-context";
-import type { BarrierGateState, GateMode } from "@/lib/anpr/registry-types";
+import type { CommandCenterGateMetric } from "@/lib/anpr/analytics-types";
+import type { BarrierGateState, GateMode, GateStatus } from "@/lib/anpr/registry-types";
 
-export function BarrierGatePanel() {
-  const { barrierGates, operateGate, setGateMode } = useRegistry();
+import { ChartPanel, ColumnChart, NoData } from "./ops-charts";
+import { opsTime, PageHeader, StatRow } from "./ops-ui";
+
+export function BarrierGatePanel({
+  gateMetrics = [],
+}: {
+  gateMetrics?: CommandCenterGateMetric[];
+}) {
+  const { barrierGates, operateGate, setGateMode, visits } = useRegistry();
+  const gatesIn = (status: GateStatus) => barrierGates.filter((g) => g.status === status).length;
+  const latest = visits
+    .flatMap((v) => [
+      ...(v.missingEntry
+        ? []
+        : [
+            {
+              key: `${v.id}-in`,
+              plate: v.plateNumber,
+              what: "came in",
+              gate: v.entryCameraName,
+              at: v.entryTimestamp,
+            },
+          ]),
+      ...(v.exitTimestamp
+        ? [
+            {
+              key: `${v.id}-out`,
+              plate: v.plateNumber,
+              what: "went out",
+              gate: v.exitCameraName ?? "a gate",
+              at: v.exitTimestamp,
+            },
+          ]
+        : []),
+    ])
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 6);
 
   const [authDialogGate, setAuthDialogGate] = useState<{
     gate: BarrierGateState;
@@ -73,31 +111,67 @@ export function BarrierGatePanel() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            Barrier Gate Control Systems
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Perimeter barrier controllers · Automated ANPR clearance, manual override & hardware authentication security
-          </p>
-        </div>
-      </div>
-
-      {/* Hardware vs Simulation Notice */}
-      <div className="rounded-lg border border-primary/40 bg-primary/5 p-4 text-xs">
-        <div className="flex items-start gap-3">
-          <Cpu className="size-5 shrink-0 text-primary" aria-hidden="true" />
-          <div className="space-y-1">
-            <p className="font-semibold text-foreground">
-              Physical Hardware vs Simulated Barrier Architecture
-            </p>
-            <p className="leading-relaxed text-muted-foreground">
-              Simulated gate barriers actuate immediately with synthetic mechanical feedback for testing. Real physical gate controllers enforce an authenticated operator authorization PIN (e.g. <span className="font-mono text-primary font-bold">9944</span>) and hardware confirmation handshake to prevent unauthorized perimeter breaches.
-            </p>
-          </div>
-        </div>
+      <PageHeader
+        title="Gate Operations"
+        description="Open, close or hold each barrier. Every command is written down."
+      />
+      <p
+        role="note"
+        className="flex items-start gap-3 rounded-xl border border-border bg-card p-3 text-sm"
+      >
+        <Cpu className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+        Gates marked “Simulated Barrier” only change on this screen. A real gate needs a
+        supervisor’s PIN, and is never opened by itself.
+      </p>
+      <StatRow
+        label="Gate figures"
+        stats={[
+          { label: "Gates", value: barrierGates.length, icon: DoorOpen, tone: "navy" },
+          { label: "Open", value: gatesIn("OPEN"), note: "now", icon: Unlock, tone: "success" },
+          { label: "Closed", value: gatesIn("CLOSED"), note: "now", icon: Lock },
+          {
+            label: "Held or locked",
+            value: gatesIn("HOLD_CLOSED") + gatesIn("EMERGENCY_LOCKED"),
+            icon: AlertOctagon,
+            alert: gatesIn("EMERGENCY_LOCKED") > 0,
+            tone: "warning",
+          },
+          {
+            label: "Vehicles waiting",
+            value: gateMetrics.reduce((n, g) => n + g.queueLength, 0),
+            note: "at all gates",
+            icon: Hourglass,
+            tone: "info",
+          },
+        ]}
+      />
+      <div className="grid gap-5 md:grid-cols-2">
+        <ChartPanel title="In and out" note="Vehicles by gate, today">
+          <ColumnChart
+            labelTitle="Gate"
+            data={gateMetrics.map((g) => ({ label: g.gateCode, in: g.inCount, out: g.outCount }))}
+            series={[
+              { key: "in", name: "In" },
+              { key: "out", name: "Out" },
+            ]}
+          />
+        </ChartPanel>
+        <ChartPanel title="Latest entries and exits">
+          {latest.length === 0 ? (
+            <NoData>No vehicle has come in or gone out yet.</NoData>
+          ) : (
+            <ul className="divide-y divide-border text-sm">
+              {latest.map((m) => (
+                <li key={m.key} className="flex items-center justify-between gap-3 py-2">
+                  <span className="min-w-0 truncate">
+                    <span className="font-medium">{m.plate}</span> {m.what} at {m.gate}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{opsTime(m.at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </ChartPanel>
       </div>
 
       {/* Gates Grid */}
@@ -137,7 +211,10 @@ export function BarrierGatePanel() {
                     </Badge>
                   </div>
 
-                  <Badge variant="outline" className={`font-mono text-[10px] font-bold ${statusColor}`}>
+                  <Badge
+                    variant="outline"
+                    className={`font-mono text-[10px] font-bold ${statusColor}`}
+                  >
                     {gate.status}
                   </Badge>
                 </div>
@@ -146,7 +223,8 @@ export function BarrierGatePanel() {
                   <div>
                     <h2 className="font-semibold text-foreground">{gate.name}</h2>
                     <p className="text-[11px] text-muted-foreground">
-                      Paired Camera: <span className="font-mono font-medium">{gate.cameraId}</span> · Direction:{" "}
+                      Paired Camera: <span className="font-mono font-medium">{gate.cameraId}</span>{" "}
+                      · Direction:{" "}
                       <span className="font-medium text-foreground">{gate.direction}</span>
                     </p>
                   </div>
@@ -160,13 +238,7 @@ export function BarrierGatePanel() {
                         size="sm"
                         variant={gate.mode === "AUTOMATIC" ? "secondary" : "ghost"}
                         className="h-6 px-2 text-[10px]"
-                        onClick={() =>
-                          setGateMode(
-                            gate.gateId,
-                            "AUTOMATIC",
-                            "Security Operator",
-                          )
-                        }
+                        onClick={() => setGateMode(gate.gateId, "AUTOMATIC", "Security Operator")}
                       >
                         Auto (ANPR)
                       </Button>
@@ -175,13 +247,7 @@ export function BarrierGatePanel() {
                         size="sm"
                         variant={gate.mode === "MANUAL" ? "secondary" : "ghost"}
                         className="h-6 px-2 text-[10px]"
-                        onClick={() =>
-                          setGateMode(
-                            gate.gateId,
-                            "MANUAL",
-                            "Security Operator",
-                          )
-                        }
+                        onClick={() => setGateMode(gate.gateId, "MANUAL", "Security Operator")}
                       >
                         Manual
                       </Button>
@@ -248,7 +314,10 @@ export function BarrierGatePanel() {
       </div>
 
       {/* Hardware Authorization Dialog */}
-      <Dialog open={Boolean(authDialogGate)} onOpenChange={(open) => !open && setAuthDialogGate(null)}>
+      <Dialog
+        open={Boolean(authDialogGate)}
+        onOpenChange={(open) => !open && setAuthDialogGate(null)}
+      >
         <DialogContent className="max-w-md border-border/80 bg-card text-foreground">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base font-semibold">
@@ -256,14 +325,16 @@ export function BarrierGatePanel() {
               Physical Hardware Authentication Required
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              {authDialogGate?.gate.name} is connected to a physical hardware controller. Execution of{" "}
-              <span className="font-bold text-foreground">{authDialogGate?.action}</span> requires an authorized supervisor security PIN.
+              {authDialogGate?.gate.name} is connected to a physical hardware controller. Execution
+              of <span className="font-bold text-foreground">{authDialogGate?.action}</span>{" "}
+              requires an authorized supervisor security PIN.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-2 text-xs">
             <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-700 dark:text-amber-300">
-              Authorized PINs for test environment: <span className="font-mono font-bold">9944</span> or <span className="font-mono font-bold">8822</span>.
+              Enter your site-issued supervisor barrier authorization PIN. Every override is
+              recorded in the immutable security audit trail.
             </div>
 
             <div className="space-y-1">

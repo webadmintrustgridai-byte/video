@@ -1,12 +1,20 @@
-import { Camera, Car, IdCard, UserCheck, Video, type LucideIcon } from "lucide-react";
+import {
+  Ambulance,
+  Camera,
+  Car,
+  DoorOpen,
+  IdCard,
+  Siren,
+  UserCheck,
+  Video,
+  type LucideIcon,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import { useOpenAlerts, type OpenAlert } from "@/lib/anpr/use-open-alerts";
-
-import { DemoDataBar } from "./demo-data-bar";
 
 export interface HomeTile {
   title: string;
@@ -23,12 +31,16 @@ export function HomeTiles({ tiles }: { tiles: HomeTile[] }) {
           key={title}
           type="button"
           onClick={onOpen}
-          className="flex min-h-32 flex-col items-start justify-between gap-3 rounded-lg border border-border bg-card p-4 text-left shadow-sm transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring"
+          className="group flex min-h-32 flex-col items-start justify-between gap-3 rounded-xl border border-border/80 bg-card p-4 text-left shadow-xs transition-all hover:border-primary/60 hover:shadow-sm active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-ring"
         >
-          <Icon className="size-6 text-primary" aria-hidden="true" />
-          <span>
-            <span className="block font-semibold">{title}</span>
-            <span className="block text-sm text-muted-foreground">{text}</span>
+          <span className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+            <Icon className="size-5" aria-hidden="true" />
+          </span>
+          <span className="space-y-0.5">
+            <span className="block font-semibold text-foreground">{title}</span>
+            <span className="block text-xs leading-snug text-muted-foreground sm:text-sm">
+              {text}
+            </span>
           </span>
         </button>
       ))}
@@ -63,7 +75,8 @@ export function AlertList({ alerts }: { alerts: OpenAlert[] }) {
   );
 }
 
-export type GuardScreen = "visitors" | "ids" | "plates" | "cameras" | "capture";
+export type GuardScreen =
+  "visitors" | "ids" | "areas" | "ambulances" | "emergency" | "plates" | "cameras" | "capture";
 
 /** The first screen for a guard: only the jobs done at a gate. */
 export function GuardHome({ onOpen }: { onOpen: (screen: GuardScreen) => void }) {
@@ -77,6 +90,9 @@ export function GuardHome({ onOpen }: { onOpen: (screen: GuardScreen) => void })
   const jobs: [GuardScreen, string, string, LucideIcon][] = [
     ["visitors", "Visitors", `${count("inside")} inside, ${count("expected")} expected`, UserCheck],
     ["ids", "Check an ID", "Record that you saw it", IdCard],
+    ["areas", "Areas", "Who goes in and out", DoorOpen],
+    ["ambulances", "Ambulance", "Coming, inside or gone", Ambulance],
+    ["emergency", "Emergency", "Count everyone inside", Siren],
     ["plates", "Check a vehicle", `${activeVisits.length} inside, all sites`, Car],
     ["cameras", "Live cameras", "Watch the gates", Video],
     ["capture", "Photo or video", "Record something at the gate", Camera],
@@ -99,7 +115,6 @@ export function GuardHome({ onOpen }: { onOpen: (screen: GuardScreen) => void })
         </h2>
         <AlertList alerts={alerts} />
       </section>
-      <DemoDataBar onlyWhenOn />
     </div>
   );
 }

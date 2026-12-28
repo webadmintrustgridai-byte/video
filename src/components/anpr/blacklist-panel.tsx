@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   ShieldAlert,
+  ShieldOff,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -36,14 +37,11 @@ import { normalizeIndianPlateNumber } from "@/lib/anpr/indian-plate-normalizer";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { BlacklistRecord, ThreatLevel } from "@/lib/anpr/registry-types";
 
+import { PageHeader, StatRow } from "./ops-ui";
+
 export function BlacklistPanel() {
-  const {
-    blacklist,
-    addToBlacklist,
-    updateBlacklist,
-    resolveBlacklist,
-    deleteFromBlacklist,
-  } = useRegistry();
+  const { blacklist, addToBlacklist, updateBlacklist, resolveBlacklist, deleteFromBlacklist } =
+    useRegistry();
 
   const [search, setSearch] = useState("");
   const [threatFilter, setThreatFilter] = useState<string>("ALL");
@@ -67,21 +65,23 @@ export function BlacklistPanel() {
       if (threatFilter !== "ALL" && b.threatLevel !== threatFilter) return false;
       if (statusFilter !== "ALL" && b.status !== statusFilter) return false;
       if (!q) return true;
-      return [
-        b.vehicleNumber,
-        b.reason,
-        b.threatLevel,
-        b.addedBy,
-        b.supportingEvidence,
-      ].some((f) => f.toLowerCase().includes(q));
+      return [b.vehicleNumber, b.reason, b.threatLevel, b.addedBy, b.supportingEvidence].some((f) =>
+        f.toLowerCase().includes(q),
+      );
     });
   }, [blacklist, search, threatFilter, statusFilter]);
 
   const stats = useMemo(() => {
     const total = blacklist.length;
-    const critical = blacklist.filter((b) => b.threatLevel === "Critical" && b.status === "ACTIVE").length;
-    const warning = blacklist.filter((b) => b.threatLevel === "Warning" && b.status === "ACTIVE").length;
-    const informational = blacklist.filter((b) => b.threatLevel === "Informational" && b.status === "ACTIVE").length;
+    const critical = blacklist.filter(
+      (b) => b.threatLevel === "Critical" && b.status === "ACTIVE",
+    ).length;
+    const warning = blacklist.filter(
+      (b) => b.threatLevel === "Warning" && b.status === "ACTIVE",
+    ).length;
+    const informational = blacklist.filter(
+      (b) => b.threatLevel === "Informational" && b.status === "ACTIVE",
+    ).length;
     return { total, critical, warning, informational };
   }, [blacklist]);
 
@@ -145,75 +145,51 @@ export function BlacklistPanel() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            Blacklist & Threat Management
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Banned vehicles registry · Automatic gate lockdown, instant full-screen alert & audio siren
-          </p>
-        </div>
-        <Button
-          type="button"
-          onClick={handleOpenAdd}
-          variant="destructive"
-          className="gap-2"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          Add to Blacklist
-        </Button>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <article className="rounded-lg border border-border/80 bg-card p-3.5">
-          <p className="text-[11px] text-muted-foreground">Total Listed</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-foreground">
-            {stats.total}
-          </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">Blacklist records</p>
-        </article>
-
-        <article className="rounded-lg border border-destructive/50 bg-destructive/10 p-3.5">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold text-destructive">Critical Threats</p>
-            <AlertOctagon className="size-4 text-destructive" aria-hidden="true" />
-          </div>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-destructive">
-            {stats.critical}
-          </p>
-          <p className="mt-1 text-[10px] text-destructive">Instant lockdown triggered</p>
-        </article>
-
-        <article className="rounded-lg border border-ops-warning/50 bg-ops-warning/10 p-3.5">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold text-ops-warning">Warnings</p>
-            <AlertTriangle className="size-4 text-ops-warning" aria-hidden="true" />
-          </div>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-ops-warning">
-            {stats.warning}
-          </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">Manual check required</p>
-        </article>
-
-        <article className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-3.5">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold text-sky-700 dark:text-sky-400">Informational</p>
-            <Info className="size-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
-          </div>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-sky-700 dark:text-sky-400">
-            {stats.informational}
-          </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">Logged & monitored</p>
-        </article>
-      </div>
+      <PageHeader
+        title="Blacklist"
+        description="Vehicles that may not come in. The gate stays closed and an alarm sounds."
+        action={
+          <Button type="button" onClick={handleOpenAdd} variant="destructive">
+            <Plus className="size-4" aria-hidden="true" />
+            Add to Blacklist
+          </Button>
+        }
+      />
+      <StatRow
+        label="Blacklist figures"
+        stats={[
+          { label: "Listed", value: stats.total, icon: ShieldOff, tone: "navy" },
+          {
+            label: "Critical",
+            value: stats.critical,
+            note: "gate stays closed",
+            icon: AlertOctagon,
+            alert: stats.critical > 0,
+          },
+          {
+            label: "Warnings",
+            value: stats.warning,
+            note: "check by hand",
+            icon: AlertTriangle,
+            tone: "warning",
+          },
+          {
+            label: "Informational",
+            value: stats.informational,
+            note: "only written down",
+            icon: Info,
+            tone: "info",
+          },
+        ]}
+      />
 
       {/* Filter / Search Bar */}
       <div className="flex flex-col gap-3 rounded-lg border border-border/80 bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+          <Search
+            className="absolute left-3 top-2.5 size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -359,7 +335,16 @@ export function BlacklistPanel() {
                             size="icon"
                             className="size-7 text-muted-foreground hover:text-destructive"
                             title="Delete blacklist record"
-                            onClick={() => deleteFromBlacklist(item.id)}
+                            onClick={() => {
+                              if (
+                                typeof window === "undefined" ||
+                                window.confirm(
+                                  `Permanently delete blacklist record for ${item.vehicleNumber}?`,
+                                )
+                              ) {
+                                void deleteFromBlacklist(item.id);
+                              }
+                            }}
                           >
                             <Trash2 className="size-3.5" aria-hidden="true" />
                           </Button>
@@ -382,7 +367,8 @@ export function BlacklistPanel() {
               {editingEntry ? "Edit Blacklist Record" : "Add Vehicle to Blacklist"}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Blacklisted vehicles trigger an immediate full-screen emergency alert and hold the gate barrier closed.
+              Blacklisted vehicles trigger an immediate full-screen emergency alert and hold the
+              gate barrier closed.
             </DialogDescription>
           </DialogHeader>
 

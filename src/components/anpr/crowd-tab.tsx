@@ -1,4 +1,4 @@
-import { Plus, Trash2, Users } from "lucide-react";
+import { Clock, Gauge, Plus, Trash2, TriangleAlert, Users } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import {
   CartesianGrid,
@@ -35,7 +35,6 @@ import {
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useSettings } from "@/lib/anpr/settings-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
-import { DemoDataBar } from "./demo-data-bar";
 import { HeatmapGrid } from "./heatmap-grid";
 import { opsPanel, opsSelect, opsTime, PageHeader, StatRow } from "./ops-ui";
 
@@ -127,8 +126,6 @@ export function CrowdTab() {
           )
         }
       />
-      <DemoDataBar />
-
       {zones.length === 0 ? (
         <section className={`${opsPanel} py-12 text-center`}>
           <Users className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
@@ -144,21 +141,32 @@ export function CrowdTab() {
           <StatRow
             label="Crowd figures"
             stats={[
-              { label: "People now", value: known.length ? people : "–", note: "in counted zones" },
+              {
+                label: "People now",
+                value: known.length ? people : "–",
+                note: "in counted zones",
+                icon: Users,
+                tone: "navy",
+              },
               {
                 label: "Space used",
                 value: capacity ? `${Math.round((people / capacity) * 100)}%` : "–",
                 note: `limit ${capacity || "–"}`,
+                icon: Gauge,
+                tone: "info",
               },
               {
                 label: "Busiest hour today",
                 value: peak.people === null ? "–" : peak.hour,
                 note: peak.people === null ? "no counts today" : `${peak.people} people`,
+                icon: Clock,
               },
               {
                 label: "Zones over limit",
                 value: statuses.filter((s) => s.level === "over").length,
                 note: `of ${zones.length}`,
+                icon: TriangleAlert,
+                tone: "success",
                 alert: statuses.some((s) => s.level === "over"),
               },
             ]}

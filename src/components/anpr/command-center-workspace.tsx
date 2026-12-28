@@ -140,6 +140,8 @@ const VEHICLE_DONUT_COLORS: Record<VehicleType, string> = {
   Van: "#a855f7",
   "Auto Rickshaw": "#10b981",
   Commercial: "#ec4899",
+  Ambulance: "#84cc16",
+  "Fire vehicle": "#b91c1c",
   Other: "#64748b",
 };
 

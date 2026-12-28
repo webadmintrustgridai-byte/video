@@ -1,4 +1,4 @@
-import { History, Search, X } from "lucide-react";
+import { History, LogIn, LogOut, Search, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,8 @@ import {
   type TimelineEventType,
   type UnifiedTimelineEvent,
 } from "@/lib/anpr/soc-engine";
+
+import { PageHeader, StatRow } from "./ops-ui";
 
 const SEVERITY_PILL: Record<UnifiedTimelineEvent["severity"], string> = {
   Critical: "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300",
@@ -55,28 +57,38 @@ export function SocTimelineTab({
       return true;
     });
   }, [events, vehicleFilter, gateFilter, dateFilter, severityFilter, eventTypeFilter]);
+  const kind = (type: TimelineEventType) => filtered.filter((e) => e.eventType === type).length;
 
   return (
     <div className="space-y-5" aria-label="Chronological Timeline Tab">
-      <section className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="flex items-center gap-2 text-lg font-bold text-foreground">
-              <History className="size-5 text-primary" aria-hidden="true" />
-              Unified Chronological Audit Timeline
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Single chronological event ledger: Entry, Exit, Security Checks, ANPR, Video Captures,
-              Incidents &amp; Gate Actions
-            </p>
-          </div>
-          <Badge variant="outline" className="font-mono text-xs">
-            {filtered.length} Event{filtered.length === 1 ? "" : "s"}
-          </Badge>
-        </div>
-
+      <PageHeader
+        title="Event Timeline"
+        description="Entries, exits, checks, videos and incidents in the order they happened."
+      />
+      <StatRow
+        label="Timeline figures"
+        stats={[
+          {
+            label: "Events",
+            value: filtered.length,
+            note: `of ${events.length}`,
+            icon: History,
+            tone: "navy",
+          },
+          { label: "Entries", value: kind("Vehicle Entry"), icon: LogIn, tone: "info" },
+          { label: "Exits", value: kind("Vehicle Exit"), icon: LogOut, tone: "success" },
+          {
+            label: "Incidents",
+            value: kind("Incident Creation"),
+            note: "raised",
+            icon: TriangleAlert,
+            tone: "warning",
+          },
+        ]}
+      />
+      <section className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
         {/* 5 Filter Controls: Vehicle, Gate, Date, Severity, Incident/Event Type */}
-        <div className="grid grid-cols-1 gap-3 border-t border-border/60 pt-3.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input

@@ -8,6 +8,8 @@ import type {
   WebhookEndpoint,
 } from "./analytics-types";
 import { alertAudio } from "./sound-effects";
+import { newUuid } from "./uuid";
+import { getSupabaseClient } from "./supabase-client";
 
 interface NotificationContextValue {
   notifications: NotificationItem[];
@@ -116,17 +118,6 @@ function createSeedNotifications(): NotificationItem[] {
       },
     },
     {
-      id: "NOTIF-003",
-      title: "GATEWAY: Automated Webhook Dispatch Succeeded",
-      message:
-        "Dispatch to Central Security Operations SIEM (event: blacklist_alert) delivered with HTTP 200 OK.",
-      category: "Informational",
-      channel: "webhook",
-      isRead: true,
-      status: "RESOLVED",
-      createdAt: tMinusMinutes(50),
-    },
-    {
       id: "NOTIF-004",
       title: "SYSTEM: Camera Health & ANPR Sweep Completed",
       message:
@@ -140,96 +131,92 @@ function createSeedNotifications(): NotificationItem[] {
   ];
 }
 
-function createSeedWebhooks(): WebhookEndpoint[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: "WH-001",
-      name: "Central Security Operations SIEM Bridge",
-      url: "https://siem.campus-security.local/api/v2/gatewatch-events",
-      secretToken: "gw_sec_token_9944aa88",
-      subscribedEvents: ["blacklist_alert", "gate_emergency", "overstay"],
-      enabled: true,
-      createdAt: now,
-      lastPingAt: now,
-      lastStatus: 200,
-    },
-    {
-      id: "WH-002",
-      name: "Visitor Management Notification Relay",
-      url: "https://visitor-app.isi-campus.ac.in/webhooks/gatewatch",
-      secretToken: "gw_visitor_relay_key_1122",
-      subscribedEvents: ["detections", "overstay"],
-      enabled: true,
-      createdAt: now,
-      lastPingAt: now,
-      lastStatus: 200,
-    },
-  ];
-}
+/** Sending to other systems needs a server, which this app does not have. */
+const NOT_SENT = "Sending is not connected yet, so nothing was sent";
 
-function createSeedWebhookLogs(): WebhookDeliveryLog[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: "LOG-WH-01",
-      webhookId: "WH-001",
-      webhookName: "Central Security Operations SIEM Bridge",
-      event: "blacklist_alert",
-      payload: {
-        event: "blacklist_alert",
-        plateNumber: "MH 12 QX 6077",
-        threatLevel: "Critical",
-        location: "West Gate",
-        timestamp: now,
-      },
-      status: "SUCCESS",
-      responseCode: 200,
-      sentAt: now,
-    },
-    {
-      id: "LOG-WH-02",
-      webhookId: "WH-002",
-      webhookName: "Visitor Management Notification Relay",
-      event: "detections",
-      payload: {
-        event: "detection_recorded",
-        plateNumber: "KA 05 MN 5544",
-        category: "Delivery",
-        timestamp: now,
-      },
-      status: "SUCCESS",
-      responseCode: 200,
-      sentAt: now,
-    },
-  ];
-}
+// Older versions stored sample endpoints and marked every message as delivered.
+const isSampleHook = (id: string) => /^(WH-00[12]|LOG-WH-0[12]|NOTIF-003)$/.test(id);
+
+const savedList = <T extends { id: string }>(key: string): T[] =>
+  (safeReadJson<T[]>(key) ?? []).filter((item) => !isSampleHook(item.id));
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
-  const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
-    return (
-      safeReadJson<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS) || createSeedNotifications()
-    );
-  });
+  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
+    safeReadJson(STORAGE_KEYS.NOTIFICATIONS) || getSupabaseClient()
+      ? savedList<NotificationItem>(STORAGE_KEYS.NOTIFICATIONS)
+      : createSeedNotifications(),
+  );
 
-  const [webhookEndpoints, setWebhookEndpoints] = useState<WebhookEndpoint[]>(() => {
-    return safeReadJson<WebhookEndpoint[]>(STORAGE_KEYS.WEBHOOKS) || createSeedWebhooks();
-  });
+  const [webhookEndpoints, setWebhookEndpoints] = useState<WebhookEndpoint[]>(() =>
+    savedList<WebhookEndpoint>(STORAGE_KEYS.WEBHOOKS).map((hook) => ({
+      ...hook,
+      lastPingAt: null,
+      lastStatus: null,
+    })),
+  );
 
-  const [webhookLogs, setWebhookLogs] = useState<WebhookDeliveryLog[]>(() => {
-    return safeReadJson<WebhookDeliveryLog[]>(STORAGE_KEYS.WEBHOOK_LOGS) || createSeedWebhookLogs();
-  });
+  const [webhookLogs, setWebhookLogs] = useState<WebhookDeliveryLog[]>(() =>
+    savedList<WebhookDeliveryLog>(STORAGE_KEYS.WEBHOOK_LOGS).map((log) => ({
+      ...log,
+      status: "NOT_SENT",
+      responseCode: null,
+    })),
+  );
 
   const [emailSettings, setEmailSettings] = useState({
-    enabled: true,
-    recipientEmail: "security-ops@isi-campus.ac.in",
+    enabled: false,
+    recipientEmail: "",
     sendOnCritical: true,
     sendOnWarning: false,
   });
 
+  // Sync notifications with Supabase `public.notifications` when connected
+  useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    let cancelled = false;
+    const mapRow = (r: Record<string, unknown>): NotificationItem => ({
+      id: String(r["id"]),
+      title: String(r["title"] ?? ""),
+      message: String(r["message"] ?? ""),
+      category: (r["category"] as NotificationCategory) || "Informational",
+      channel: (r["channel"] as NotificationChannel) || "in_app",
+      isRead: Boolean(r["is_read"]),
+      status: (r["status"] as NotificationItem["status"]) || "UNACKNOWLEDGED",
+      acknowledgedBy: r["acknowledged_by"] ? String(r["acknowledged_by"]) : undefined,
+      acknowledgedAt: r["acknowledged_at"] ? String(r["acknowledged_at"]) : undefined,
+      resolvedBy: r["resolved_by"] ? String(r["resolved_by"]) : undefined,
+      resolvedAt: r["resolved_at"] ? String(r["resolved_at"]) : undefined,
+      resolutionNotes: r["resolution_notes"] ? String(r["resolution_notes"]) : undefined,
+      metadata: (r["metadata"] as Record<string, unknown>) ?? undefined,
+      createdAt: String(r["created_at"] ?? new Date().toISOString()),
+    });
+    const loadRemote = async () => {
+      const { data, error } = await supabase
+        .from("notifications")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (!cancelled && !error && data) {
+        setNotifications(data.map((r) => mapRow(r as Record<string, unknown>)));
+      }
+    };
+    void loadRemote();
+    const channel = supabase
+      .channel(`notifications-${newUuid()}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "notifications" }, () => {
+        void loadRemote();
+      })
+      .subscribe();
+    return () => {
+      cancelled = true;
+      void supabase.removeChannel(channel);
+    };
+  }, []);
+
   // Sync to localStorage
   useEffect(() => {
-    safeWriteJson(STORAGE_KEYS.NOTIFICATIONS, notifications);
+    if (!getSupabaseClient()) safeWriteJson(STORAGE_KEYS.NOTIFICATIONS, notifications);
   }, [notifications]);
 
   useEffect(() => {
@@ -256,15 +243,30 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     input: Omit<NotificationItem, "id" | "isRead" | "status" | "createdAt">,
   ): NotificationItem {
     const now = new Date().toISOString();
+    const supabase = getSupabaseClient();
     const item: NotificationItem = {
       ...input,
-      id: `NOTIF-${Date.now().toString().slice(-6)}`,
+      id: supabase ? newUuid() : `NOTIF-${Date.now().toString().slice(-6)}`,
       isRead: false,
       status: "UNACKNOWLEDGED",
       createdAt: now,
     };
 
     setNotifications((prev) => [item, ...prev]);
+
+    if (supabase) {
+      void supabase.from("notifications").insert({
+        id: item.id,
+        title: item.title,
+        message: item.message,
+        category: item.category,
+        channel: item.channel,
+        is_read: false,
+        status: "UNACKNOWLEDGED",
+        metadata: item.metadata ?? {},
+        created_at: now,
+      });
+    }
 
     // Audio cue
     alertAudio.playAlertSound(item.category);
@@ -293,9 +295,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           metadata: item.metadata,
           timestamp: now,
         },
-        status: "SUCCESS",
-        responseCode: 200,
+        status: "NOT_SENT",
+        responseCode: null,
         sentAt: now,
+        errorDetails: NOT_SENT,
       };
       setWebhookLogs((prev) => [deliveryLog, ...prev].slice(0, 100));
     });
@@ -305,10 +308,15 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   function markAsRead(id: string) {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    const supabase = getSupabaseClient();
+    if (supabase) void supabase.from("notifications").update({ is_read: true }).eq("id", id);
   }
 
   function markAllAsRead() {
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    const supabase = getSupabaseClient();
+    if (supabase)
+      void supabase.from("notifications").update({ is_read: true }).eq("is_read", false);
     toast.success("All notifications marked as read");
   }
 
@@ -327,6 +335,18 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           : n,
       ),
     );
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      void supabase
+        .from("notifications")
+        .update({
+          is_read: true,
+          status: "ACKNOWLEDGED",
+          acknowledged_by: operatorName,
+          acknowledged_at: now,
+        })
+        .eq("id", id);
+    }
     toast.info(`Notification ${id} acknowledged`);
   }
 
@@ -346,11 +366,26 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           : n,
       ),
     );
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      void supabase
+        .from("notifications")
+        .update({
+          is_read: true,
+          status: "RESOLVED",
+          resolved_by: operatorName,
+          resolved_at: now,
+          resolution_notes: notes,
+        })
+        .eq("id", id);
+    }
     toast.success(`Notification ${id} marked resolved`);
   }
 
   function deleteNotification(id: string) {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
+    const supabase = getSupabaseClient();
+    if (supabase) void supabase.from("notifications").delete().eq("id", id);
   }
 
   function addWebhookEndpoint(
@@ -395,18 +430,16 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         source: "Gatewatch Platform",
         timestamp: now,
       },
-      status: "SUCCESS",
-      responseCode: 200,
+      status: "NOT_SENT",
+      responseCode: null,
       sentAt: now,
+      errorDetails: NOT_SENT,
     };
 
-    setWebhookEndpoints((prev) =>
-      prev.map((w) => (w.id === id ? { ...w, lastPingAt: now, lastStatus: 200 } : w)),
-    );
     setWebhookLogs((prev) => [testLog, ...prev]);
 
-    toast.success(`Test Ping sent to '${hook.name}': 200 OK`);
-    return { success: true, statusCode: 200, message: "Dispatched test payload successfully" };
+    toast.error(NOT_SENT);
+    return { success: false, statusCode: 0, message: NOT_SENT };
   }
 
   function updateEmailSettings(
@@ -418,7 +451,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }>,
   ) {
     setEmailSettings((prev) => ({ ...prev, ...patch }));
-    toast.success("Email notification preferences updated");
+    toast.success("Saved on this device. Email sending is not connected yet");
   }
 
   const value: NotificationContextValue = {

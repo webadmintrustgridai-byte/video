@@ -786,9 +786,9 @@ const RECORD_TABLES = {
       "id", "facility_id", "name", "company_name", "category", "description", "status",
       "contact_name", "contact_email", "contact_phone", "country", "state", "city", "address",
       "latitude", "longitude", "location_type", "locations", "video_sources", "created_at", "updated_at",
-      "visitor_parking",
+      "visitor_parking", "rules",
     ],
-    json: ["locations", "video_sources"],
+    json: ["locations", "video_sources", "rules"],
     numbers: ["latitude", "longitude", "visitor_parking"],
   },
   crowd_zones: {
@@ -811,9 +811,9 @@ const RECORD_TABLES = {
       "kyc_id_last4", "kyc_consent_at", "kyc_reviewed_by", "kyc_reviewed_at", "kyc_note", "created_at",
       "version", "visitor_type",
       "host_approval", // Not used any more. Kept so the columns after it stay in place
-      "leave_at", "parking", "arrived_at", "parking_slot",
+      "leave_at", "parking", "arrived_at", "parking_slot", "extra",
     ],
-    json: [],
+    json: ["extra"],
     numbers: ["version", "parking_slot"],
   },
   registrations: {
@@ -825,9 +825,9 @@ const RECORD_TABLES = {
       "pending", "review_note", "reviewed_by", "reviewed_at", "last_seen_at", "created_at",
       "updated_at", "version", "visitor_type",
       "host_code_hash", "host_emailed", // Not used any more, kept for the same reason
-      "email", "leave_at", "parking", "id_type",
+      "email", "leave_at", "parking", "id_type", "extra",
     ],
-    json: ["pending"],
+    json: ["pending", "extra"],
     numbers: ["version"],
   },
 };
@@ -922,6 +922,7 @@ function checkFacility_(row, all) {
   if (!String(row.name || "").trim()) throw new Error("Enter a location name");
   const places = Number(row.visitor_parking || 0);
   if (places !== Math.floor(places) || places < 0 || places > 500) throw new Error("Enter 0 to 500 parking places");
+  checkSize_(row.rules, "The rules of this site are too long");
   all.forEach(function (other) {
     if (other.id !== row.id && (sameText_(other.facility_id, row.facility_id) || sameText_(other.name, row.name))) {
       throw new Error("A location with this ID or name already exists");
@@ -940,6 +941,152 @@ function checkZone_(row, all) {
 
 function checkReading_(row) {
   if (!(Number(row.people) >= 0) || row.source !== "manual") throw new Error("Enter a people count");
+}
+
+/** One cell of a sheet holds 50,000 characters. */
+function checkSize_(value, message) {
+  if (JSON.stringify(value || {}).length > 40000) throw new Error(message);
+}
+
+/** The rules a site saved on the Site Rules screen, or an empty object. */
+function siteRules_(facilityId) {
+  const site = readRecords_(RECORD_TABLES.manufacturing_facilities).find(function (f) { return f.id === facilityId; });
+  return (site && site.rules) || {};
+}
+
+/** Without staff sign-in the script cannot tell people apart, so the app decides. */
+function mayDecide_() {
+  return !currentStaff || currentStaff.role !== "security_operator";
+}
+
+/** not_needed, waiting, approved or refused. */
+function visitApproval_(extra) {
+  const steps = (extra && extra.approvals) || [];
+  if (steps.length === 0) return "not_needed";
+  if (steps.some(function (s) { return s.status === "refused"; })) return "refused";
+  return steps.every(function (s) { return s.status === "approved"; }) ? "approved" : "waiting";
+}
+
+/** A visit that still needs answers starts with every step waiting. */
+function firstSteps_(rules) {
+  const steps = rules.approvals || [];
+  if (steps.length === 0) return {};
+  return {
+    approvals: steps.map(function (step) { return { step: step, status: "waiting", by: "", at: null, note: "" }; }),
+  };
+}
+
+/** The answers to each approval step, with the officer and the time of this script. */
+function stampApprovals_(before, after, now) {
+  return before.map(function (old) {
+    const answer = (after || []).find(function (s) { return s.step === old.step; });
+    if (!answer || answer.status === old.status) return old;
+    if (old.status !== "waiting" || ["approved", "refused"].indexOf(answer.status) === -1) throw new Error("There is nothing to approve");
+    // A guard may write down what the host said. The rest needs a supervisor.
+    if (old.step !== "host" && !mayDecide_()) throw new Error("Only a supervisor can approve this");
+    const note = String(answer.note || "").trim().slice(0, 200);
+    if (answer.status === "refused" && !note) throw new Error("Enter a reason");
+    return {
+      step: old.step, status: answer.status, at: now, note: note,
+      by: currentStaff ? currentStaff.full_name : String(answer.by || ""),
+    };
+  });
+}
+
+/** What was declared stays on the list, and only a supervisor may allow or refuse an item. */
+function checkEquipment_(before, after, rules, now) {
+  const byId = function (list, id) { return list.find(function (e) { return e.id === id; }); };
+  const kept = before.map(function (old) {
+    const item = byId(after, old.id);
+    if (!item) throw new Error("Equipment cannot be taken off the list");
+    if (item.clearance !== old.clearance) {
+      if (old.clearance !== "waiting" || ["approved", "refused"].indexOf(item.clearance) === -1) throw new Error("There is nothing to approve");
+      if (!mayDecide_()) throw new Error("Only a supervisor can approve this");
+    }
+    const step = old.status + ">" + item.status;
+    const moved = item.status !== old.status;
+    if (moved && ["declared>inside", "inside>returned", "inside>missing", "missing>returned"].indexOf(step) === -1) {
+      throw new Error("This item cannot be changed that way");
+    }
+    return Object.assign({}, old, {
+      clearance: item.clearance, status: item.status,
+      inAt: step === "declared>inside" ? now : old.inAt,
+      outAt: moved && item.status === "returned" ? now : old.outAt,
+    });
+  });
+  // Items found at the gate.
+  const found = after.filter(function (e) { return !byId(before, e.id); }).map(function (e) {
+    const count = Math.floor(Number(e.quantity));
+    if (!e.id || !e.kind || !(count >= 1 && count <= 999)) throw new Error("Enter the kind of equipment and how many");
+    return {
+      id: String(e.id).slice(0, 60), kind: String(e.kind).slice(0, 60), detail: String(e.detail || "").slice(0, 120),
+      serial: String(e.serial || "").slice(0, 60), quantity: count, reason: String(e.reason || "").slice(0, 120),
+      undeclared: true,
+      clearance: (rules.equipmentApproval || []).indexOf(e.kind) !== -1 ? "waiting" : "not_needed",
+      status: e.status === "inside" ? "inside" : "declared", inAt: e.status === "inside" ? now : null, outAt: null,
+    };
+  });
+  if (kept.length + found.length > 40) throw new Error("Too many items for one visit");
+  return kept.concat(found);
+}
+
+/** What the person said about themselves. Staff cannot change it. */
+const OWN_ANSWERS = [
+  "category", "gender", "bornOn", "emergencyName", "emergencyPhone", "institution", "safetyAgreedAt", "hasPhoto", "approvals",
+];
+
+function staffExtra_(before, after, facilityId, now) {
+  const old = before || {};
+  const next = Object.assign({}, after || {});
+  if (JSON.stringify(old) === JSON.stringify(next)) return old;
+  OWN_ANSWERS.forEach(function (key) {
+    if (old[key] === undefined) delete next[key];
+    else next[key] = old[key];
+  });
+  if (old.approvals) next.approvals = stampApprovals_(old.approvals, (after || {}).approvals, now);
+  if (JSON.stringify(next.zones || []) !== JSON.stringify(old.zones || []) && !mayDecide_()) {
+    throw new Error("Only a supervisor can change the areas on a pass");
+  }
+  if (old.equipment || next.equipment) {
+    next.equipment = checkEquipment_(old.equipment || [], next.equipment || [], siteRules_(facilityId), now);
+  }
+  checkSize_(next, "Too many details for one visit");
+  return next;
+}
+
+/**
+ * Why this person may not come in now, or null. The app shows the same reasons. Permits are not in
+ * the sheet, so only the app checks those.
+ */
+function gateBlock_(visit, all) {
+  const rules = siteRules_(visit.facility_id);
+  const extra = visit.extra || {};
+  const state = visitApproval_(extra);
+  if (state === "waiting") return "This visit is waiting for approval";
+  if (state === "refused") return "This visit was not approved";
+  if (visit.leave_at && Date.parse(visit.leave_at) < Date.now()) return "The pass has expired";
+  if ((extra.equipment || []).some(function (e) { return e.clearance === "waiting"; })) return "Equipment is waiting for approval";
+  if (rules.maxInside && all.filter(function (v) {
+    return v.status === "inside" && v.facility_id === visit.facility_id;
+  }).length >= rules.maxInside) return "This site is full";
+  const law = rules.compliance || {};
+  // Nothing is enforced until someone confirmed that it is right for this site.
+  if (!law.confirmedBy) return null;
+  if (law.minAge && extra.bornOn) {
+    const today = today_();
+    const years = Number(today.slice(0, 4)) - Number(extra.bornOn.slice(0, 4)) - (today.slice(5) < extra.bornOn.slice(5) ? 1 : 0);
+    if (years < law.minAge) return "This person is younger than the minimum age of this site";
+  }
+  const time = indiaTime_(new Date().toISOString());
+  if (extra.category === "contractor" && law.contractorHours && (time < law.contractorHours.from || time >= law.contractorHours.to)) {
+    return "Contractors may not work at this time";
+  }
+  return null;
+}
+
+/** 13:30 in India. */
+function indiaTime_(iso) {
+  return new Date(Date.parse(iso) + 5.5 * 3600000).toISOString().slice(11, 16);
 }
 
 function checkVisitorDetails_(row, all) {
@@ -974,12 +1121,19 @@ function checkVisitorChange_(before, after, all) {
   after.arrived_at = before.arrived_at || (after.arrived_at && before.status === "expected" ? now : null);
   after.check_in_at = before.check_in_at;
   after.check_out_at = before.check_out_at;
+  after.extra = staffExtra_(before.extra, after.extra, before.facility_id, now);
 
   if (after.status !== before.status) {
     const step = before.status + ">" + after.status;
     if (step === "expected>inside") {
       if (after.kyc_status === "rejected") throw new Error("The ID was rejected. Check it again before check-in");
       if (onWatchlist_(after.vehicle_number)) throw new Error("This vehicle is on the watchlist");
+      const stopped = gateBlock_(after, all);
+      if (stopped) throw new Error(stopped);
+      // What they declared comes in with them, except what was refused.
+      (after.extra.equipment || []).forEach(function (e, i, items) {
+        if (e.status === "declared" && e.clearance !== "refused") items[i] = Object.assign({}, e, { status: "inside", inAt: now });
+      });
       after.check_in_at = now;
       after.arrived_at = after.arrived_at || now;
       after.parking_slot = freeParking_(after, all);
@@ -1071,6 +1225,11 @@ function handleAddRecords_(name, rows) {
         row.version = 1;
         row.arrived_at = null;
         row.parking_slot = null;
+        if (row.extra) {
+          delete row.extra.approvals;
+          if (!mayDecide_()) delete row.extra.zones;
+          checkSize_(row.extra, "Too many details for one visit");
+        }
       }
       known[row.id] = true;
       all.push(row);
@@ -1151,13 +1310,20 @@ const MAX_PER_HOUR = 200;
 const MAX_WAITING = 300;
 const VISITOR_TYPES = [
   "Guest", "Vendor", "Delivery", "Interview candidate", "VIP", "Government official", "Service engineer",
+  "Business Meeting", "Personal Visit", "Industrial Visit", "Vendor / Supplier Visit", "Contractor Visit",
+  "Maintenance and Service", "Audit and Inspection", "Government Official Visit", "Student / Institutional Visit",
+  "Apprentice / Training Visit", "Interview", "Material Delivery", "Emergency Visit", "Other",
+];
+const EQUIPMENT_KINDS = [
+  "Laptop", "Mobile phone", "Camera", "USB / storage device", "Testing equipment", "Maintenance tools",
+  "Industrial equipment", "Other materials",
 ];
 /** The document a visitor will show at the gate. Its number is never asked for. */
 const ID_TYPES = ["Aadhaar", "Driving licence", "Passport", "Voter ID", "PAN card", "Company ID"];
 const MAX_STAY_DAYS = 30;
 const PERSON_TYPES = ["visitor", "contractor", "employee"];
 const GATE_VEHICLE_TYPES = [
-  "Car", "SUV", "Truck", "Bus", "Motorcycle", "Van", "Auto Rickshaw", "Commercial", "Other",
+  "Car", "SUV", "Truck", "Bus", "Motorcycle", "Van", "Auto Rickshaw", "Commercial", "Ambulance", "Fire vehicle", "Other",
 ];
 /** What a person may enter. Everything else in the row is set by this script. */
 const REGISTRATION_FIELDS = [
@@ -1220,12 +1386,104 @@ function linkLocation_(code) {
   return site;
 }
 
+/** What the public form may know about a site. Phone numbers of staff are left out. */
+function formOf_(site) {
+  const rules = site.rules || {};
+  if (Object.keys(rules).length === 0) return null;
+  return {
+    // Photos are not kept in the sheet.
+    form: Object.assign({}, rules.form, { photo: false }),
+    hours: rules.hours || null, departments: rules.departments || [],
+    hosts: (rules.hosts || []).map(function (h) { return { name: h.name, department: h.department }; }),
+    needsApproval: (rules.approvals || []).length > 0,
+    needsInstitution: Boolean(rules.compliance && rules.compliance.needsInstitution),
+  };
+}
+
+/** Other sites of the same organization that chose to be on the list. */
+function listedSites_(site) {
+  return readRecords_(RECORD_TABLES.manufacturing_facilities).filter(function (f) {
+    return f.id !== site.id && f.status === "ACTIVE" && f.company_name === site.company_name &&
+      Boolean(f.rules && f.rules.form && f.rules.form.listed);
+  });
+}
+
 function handleRegistrationSite_(input) {
-  return jsonResponse_({ ok: true, data: { site: linkLocation_(input.link).name } });
+  const site = linkLocation_(input.link);
+  return jsonResponse_({
+    ok: true,
+    data: {
+      site: site.name, id: site.id, organization: site.company_name || "", form: formOf_(site),
+      sites: listedSites_(site).map(function (f) {
+        return { id: f.id, site: f.name, organization: f.company_name || "", form: formOf_(f) };
+      }),
+    },
+  });
+}
+
+/** The other details of a visit: only the known fields, each checked. */
+function registrationExtra_(type, typed, rules, visitType) {
+  const input = typed && typeof typed === "object" ? typed : {};
+  const form = rules.form || {};
+  const law = rules.compliance || {};
+  const e = { category: type };
+  ["department", "gender", "bornOn", "emergencyName", "emergencyPhone", "institution", "mealAt"].forEach(function (key) {
+    const text = String(input[key] || "").trim().slice(0, 80);
+    if (text) e[key] = text;
+  });
+  if (e.gender && ["Female", "Male", "Other", "Prefer not to say"].indexOf(e.gender) === -1) throw new Error("Choose from the list");
+  if (e.bornOn && (!/^\d{4}-\d{2}-\d{2}$/.test(e.bornOn) || isNaN(Date.parse(e.bornOn)) || e.bornOn > today_() || e.bornOn < "1900-01-01")) {
+    throw new Error("Check the date of birth");
+  }
+  if (e.emergencyPhone) {
+    e.emergencyPhone = e.emergencyPhone.replace(/[\s-]/g, "").replace(/^\+?91(?=\d{10}$)/, "");
+    if (!/^[6-9]\d{9}$/.test(e.emergencyPhone)) throw new Error("Enter a 10-digit emergency number");
+  }
+  if (e.mealAt && !/^([01]\d|2[0-3]):[0-5]\d$/.test(e.mealAt)) throw new Error("Check the meal time");
+  const meals = {};
+  ["breakfast", "lunch", "dinner", "refreshments"].forEach(function (meal) {
+    const count = Number((input.meals || {})[meal]);
+    if (!(count > 0)) return;
+    if (count !== Math.floor(count) || count > 20) throw new Error("Ask for 20 meals at most");
+    meals[meal] = count;
+  });
+  if (Object.keys(meals).length > 0) e.meals = meals;
+  const items = Array.isArray(input.equipment) ? input.equipment : [];
+  if (items.length > 20) throw new Error("List 20 items at most");
+  if (items.length > 0) {
+    e.equipment = items.map(function (item) {
+      const count = Number(item.quantity);
+      if (EQUIPMENT_KINDS.indexOf(item.kind) === -1) throw new Error("Choose the kind of equipment");
+      if (count !== Math.floor(count) || !(count >= 1 && count <= 999)) throw new Error("Enter how many items");
+      const text = function (key, size) { return String(item[key] || "").trim().slice(0, size); };
+      return {
+        id: Utilities.getUuid(), kind: item.kind, detail: text("detail", 120), serial: text("serial", 60),
+        quantity: count, reason: text("reason", 120),
+        clearance: (rules.equipmentApproval || []).indexOf(item.kind) !== -1 ? "waiting" : "not_needed",
+        status: "declared", inAt: null, outAt: null,
+      };
+    });
+  }
+
+  if (form.emergencyContact && !(e.emergencyName && e.emergencyPhone)) throw new Error("Enter an emergency contact");
+  if (form.gender && !e.gender) throw new Error("Choose a gender, or Prefer not to say");
+  if (form.birthDate && !e.bornOn) throw new Error("Enter the date of birth");
+  if (law.needsInstitution && !e.institution &&
+      ["Student / Institutional Visit", "Apprentice / Training Visit"].indexOf(visitType) !== -1) {
+    throw new Error("Enter the school, college or training body");
+  }
+  if (form.safetyText) {
+    if (input.safety !== true) throw new Error("Agree to the safety rules first");
+    e.safetyAgreedAt = new Date().toISOString();
+  }
+  // A site that does not need these must not keep them.
+  if (!form.gender) delete e.gender;
+  if (!form.birthDate) delete e.bornOn;
+  return e;
 }
 
 /** Takes only the known fields, tidies them, and checks them for this kind of person. */
-function registrationDetails_(type, input) {
+function registrationDetails_(type, input, rules) {
   if (PERSON_TYPES.indexOf(type) === -1) throw new Error("Choose Visitor, Contractor or Employee");
   const d = {};
   REGISTRATION_FIELDS.forEach(function (key) {
@@ -1242,14 +1500,17 @@ function registrationDetails_(type, input) {
     need("host", "Enter who you are meeting");
     need("purpose", "Enter the purpose");
   }
-  if (d.vehicle_number || type !== "visitor") {
+  if (d.vehicle_number || type === "employee") {
     if (!/^([A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$/.test(d.vehicle_number || "")) {
       throw new Error("Check the vehicle number, for example TN 01 AB 1234");
     }
   }
+  if (!d.vehicle_number) drop(["vehicle_type", "licence_last4", "licence_valid_until"]);
   if (d.vehicle_type && GATE_VEHICLE_TYPES.indexOf(d.vehicle_type) === -1) throw new Error("Choose the vehicle type");
 
-  if (type === "visitor") {
+  // An older copy of the app sends no `extra`, and asks contractors for no visit time.
+  const isNewForm = Boolean(input && input.extra);
+  if (type === "visitor" || (type === "contractor" && d.visit_at)) {
     d.visitor_type = d.visitor_type || "Guest";
     if (VISITOR_TYPES.indexOf(d.visitor_type) === -1) throw new Error("Choose the type of visitor");
     const at = Date.parse(d.visit_at || "");
@@ -1257,6 +1518,14 @@ function registrationDetails_(type, input) {
       throw new Error("Choose a visit time within the next " + KEEP_DAYS + " days");
     }
     d.visit_at = new Date(at).toISOString();
+    if (rules.hours && d.visitor_type !== "Emergency Visit") {
+      const weekday = new Date(at + 5.5 * 3600000).getUTCDay() || 7;
+      const time = indiaTime_(d.visit_at);
+      if (rules.hours.days.indexOf(weekday) === -1 || time < rules.hours.from || time >= rules.hours.to) {
+        throw new Error("Visits are possible from " + rules.hours.from + " to " + rules.hours.to + ". Choose another time");
+      }
+    }
+    if (isNewForm && rules.form && rules.form.email && !d.email) throw new Error("Enter your email address");
     // These may be missing: an older copy of the visitor app does not ask for them.
     if (d.email && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(d.email)) throw new Error("Check the email address");
     if (d.id_type && ID_TYPES.indexOf(d.id_type) === -1) throw new Error("Choose the ID you will bring");
@@ -1267,25 +1536,33 @@ function registrationDetails_(type, input) {
       if (leave > at + MAX_STAY_DAYS * 86400000) throw new Error("A visit can be " + MAX_STAY_DAYS + " days at most");
       d.leave_at = new Date(leave).toISOString();
     }
+  }
+  if (type !== "employee" && (isNewForm || Object.keys(rules).length > 0)) {
+    d.extra = registrationExtra_(type, input && input.extra, rules, d.visitor_type);
+  }
+  if (type === "visitor") {
+    if (isNewForm) need("company", "Enter your company");
     drop(["department", "employee_number", "licence_last4", "licence_valid_until", "work_from", "work_until"]);
     return d;
   }
 
-  drop(["visitor_type", "email", "leave_at", "parking", "id_type"]);
-  need("vehicle_type", "Choose the vehicle type");
-  // Four characters exactly, so a full licence number can never be stored.
-  if (!/^[A-Z0-9]{4}$/.test(d.licence_last4 || "")) throw new Error("Enter only the last 4 characters of the driving licence");
-  if (!isDay(d.licence_valid_until)) throw new Error("Enter the date your driving licence is valid until");
-  if (d.licence_valid_until < today_()) throw new Error("This driving licence has expired");
+  if (type === "employee" || !d.visit_at) drop(["visit_at", "visitor_type", "email", "leave_at", "parking", "id_type"]);
+  if (d.vehicle_number) {
+    need("vehicle_type", "Choose the vehicle type");
+    // Four characters exactly, so a full licence number can never be stored.
+    if (!/^[A-Z0-9]{4}$/.test(d.licence_last4 || "")) throw new Error("Enter only the last 4 characters of the driving licence");
+    if (!isDay(d.licence_valid_until)) throw new Error("Enter the date your driving licence is valid until");
+    if (d.licence_valid_until < today_()) throw new Error("This driving licence has expired");
+  }
   if (type === "contractor") {
     need("company", "Enter your company");
     if (!isDay(d.work_from) || !isDay(d.work_until)) throw new Error("Enter when the work starts and ends");
     if (d.work_until < d.work_from || d.work_until < today_()) throw new Error("Check the work dates");
-    if (d.licence_valid_until < d.work_from) throw new Error("This driving licence expires before the work starts");
-    drop(["department", "employee_number", "visit_at"]);
+    if (d.licence_valid_until && d.licence_valid_until < d.work_from) throw new Error("This driving licence expires before the work starts");
+    drop(["department", "employee_number"]);
   } else {
     need("department", "Enter your department");
-    drop(["company", "host", "purpose", "visit_at", "work_from", "work_until"]);
+    drop(["company", "host", "purpose", "work_from", "work_until"]);
   }
   return d;
 }
@@ -1299,29 +1576,47 @@ function visitFrom_(reg, id) {
     expected_at: reg.visit_at || new Date().toISOString(),
     kyc_status: "not_started", created_at: new Date().toISOString(), version: 1,
     visitor_type: reg.visitor_type, leave_at: reg.leave_at || null, parking: reg.parking || null,
+    extra: reg.extra || null,
   };
 }
 
+/** What the visitor may know about the visit: also if it waits for approval or is over. */
+function visitStatus_(visit) {
+  if (visit.status !== "expected") return visit.status;
+  const state = visitApproval_(visit.extra);
+  if (state === "waiting" || state === "refused") return state;
+  const end = visit.leave_at ? Date.parse(visit.leave_at) : Date.parse(visit.expected_at) + 8 * 3600000;
+  return end < Date.now() ? "expired" : "expected";
+}
+
 /** What the person sees of their own registration. */
-function ownRegistration_(reg, status) {
+function ownRegistration_(reg, visit) {
   const mine = {
     person_type: reg.person_type, phone: reg.phone, pass_number: reg.pass_number,
-    status: status || reg.status, change_waiting: Boolean(reg.pending), note: reg.review_note,
+    status: visit ? visitStatus_(visit) : reg.person_type === "visitor" ? "expired" : reg.status,
+    change_waiting: Boolean(reg.pending), note: reg.review_note,
+    extra: visit ? visit.extra : (reg.pending || reg).extra,
   };
   REGISTRATION_FIELDS.forEach(function (key) { mine[key] = (reg.pending || reg)[key]; });
   const site = readRecords_(RECORD_TABLES.manufacturing_facilities)
     .find(function (f) { return f.id === reg.facility_id; });
   mine.site = site ? site.name : "";
+  mine.form = site ? formOf_(site) : null;
   return mine;
 }
 
 function handleRegister_(input) {
-  const site = linkLocation_(input.link);
+  const linked = linkLocation_(input.link);
+  const site = !input.site || input.site === linked.id
+    ? linked
+    : listedSites_(linked).find(function (f) { return f.id === input.site; });
+  if (!site) throw new Error("This site cannot be chosen");
+  const rules = site.rules || {};
   const person = input.person || {};
   const type = String(input.type || "");
   const phone = String(person.phone || "").replace(/[\s-]/g, "").replace(/^\+?91(?=\d{10}$)/, "");
   if (!/^[6-9]\d{9}$/.test(phone)) throw new Error("Enter a 10-digit mobile number");
-  const details = registrationDetails_(type, person);
+  const details = registrationDetails_(type, person, rules);
   if (input.consent !== true) throw new Error("Tick the box to agree first");
   if (triedTooOften_("reg-all", MAX_PER_HOUR, 3600) || triedTooOften_("reg-" + phone, 5, 3600)) {
     throw new Error("Too many registrations just now. Try again in an hour");
@@ -1352,6 +1647,7 @@ function handleRegister_(input) {
       });
       checkVisitorDetails_(visitFrom_(reg, reg.id), visits);
       visit = visitFrom_(reg, reg.id);
+      if (visit.extra) visit.extra = Object.assign({}, visit.extra, firstSteps_(rules));
       writeRecords_(recordSheet_(RECORD_TABLES.visitors), RECORD_TABLES.visitors, visits.length + 2, [visit]);
     } else {
       const open = all.some(function (r) {
@@ -1363,7 +1659,7 @@ function handleRegister_(input) {
       }
     }
     writeRecords_(recordSheet_(table), table, all.length + 2, [reg]);
-    return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit ? visit.status : "waiting") });
+    return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit) });
   });
 }
 
@@ -1387,7 +1683,7 @@ function handleMyRegistration_(input) {
   const reg = all[findMine_(input, all)];
   const visit = reg.person_type === "visitor" &&
     readRecords_(RECORD_TABLES.visitors).find(function (v) { return v.id === reg.id; });
-  return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit ? visit.status : reg.status) });
+  return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit) });
 }
 
 function handleChangeMyRegistration_(input) {
@@ -1397,7 +1693,8 @@ function handleChangeMyRegistration_(input) {
     const index = findMine_(input, all);
     const reg = all[index];
     if (triedTooOften_("change-" + reg.id, 10, 3600)) throw new Error("Too many changes just now. Try again in an hour");
-    const details = registrationDetails_(reg.person_type, input.person);
+    const rules = siteRules_(reg.facility_id);
+    const details = registrationDetails_(reg.person_type, input.person, rules);
     let visit = null;
 
     if (reg.person_type === "visitor") {
@@ -1410,6 +1707,8 @@ function handleChangeMyRegistration_(input) {
       ["name", "company", "purpose", "host", "vehicle_number", "expected_at", "visitor_type", "leave_at", "parking"].forEach(function (key) {
         visits[at][key] = fresh[key];
       });
+      // A changed visit is approved again.
+      if (fresh.extra) visits[at].extra = Object.assign({}, fresh.extra, firstSteps_(rules));
       visits[at].version += 1;
       writeRecords_(recordSheet_(RECORD_TABLES.visitors), RECORD_TABLES.visitors, at + 2, [visits[at]]);
     } else if (reg.status === "approved") {
@@ -1421,7 +1720,7 @@ function handleChangeMyRegistration_(input) {
     reg.version += 1;
     reg.updated_at = new Date().toISOString();
     writeRecords_(recordSheet_(table), table, index + 2, [reg]);
-    return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit ? visit.status : reg.status) });
+    return jsonResponse_({ ok: true, data: ownRegistration_(reg, visit) });
   });
 }
 
@@ -1480,12 +1779,22 @@ function handleReviewRegistration_(input) {
       const next = Object.assign({}, reg, reg.pending || {});
       if (onWatchlist_(next.vehicle_number)) throw new Error("This vehicle is on the watchlist");
       const other = all.find(function (r) {
-        return r.id !== reg.id && r.person_type !== "visitor" && r.status === "approved" &&
-          r.vehicle_number === next.vehicle_number;
+        return Boolean(next.vehicle_number) && r.id !== reg.id && r.person_type !== "visitor" &&
+          r.status === "approved" && r.vehicle_number === next.vehicle_number;
       });
       if (other) throw new Error("This vehicle is already registered to " + other.name);
-      saveGateVehicle_(next);
-      Object.assign(reg, reg.pending || {}, { status: "approved" });
+      if (Array.isArray(input.zones)) next.extra = Object.assign({}, next.extra, { zones: input.zones });
+      if (next.extra && next.extra.equipment) {
+        // Approving the contractor also approves what they said they bring.
+        next.extra = Object.assign({}, next.extra, {
+          equipment: next.extra.equipment.map(function (e) {
+            return e.clearance === "waiting" ? Object.assign({}, e, { clearance: "approved" }) : e;
+          }),
+        });
+      }
+      if (next.vehicle_number) saveGateVehicle_(next);
+      else handleDeleteVehicle_(gateVehicleId_(reg)); // They came by vehicle before
+      Object.assign(reg, reg.pending || {}, { status: "approved", extra: next.extra || null });
     } else {
       if (!note) throw new Error("Enter a reason");
       // Saying no to a change keeps what was approved before.
@@ -1560,6 +1869,12 @@ function handleGateRegistration_(input) {
     const visits = readRecords_(RECORD_TABLES.visitors);
     const before = visitFrom_(reg, REGISTRATION_ID + Utilities.getUuid());
     const now = new Date().toISOString();
+    before.expected_at = now;
+    // As long as they asked for, counted from now.
+    before.leave_at = reg.visit_at && reg.leave_at
+      ? new Date(Date.now() + Date.parse(reg.leave_at) - Date.parse(reg.visit_at)).toISOString()
+      : null;
+    before.extra = reg.extra || { category: reg.person_type };
     checkVisitorDetails_(before, visits);
     const after = Object.assign({}, before);
     if (input.enter === true) {
@@ -1567,11 +1882,12 @@ function handleGateRegistration_(input) {
       if (reg.status !== "approved") throw new Error("This vehicle is not approved yet");
       if (reg.work_from && reg.work_from > today) throw new Error("The work has not started yet");
       if (reg.work_until && reg.work_until < today) throw new Error("The work period has ended");
-      if (reg.licence_valid_until < today) throw new Error("The driving licence has expired");
-      if (input.licence_seen !== true) throw new Error("Check the driving licence first");
+      if (reg.licence_valid_until && reg.licence_valid_until < today) throw new Error("The driving licence has expired");
+      if (input.licence_seen !== true) throw new Error("Check the driving licence or ID first");
       after.status = "inside";
       checkVisitorChange_(before, after, visits); // Also stops a vehicle on the watchlist
-      Object.assign(after, {
+      // Without a vehicle there is no licence. The ID is written down on the ID check screen.
+      if (reg.licence_last4) Object.assign(after, {
         kyc_status: "id_seen", kyc_id_type: "Driving licence", kyc_id_last4: reg.licence_last4,
         kyc_consent_at: reg.consent_at, kyc_reviewed_by: currentStaff.full_name, kyc_reviewed_at: now,
       });
@@ -2016,19 +2332,26 @@ function ensureSheet_(ss, sheetName, headers) {
   return sheet;
 }
 
+function sanitizeFormulaCell_(val) {
+  if (typeof val !== "string") return val;
+  if (/^[=+\-@\t\r]/.test(val)) return "'" + val;
+  return val;
+}
+
 function upsertRowByColumn_(sheet, colIndex, matchValue, newRowData) {
+  const safeRow = newRowData.map(sanitizeFormulaCell_);
   const lastRow = sheet.getLastRow();
   if (lastRow > 1) {
     const values = sheet.getRange(2, colIndex, lastRow - 1, 1).getValues();
     const strMatch = String(matchValue).trim().toLowerCase();
     for (let i = 0; i < values.length; i++) {
       if (String(values[i][0]).trim().toLowerCase() === strMatch) {
-        sheet.getRange(i + 2, 1, 1, newRowData.length).setValues([newRowData]);
+        sheet.getRange(i + 2, 1, 1, safeRow.length).setValues([safeRow]);
         return;
       }
     }
   }
-  sheet.appendRow(newRowData);
+  sheet.appendRow(safeRow);
 }
 
 function deleteRowByColumn_(sheet, colIndex, matchValue) {

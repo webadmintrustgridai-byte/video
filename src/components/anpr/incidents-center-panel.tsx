@@ -68,16 +68,7 @@ export function RecordingsLibraryPanel({
     <div className="space-y-4">
       <section className="ops-glass-card rounded-xl border border-border/80 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
-              <Film className="size-5 text-primary" />
-              Video Recordings &amp; Evidence Vault
-            </h1>
-            <p className="text-xs text-muted-foreground mt-1">
-              Unified CCTV recordings, Mobile Field Capture PWA clips, and ANPR photo evidence
-              linked to Vehicles, Gates &amp; Incidents
-            </p>
-          </div>
+          <p className="text-sm font-medium">Recording on each camera</p>
           <div className="flex flex-wrap gap-1.5">
             {cameras.map((cam) => {
               const recOn = Boolean(recordingCameraIds[cam.cameraId]);

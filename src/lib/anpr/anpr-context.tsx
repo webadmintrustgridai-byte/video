@@ -34,6 +34,7 @@ import {
   uploadSnapshotToSupabase,
   type SupabaseConfig,
 } from "./supabase-client";
+import { BY_ID, isShared, useSharedList } from "./use-shared-list";
 
 export interface ANPRContextValue {
   detections: DetectionRecord[];
@@ -107,7 +108,7 @@ function createInitialDetections(): DetectionRecord[] {
       detectionTimestamp: t1,
       verificationStatus: "verified",
       processingStatus: "completed",
-      source: "real_ai",
+      source: "simulated",
       vehicleBBox: { x: 0.22, y: 0.28, width: 0.56, height: 0.58 },
       plateBBox: { x: 0.38, y: 0.68, width: 0.24, height: 0.12 },
       formatType: "standard",
@@ -132,7 +133,7 @@ function createInitialDetections(): DetectionRecord[] {
       detectionTimestamp: t2,
       verificationStatus: "verified",
       processingStatus: "completed",
-      source: "real_ai",
+      source: "simulated",
       vehicleBBox: { x: 0.2, y: 0.25, width: 0.6, height: 0.6 },
       plateBBox: { x: 0.4, y: 0.65, width: 0.22, height: 0.11 },
       formatType: "standard",
@@ -157,7 +158,7 @@ function createInitialDetections(): DetectionRecord[] {
       detectionTimestamp: t3,
       verificationStatus: "review_recommended",
       processingStatus: "completed",
-      source: "real_ai",
+      source: "simulated",
       vehicleBBox: { x: 0.25, y: 0.3, width: 0.5, height: 0.55 },
       plateBBox: { x: 0.42, y: 0.7, width: 0.2, height: 0.1 },
       formatType: "standard",
@@ -182,7 +183,7 @@ function createInitialDetections(): DetectionRecord[] {
       detectionTimestamp: t4,
       verificationStatus: "verified",
       processingStatus: "completed",
-      source: "real_ai",
+      source: "simulated",
       vehicleBBox: { x: 0.3, y: 0.35, width: 0.4, height: 0.5 },
       plateBBox: { x: 0.44, y: 0.72, width: 0.16, height: 0.08 },
       formatType: "standard",
@@ -207,7 +208,7 @@ function createInitialDetections(): DetectionRecord[] {
       detectionTimestamp: t5,
       verificationStatus: "manual_verification_required",
       processingStatus: "completed",
-      source: "real_ai",
+      source: "simulated",
       vehicleBBox: { x: 0.2, y: 0.2, width: 0.6, height: 0.65 },
       plateBBox: { x: 0.4, y: 0.75, width: 0.22, height: 0.12 },
       formatType: "standard",
@@ -218,10 +219,19 @@ function createInitialDetections(): DetectionRecord[] {
   ];
 }
 
+/** Read by the camera software on this computer, not received from another one. */
+const madeHere = new Set<string>();
+/**
+ * Each detection becomes one movement. With a shared database every open screen receives it, so
+ * only the computer that read the plate may record the movement.
+ */
+export const recordsMovementOf = (detectionId: string) => !isShared() || madeHere.has(detectionId);
+
 export function ANPRProvider({ children }: { children: ReactNode }) {
   const { cameras } = useCameraPlatform();
 
   const [detections, setDetections] = useState<DetectionRecord[]>(() => {
+    if (isShared()) return [];
     if (typeof window !== "undefined") {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEYS.DETECTIONS);
@@ -231,6 +241,12 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
       }
     }
     return createInitialDetections();
+  });
+  useSharedList("detections", detections, setDetections, {
+    ...BY_ID,
+    cap: 200,
+    limit: 200,
+    quiet: true,
   });
 
   const [pipelineConfig, setPipelineConfig] = useState<PipelineConfig>(() => {
@@ -254,7 +270,7 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
 
   // Persist detections
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || isShared()) return;
     try {
       window.localStorage.setItem(
         STORAGE_KEYS.DETECTIONS,
@@ -277,6 +293,7 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
 
   const handleNewDetectionRecord = useCallback(
     async (record: DetectionRecord) => {
+      madeHere.add(record.id);
       // Deduplicate if already present by id
       setDetections((prev) => {
         if (prev.some((d) => d.id === record.id)) return prev;
@@ -288,7 +305,7 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
       }
 
       // Upload snapshots to Supabase storage bucket if configured
-      if (pipelineConfig.saveSnapshotsToSupabase && supabaseClient) {
+      if (pipelineConfig.saveSnapshotsToSupabase && supabaseClient && !isShared()) {
         try {
           const [vUrl, pUrl] = await Promise.all([
             uploadSnapshotToSupabase(
@@ -312,7 +329,7 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
       }
 
       // Persist to Supabase detections table if connected
-      if (supabaseClient) {
+      if (supabaseClient && !isShared()) {
         void insertDetectionToSupabase(record, supabaseClient);
       }
 
@@ -353,7 +370,7 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
 
   // Realtime Supabase Subscription
   useEffect(() => {
-    if (!supabaseClient) return;
+    if (!supabaseClient || isShared()) return;
     const channel = subscribeToDetectionsRealtime(supabaseClient, (record) => {
       setDetections((prev) => {
         if (prev.some((d) => d.id === record.id)) return prev;
@@ -382,6 +399,8 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
       if (!queueRef.current) return false;
       const camera = cameras.find((c) => c.id === cameraRecordId);
       if (!camera || !camera.enabled) return false;
+      // Sample readings must never reach a real database, where they could raise alerts.
+      if (isShared() && pipelineConfig.aiProvider !== "edge_yolo") return false;
 
       // Check motion detection
       if (!forceProcess && pipelineConfig.motionDetectionEnabled) {
@@ -415,7 +434,12 @@ export function ANPRProvider({ children }: { children: ReactNode }) {
       setTimeout(() => setIsProcessingActive(false), 800);
       return enqueued;
     },
-    [cameras, pipelineConfig.motionDetectionEnabled, pipelineConfig.motionSensitivity],
+    [
+      cameras,
+      pipelineConfig.aiProvider,
+      pipelineConfig.motionDetectionEnabled,
+      pipelineConfig.motionSensitivity,
+    ],
   );
 
   const captureAndProcessFromDataUrl = useCallback(

@@ -16,6 +16,8 @@ import westGateImage from "@/assets/camera-west-gate.jpg";
 import { normalizePlateKey } from "./analytics-engine";
 import { googleSheetsSync } from "./google-sheets-sync-service";
 import { saveOfflineMediaBlob } from "./offline-media-store";
+import { uploadCapture } from "./evidence-files";
+import { BY_ID, isShared, useSharedList } from "./use-shared-list";
 import type {
   FieldCaptureCategory,
   GpsCoordinateSnapshot,
@@ -234,6 +236,7 @@ function readBlobAsDataUrl(blob: Blob): Promise<string | undefined> {
 
 export function VideoEvidenceProvider({ children }: { children: ReactNode }) {
   const [evidenceList, setEvidenceList] = useState<VideoEvidenceRecord[]>(() => {
+    if (isShared()) return [];
     if (typeof window !== "undefined") {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY_EVIDENCE);
@@ -246,6 +249,12 @@ export function VideoEvidenceProvider({ children }: { children: ReactNode }) {
       }
     }
     return createSeedEvidence();
+  });
+  useSharedList("captures", evidenceList, setEvidenceList, {
+    ...BY_ID,
+    cap: 150,
+    limit: 150,
+    prepare: uploadCapture,
   });
 
   const [recordingCameraIds, setRecordingCameraIds] = useState<Record<string, boolean>>(() => {
@@ -273,7 +282,7 @@ export function VideoEvidenceProvider({ children }: { children: ReactNode }) {
   const isOnline = browserOnline && !isOfflineSimulated;
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && !isShared()) {
       try {
         window.localStorage.setItem(
           STORAGE_KEY_EVIDENCE,
@@ -296,7 +305,8 @@ export function VideoEvidenceProvider({ children }: { children: ReactNode }) {
   }, [recordingCameraIds]);
 
   const syncPendingEvidence = useCallback(async (): Promise<number> => {
-    if (!isOnline) return 0;
+    // With a shared database an item is only marked as synced once its file has arrived.
+    if (!isOnline || isShared()) return 0;
     const newlySynced: VideoEvidenceRecord[] = [];
     const nowIso = new Date().toISOString();
     setEvidenceList((prev) =>
@@ -393,13 +403,19 @@ export function VideoEvidenceProvider({ children }: { children: ReactNode }) {
         notes: input.notes,
         incidentRemarks: input.incidentRemarks,
         operatorName: input.operatorName,
-        syncStatus: isOnline ? "SYNCED" : "QUEUED_OFFLINE",
-        syncedAt: isOnline ? capturedAt : undefined,
+        syncStatus: isOnline ? (isShared() ? "SYNCING" : "SYNCED") : "QUEUED_OFFLINE",
+        syncedAt: isOnline && !isShared() ? capturedAt : undefined,
       };
 
       setEvidenceList((prev) => [record, ...prev].slice(0, 150));
 
-      if (isOnline) {
+      if (isShared()) {
+        toast.success("Saved", {
+          description: isOnline
+            ? "Sending it to the shared database."
+            : "It will be sent when the connection is back.",
+        });
+      } else if (isOnline) {
         void (async () => {
           const mediaDataBase64 = input.mediaBlob
             ? await readBlobAsDataUrl(input.mediaBlob)

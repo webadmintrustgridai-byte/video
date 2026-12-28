@@ -42,6 +42,9 @@ import {
 } from "@/lib/anpr/soc-engine";
 import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
 
+import { BarList, ChartPanel, ColumnChart, countNames, ShareBar } from "./ops-charts";
+import { PageHeader, StatRow, type StatTone } from "./ops-ui";
+
 const SEVERITY_BADGE: Record<IncidentSeverity, string> = {
   Critical: "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300",
   High: "border-orange-500/40 bg-orange-500/12 text-orange-700 dark:text-orange-300",
@@ -54,6 +57,13 @@ const STATUS_BADGE: Record<IncidentStatus, string> = {
   "In Progress": "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
   Resolved: "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
 };
+
+const SEVERITIES: Array<[IncidentSeverity, StatTone]> = [
+  ["Critical", "critical"],
+  ["High", "warning"],
+  ["Medium", "info"],
+  ["Low", "default"],
+];
 
 export function SocIncidentsTab({
   incidents,
@@ -112,6 +122,27 @@ export function SocIncidentsTab({
     return { open, critical, inProgress, resolved };
   }, [incidents]);
 
+  const unresolved = incidents.filter((i) => i.status !== "Resolved");
+  /** The last seven days on which something was raised. */
+  const days = useMemo(() => {
+    const byDay = new Map<string, { label: string; open: number; resolved: number }>();
+    for (const i of [...incidents].sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
+      const label = new Date(i.timestamp).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+      });
+      const row = byDay.get(label) ?? { label, open: 0, resolved: 0 };
+      if (i.status === "Resolved") row.resolved += 1;
+      else row.open += 1;
+      byDay.set(label, row);
+    }
+    return [...byDay.values()].slice(-7);
+  }, [incidents]);
+  const show = (severity: IncidentSeverity | "All", status: IncidentStatus | "All") => {
+    setSeverityFilter(severity);
+    setStatusFilter(status);
+  };
+
   const filtered = useMemo(() => {
     return incidents.filter((inc) => {
       if (severityFilter !== "All" && inc.severity !== severityFilter) return false;
@@ -136,68 +167,87 @@ export function SocIncidentsTab({
 
   return (
     <div className="space-y-5" aria-label="Incident Management Tab">
-      {/* Top 4 Summary Cards */}
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">Open Incidents</span>
-            <AlertTriangle className="size-4 text-rose-700 dark:text-rose-400" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-foreground">{stats.open}</p>
-        </article>
-        <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">Critical Incidents</span>
-            <ShieldAlert className="size-4 text-rose-700 dark:text-rose-400" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-rose-700 dark:text-rose-400">
-            {stats.critical}
-          </p>
-        </article>
-        <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">In Progress</span>
-            <Clock className="size-4 text-amber-700 dark:text-amber-400" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-amber-700 dark:text-amber-400">
-            {stats.inProgress}
-          </p>
-        </article>
-        <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">Resolved</span>
-            <CheckCircle2 className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-400">
-            {stats.resolved}
-          </p>
-        </article>
-      </section>
+      <PageHeader
+        title="Incidents"
+        description="Assign, escalate or close each one, and open its video and timeline."
+        action={
+          <Button type="button" size="sm" onClick={() => setIsCreateOpen(true)}>
+            <Plus className="size-4" aria-hidden="true" />
+            New Incident
+          </Button>
+        }
+      />
+      <StatRow
+        label="Incident figures"
+        stats={[
+          {
+            label: "Open",
+            value: stats.open,
+            note: "nobody is on it yet",
+            icon: AlertTriangle,
+            tone: "warning",
+            onClick: () => show("All", "Open"),
+          },
+          {
+            label: "Critical",
+            value: stats.critical,
+            note: "not resolved",
+            icon: ShieldAlert,
+            tone: "success",
+            alert: stats.critical > 0,
+            onClick: () => show("Critical", "All"),
+          },
+          {
+            label: "In progress",
+            value: stats.inProgress,
+            icon: Clock,
+            tone: "info",
+            onClick: () => show("All", "In Progress"),
+          },
+          {
+            label: "Resolved",
+            value: stats.resolved,
+            icon: CheckCircle2,
+            tone: "success",
+            onClick: () => show("All", "Resolved"),
+          },
+        ]}
+      />
+      {incidents.length > 0 && (
+        <div className="grid gap-5 lg:grid-cols-3">
+          <ChartPanel title="How serious" note="Not resolved yet">
+            <ShareBar
+              empty="Nothing is open."
+              parts={SEVERITIES.map(([label, tone]) => ({
+                label,
+                tone,
+                count: unresolved.filter((i) => i.severity === label).length,
+              }))}
+            />
+          </ChartPanel>
+          <ChartPanel title="Open and resolved" note="By the day they were raised">
+            <ColumnChart
+              stacked
+              labelTitle="Day"
+              data={days}
+              series={[
+                { key: "open", name: "Not resolved" },
+                { key: "resolved", name: "Resolved" },
+              ]}
+            />
+          </ChartPanel>
+          <ChartPanel title="By kind" note="Not resolved yet">
+            <BarList
+              empty="Nothing is open."
+              items={countNames(unresolved.map((i) => i.category)).slice(0, 6)}
+            />
+          </ChartPanel>
+        </div>
+      )}
 
       {/* Filters & Classification Header */}
       <section className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-base font-bold text-foreground">
-              Security, Operational, Compliance &amp; Vehicle Incidents
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Triage, assign, escalate, resolve, or jump directly to linked video evidence and
-              chronological timeline
-            </p>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 gap-1.5 text-xs"
-            onClick={() => setIsCreateOpen(true)}
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-            New Incident
-          </Button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 border-t border-border/60 pt-3">
+        <div className="flex flex-wrap items-center gap-4">
           {/* Severity Filter */}
           <div className="flex flex-wrap items-center gap-1.5">
             {(["All", "Critical", "High", "Medium", "Low"] as const).map((sev) => (

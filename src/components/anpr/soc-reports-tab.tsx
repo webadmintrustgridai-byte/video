@@ -1,7 +1,11 @@
 import {
+  Activity,
   AlertTriangle,
   Car,
+  CheckCircle2,
+  Clock,
   Cloud,
+  Coins,
   DoorOpen,
   Download,
   FileSpreadsheet,
@@ -22,7 +26,17 @@ import type {
   ReportType,
 } from "@/lib/anpr/analytics-types";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { auditService } from "@/lib/anpr/audit-service";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
+import {
+  ENTERPRISE_REPORT_CATALOG,
+  generateEnterpriseReport,
+  type EnterpriseReportId,
+} from "@/lib/anpr/enterprise-reports-engine";
+import { useFacilities } from "@/lib/anpr/facility-context";
+import { useMasterData } from "@/lib/anpr/master-data-context";
+import { useSiteOps } from "@/lib/anpr/site-ops-context";
+import { useSettings } from "@/lib/anpr/settings-context";
 import {
   downloadCsvFile,
   downloadExcelFile,
@@ -33,11 +47,15 @@ import {
   generateComprehensiveDailyReport,
   generateReportDataset,
 } from "@/lib/anpr/export-service";
+import { localDayHour } from "@/lib/anpr/gate-counts";
 import { googleSheetsSync, useSyncState } from "@/lib/anpr/google-sheets-sync-service";
 import { scopePlatformData, type CameraScope } from "@/lib/anpr/location-scope";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { EnterpriseIncidentRecord } from "@/lib/anpr/soc-engine";
 import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
+
+import { BarList, ChartPanel, ColumnChart, countNames } from "./ops-charts";
+import { opsTableHead, PageHeader, StatRow } from "./ops-ui";
 
 type SocReportKey =
   | "daily_ops"
@@ -98,6 +116,8 @@ const SOC_REPORTS: Array<{
   },
 ];
 
+const FIGURE_ICONS = [Activity, CheckCircle2, Clock, Coins];
+
 export function SocReportsTab({
   incidents,
   gateMetrics = [],
@@ -139,12 +159,27 @@ export function SocReportsTab({
     ],
   );
   const { currentUser } = useAuth();
+  const { facilities, selectedFacility } = useFacilities();
+  const { companies, vehicleMetaByPlate } = useMasterData();
+  const { visitors } = useSiteOps();
+  const { config } = useSettings();
   const syncState = useSyncState();
 
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const timeZone = config.timezone || "Asia/Kolkata";
+  const today = useMemo(() => localDayHour(new Date().toISOString(), timeZone).day, [timeZone]);
   const [selectedKey, setSelectedKey] = useState<SocReportKey>("daily_ops");
+  const [selectedEnterpriseId, setSelectedEnterpriseId] =
+    useState<EnterpriseReportId>("vehicle_ingress_egress");
+  const [enterpriseCategory, setEnterpriseCategory] = useState<string>("ALL");
+  const [plateFilter, setPlateFilter] = useState("");
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
+
+  const inSelectedDateRange = (iso: string | undefined | null) => {
+    if (!iso) return false;
+    const d = iso.slice(0, 10);
+    return d >= startDate && d <= endDate;
+  };
 
   const selectedConfig = SOC_REPORTS.find((r) => r.id === selectedKey) ?? SOC_REPORTS[0]!;
 
@@ -207,6 +242,7 @@ export function SocReportsTab({
     }
 
     if (selectedKey === "incident_report") {
+      const rangedIncidents = incidents.filter((i) => inSelectedDateRange(i.timestamp));
       return {
         ...base,
         title: "Incident Report",
@@ -221,7 +257,7 @@ export function SocReportsTab({
           { key: "status", label: "Status" },
           { key: "assignedUser", label: "Assigned User" },
         ],
-        records: incidents.map((i) => ({
+        records: rangedIncidents.map((i) => ({
           id: i.id,
           classification: i.classification,
           category: i.category,
@@ -232,23 +268,24 @@ export function SocReportsTab({
           assignedUser: i.assignedUser,
         })),
         summaryMetrics: [
-          { label: "Total Incidents", value: incidents.length, detail: "Across all gates" },
+          { label: "Total Incidents", value: rangedIncidents.length, detail: "Selected range" },
           {
             label: "Open",
-            value: incidents.filter((i) => i.status === "Open").length,
+            value: rangedIncidents.filter((i) => i.status === "Open").length,
             detail: "Awaiting action",
           },
           {
             label: "Resolved",
-            value: incidents.filter((i) => i.status === "Resolved").length,
+            value: rangedIncidents.filter((i) => i.status === "Resolved").length,
             detail: "Completed",
           },
         ],
-        totalRecords: incidents.length,
+        totalRecords: rangedIncidents.length,
       };
     }
 
     if (selectedKey === "security_report") {
+      const rangedAlerts = securityAlerts.filter((a) => inSelectedDateRange(a.detectionTimestamp));
       const secRows = [
         ...blacklist.map((b) => ({
           recordId: b.id,
@@ -259,7 +296,7 @@ export function SocReportsTab({
           status: b.status,
           timestamp: b.addedDate,
         })),
-        ...securityAlerts.map((a) => ({
+        ...rangedAlerts.map((a) => ({
           recordId: a.id,
           type: "Security Alert",
           plate: a.vehicleNumber,
@@ -288,10 +325,10 @@ export function SocReportsTab({
             label: "Active Blacklist",
             value: blacklist.filter((b) => b.status === "ACTIVE").length,
           },
-          { label: "Security Alerts", value: securityAlerts.length },
+          { label: "Security Alerts", value: rangedAlerts.length },
           {
             label: "Unacknowledged",
-            value: securityAlerts.filter((a) => a.status === "UNACKNOWLEDGED").length,
+            value: rangedAlerts.filter((a) => a.status === "UNACKNOWLEDGED").length,
           },
         ],
         totalRecords: secRows.length,
@@ -299,6 +336,7 @@ export function SocReportsTab({
     }
 
     if (selectedKey === "video_report") {
+      const rangedEvidence = evidenceList.filter((e) => inSelectedDateRange(e.capturedAt));
       return {
         ...base,
         title: "Video Evidence Report",
@@ -313,7 +351,7 @@ export function SocReportsTab({
           { key: "capturedAt", label: "Captured At" },
           { key: "syncStatus", label: "Sync" },
         ],
-        records: evidenceList.map((e) => ({
+        records: rangedEvidence.map((e) => ({
           id: e.id,
           mediaType: e.mediaType,
           incidentCategory: e.incidentCategory,
@@ -324,19 +362,19 @@ export function SocReportsTab({
           syncStatus: e.syncStatus,
         })),
         summaryMetrics: [
-          { label: "Total Media", value: evidenceList.length, detail: "Videos & snapshots" },
+          { label: "Total Media", value: rangedEvidence.length, detail: "Videos & snapshots" },
           {
             label: "Videos",
-            value: evidenceList.filter((e) => e.mediaType !== "image").length,
+            value: rangedEvidence.filter((e) => e.mediaType !== "image").length,
             detail: "Playable clips",
           },
           {
             label: "Synced",
-            value: evidenceList.filter((e) => e.syncStatus === "SYNCED").length,
+            value: rangedEvidence.filter((e) => e.syncStatus === "SYNCED").length,
             detail: "Backed up",
           },
         ],
-        totalRecords: evidenceList.length,
+        totalRecords: rangedEvidence.length,
       };
     }
 
@@ -366,42 +404,190 @@ export function SocReportsTab({
     ? { ...baseReport, title: `${baseReport.title} (${locationName})` }
     : baseReport;
 
+  const enterpriseReport = useMemo(
+    () =>
+      generateEnterpriseReport({
+        reportId: selectedEnterpriseId,
+        startDate,
+        endDate,
+        timeZone: config.timezone || "Asia/Kolkata",
+        role: currentUser?.role ?? "security_operator",
+        ...(plateFilter.trim() ? { plateFilter: plateFilter.trim() } : {}),
+        visits,
+        vehicles,
+        visitors,
+        cameras,
+        healthById: platform.healthById,
+        facilities,
+        securityAlerts,
+        incidents,
+        companies,
+        vehicleMetaByPlate,
+      }),
+    [
+      selectedEnterpriseId,
+      startDate,
+      endDate,
+      config.timezone,
+      currentUser?.role,
+      plateFilter,
+      visits,
+      vehicles,
+      visitors,
+      cameras,
+      platform.healthById,
+      facilities,
+      securityAlerts,
+      incidents,
+      companies,
+      vehicleMetaByPlate,
+    ],
+  );
+
+  const enterpriseAsGeneratedReport: GeneratedReport = useMemo(() => {
+    const columns = enterpriseReport.headers.map((label, idx) => ({
+      key: `c${idx}`,
+      label,
+    }));
+    const records = enterpriseReport.rows.map((row) => {
+      const rec: Record<string, string | number> = {};
+      row.forEach((cell, idx) => {
+        rec[`c${idx}`] = cell;
+      });
+      return rec;
+    });
+    const summaryMetrics = Object.entries(enterpriseReport.summary).map(([label, value]) => ({
+      label,
+      value,
+    }));
+    return {
+      id: `ENT-${enterpriseReport.id}-${startDate}`,
+      title: locationName ? `${enterpriseReport.title} (${locationName})` : enterpriseReport.title,
+      description: `Timezone: ${enterpriseReport.timeZone} · PII Masking: ${enterpriseReport.piiMasked ? "Active" : "Authorized Full"}`,
+      reportType: "daily_movement",
+      generatedAt: enterpriseReport.generatedAt,
+      generatedBy: currentUser?.fullName ?? "Security Operations",
+      filters: {
+        reportType: "daily_movement",
+        startDate,
+        endDate,
+        startTime: "00:00",
+        endTime: "23:59",
+      },
+      columns,
+      records,
+      summaryMetrics,
+      totalRecords: records.length,
+    };
+  }, [enterpriseReport, locationName, startDate, endDate, currentUser?.fullName]);
+
+  const logExportAudit = (
+    reportTitle: string,
+    format: "CSV" | "XLSX" | "PDF",
+    rowsCount: number,
+  ) => {
+    void auditService.log({
+      userId: currentUser?.id ?? "system",
+      userName: currentUser?.fullName ?? "Security Operator",
+      userRole: currentUser?.role ?? "security_operator",
+      action: "REPORT_EXPORT",
+      category: "SECURITY",
+      entity: "REPORT",
+      entityId: reportTitle,
+      summary: `Exported ${reportTitle} (${format}, ${rowsCount} rows, ${startDate}..${endDate})`,
+    });
+  };
+
+  const moves = visits.flatMap((v) => [
+    ...(v.missingEntry
+      ? []
+      : [{ way: "in" as const, ...localDayHour(v.entryTimestamp, timeZone) }]),
+    ...(v.exitTimestamp
+      ? [{ way: "out" as const, ...localDayHour(v.exitTimestamp, timeZone) }]
+      : []),
+  ]);
+  const chosen = moves.filter((m) => m.day >= startDate && m.day <= endDate);
+  const inOut = (label: string, rows: typeof moves) => ({
+    label,
+    in: rows.filter((m) => m.way === "in").length,
+    out: rows.filter((m) => m.way === "out").length,
+  });
+  const byHour = Array.from({ length: 24 }, (_, hour) =>
+    inOut(
+      `${String(hour).padStart(2, "0")}:00`,
+      chosen.filter((m) => m.hour === hour),
+    ),
+  );
+  const byDay = [...new Set(chosen.map((m) => m.day))]
+    .sort()
+    .slice(-31)
+    .map((day) =>
+      inOut(
+        day,
+        chosen.filter((m) => m.day === day),
+      ),
+    );
+
   const slug = selectedConfig.label.toLowerCase().replace(/\s+/g, "-");
+  const entSlug = enterpriseReport.id.replace(/_/g, "-");
+  const visibleCatalog = ENTERPRISE_REPORT_CATALOG.filter(
+    (c) => enterpriseCategory === "ALL" || c.category === enterpriseCategory,
+  );
 
   return (
     <div className="space-y-5" aria-label="Reports and Exports Tab">
-      <section className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-bold text-foreground">
-              Enterprise Operational &amp; Audit Reports
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Ready-to-use management exports in PDF, Excel (.xlsx), and CSV formats
-            </p>
-          </div>
+      <PageHeader
+        title="Reports"
+        description="Choose a report and its dates, look at it here, then save it."
+        action={
           <Button
             type="button"
             variant="outline"
             size="sm"
             className="h-8 gap-1.5 text-xs"
             onClick={async () => {
-              generateComprehensiveDailyReport(startDate, {
+              if (!googleSheetsSync.isConfigured()) {
+                toast.warning("Google Sheets Apps Script URL is not configured yet.");
+                return;
+              }
+              const daily = generateComprehensiveDailyReport(startDate, {
                 visits,
                 detections,
                 vehicles,
                 alerts: securityAlerts,
                 cameras,
               });
+              googleSheetsSync.syncDailyReport({
+                reportDate: daily.reportDate,
+                totalEntries: daily.totalEntries,
+                totalExits: daily.totalExits,
+                currentlyParked: daily.currentlyParked,
+                registeredVehicles: daily.registeredVehicles,
+                visitorVehicles: daily.visitorVehicles,
+                unregisteredVehicles: daily.unregisteredVehicles,
+                blacklistedDetections: daily.blacklistedDetections,
+                averageStayDuration: daily.averageStayDuration,
+                maximumStayDuration: daily.maximumStayDuration,
+                minimumStayDuration: daily.minimumStayDuration,
+              });
               await googleSheetsSync.syncNow();
-              toast.success("Synced Daily Report to Apps Script storage");
+              const latestState = googleSheetsSync.getState();
+              if (latestState.status === "ERROR") {
+                toast.error(latestState.lastErrorMessage || "Google Sheets sync failed.");
+              } else {
+                toast.success("Synced Daily Report to Google Sheets.");
+              }
             }}
           >
             <Cloud className="size-3.5 text-primary" aria-hidden="true" />
             Sync Sheets ({syncState.syncedCount})
           </Button>
-        </div>
-
+        }
+      />
+      <section
+        aria-label="Choose a report"
+        className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs"
+      >
         {/* 6 Clean Report Selector Cards */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {SOC_REPORTS.map((rep) => {
@@ -462,6 +648,7 @@ export function SocReportsTab({
               className="h-8 gap-1.5 text-xs"
               onClick={() => {
                 downloadPdfFile(`${slug}-${startDate}.pdf`, exportReportToPdf(generatedReport));
+                logExportAudit(generatedReport.title, "PDF", generatedReport.records.length);
                 toast.success("Downloaded PDF report");
               }}
             >
@@ -478,6 +665,7 @@ export function SocReportsTab({
                   `${slug}-${startDate}.xlsx`,
                   exportReportToExcel(generatedReport),
                 );
+                logExportAudit(generatedReport.title, "XLSX", generatedReport.records.length);
                 toast.success("Downloaded Excel report");
               }}
             >
@@ -493,6 +681,7 @@ export function SocReportsTab({
               className="h-8 gap-1.5 text-xs"
               onClick={() => {
                 downloadCsvFile(`${slug}-${startDate}.csv`, exportReportToCsv(generatedReport));
+                logExportAudit(generatedReport.title, "CSV", generatedReport.records.length);
                 toast.success("Downloaded CSV report");
               }}
             >
@@ -503,20 +692,66 @@ export function SocReportsTab({
         </div>
 
         {/* Summary Strip */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {generatedReport.summaryMetrics.slice(0, 4).map((m) => (
-            <div key={m.label} className="rounded-lg border border-border/70 bg-ops-panel/60 p-3">
-              <p className="text-[10px] uppercase text-muted-foreground">{m.label}</p>
-              <p className="mt-1 font-mono text-lg font-bold text-foreground">{m.value}</p>
-            </div>
-          ))}
+        <StatRow
+          label="Report figures"
+          stats={generatedReport.summaryMetrics.slice(0, 4).map((m, i) => ({
+            label: m.label,
+            value: m.value,
+            icon: FIGURE_ICONS[i]!,
+            tone: "navy",
+          }))}
+        />
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          <ChartPanel title="In and out by hour" note="Vehicles, on the dates chosen">
+            <ColumnChart
+              labelTitle="Hour"
+              data={byHour}
+              series={[
+                { key: "in", name: "In" },
+                { key: "out", name: "Out" },
+              ]}
+            />
+          </ChartPanel>
+          <ChartPanel title="In and out by day" note="Vehicles, up to the last 31 days chosen">
+            <ColumnChart
+              labelTitle="Day"
+              data={byDay}
+              series={[
+                { key: "in", name: "In" },
+                { key: "out", name: "Out" },
+              ]}
+            />
+          </ChartPanel>
+          <ChartPanel title="Visitors by site" note="Checked in on the dates chosen">
+            <BarList
+              empty="No visitor checked in."
+              items={countNames(
+                visitors
+                  .filter(
+                    (v) =>
+                      inSelectedDateRange(v.checkInAt) &&
+                      (!selectedFacility || v.facilityId === selectedFacility.id),
+                  )
+                  .map((v) => facilities.find((f) => f.id === v.facilityId)?.name ?? "No location"),
+              )}
+            />
+          </ChartPanel>
+          <ChartPanel title="Incidents by kind" note="Raised on the dates chosen">
+            <BarList
+              empty="No incidents."
+              items={countNames(
+                incidents.filter((i) => inSelectedDateRange(i.timestamp)).map((i) => i.category),
+              ).slice(0, 6)}
+            />
+          </ChartPanel>
         </div>
 
         {/* Data Preview Table */}
-        <div className="overflow-x-auto rounded-lg border border-border/70">
+        <div className="max-h-[32rem] overflow-auto rounded-lg border border-border/70">
           <table className="w-full min-w-[680px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-border/70 bg-ops-panel/70 font-mono text-[10px] uppercase text-muted-foreground">
+            <thead className={opsTableHead}>
+              <tr>
                 {generatedReport.columns.slice(0, 8).map((col) => (
                   <th key={col.key} className="px-3 py-2.5">
                     {col.label}
@@ -542,6 +777,181 @@ export function SocReportsTab({
                     className="py-10 text-center text-xs text-muted-foreground"
                   >
                     No records match the selected date window.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 18 Enterprise Intelligence Reports (Section 31) */}
+      <section
+        aria-label="Enterprise Intelligence Reports Suite"
+        className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-foreground">18 more reports</h2>
+            <p className="text-xs text-muted-foreground">
+              Timezone-accurate ({enterpriseReport.timeZone}) · Audited exports ·{" "}
+              {enterpriseReport.piiMasked ? "PII masked for role" : "Full authorized access"}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {["ALL", "Vehicles", "Visitors", "Security & Ops", "Infrastructure"].map((cat) => (
+              <Button
+                key={cat}
+                type="button"
+                size="sm"
+                variant={enterpriseCategory === cat ? "default" : "outline"}
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => setEnterpriseCategory(cat)}
+              >
+                {cat}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {visibleCatalog.map((item) => {
+            const active = selectedEnterpriseId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSelectedEnterpriseId(item.id)}
+                className={`rounded-lg border p-2.5 text-left transition-colors ${
+                  active
+                    ? "border-primary bg-primary/10 ring-1 ring-primary/30"
+                    : "border-border/70 bg-background hover:border-primary/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">{item.title}</span>
+                  <Badge variant="secondary" className="text-[9px]">
+                    {item.category}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">{item.description}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              value={plateFilter}
+              onChange={(e) => setPlateFilter(e.target.value)}
+              placeholder="Optional vehicle plate filter..."
+              className="h-8 w-52 font-mono text-xs"
+            />
+            <Badge variant="outline" className="font-mono text-[10px]">
+              {enterpriseReport.rows.length} Rows
+            </Badge>
+            {enterpriseReport.piiMasked && (
+              <Badge variant="secondary" className="text-[10px]">
+                PII Masked
+              </Badge>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 text-xs"
+              onClick={() => {
+                downloadPdfFile(
+                  `${entSlug}-${startDate}.pdf`,
+                  exportReportToPdf(enterpriseAsGeneratedReport),
+                );
+                logExportAudit(enterpriseReport.title, "PDF", enterpriseReport.rows.length);
+                toast.success(`Exported ${enterpriseReport.title} (PDF)`);
+              }}
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              Download Enterprise PDF
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 text-xs"
+              onClick={() => {
+                downloadExcelFile(
+                  `${entSlug}-${startDate}.xlsx`,
+                  exportReportToExcel(enterpriseAsGeneratedReport),
+                );
+                logExportAudit(enterpriseReport.title, "XLSX", enterpriseReport.rows.length);
+                toast.success(`Exported ${enterpriseReport.title} (Excel)`);
+              }}
+            >
+              <FileSpreadsheet
+                className="size-3.5 text-emerald-700 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              Download Enterprise Excel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 gap-1.5 text-xs"
+              onClick={() => {
+                downloadCsvFile(
+                  `${entSlug}-${startDate}.csv`,
+                  exportReportToCsv(enterpriseAsGeneratedReport),
+                );
+                logExportAudit(enterpriseReport.title, "CSV", enterpriseReport.rows.length);
+                toast.success(`Exported ${enterpriseReport.title} (CSV)`);
+              }}
+            >
+              <FileText className="size-3.5" aria-hidden="true" />
+              Download Enterprise CSV
+            </Button>
+          </div>
+        </div>
+
+        <StatRow
+          label="Figures of this report"
+          stats={Object.entries(enterpriseReport.summary).map(([label, value]) => ({
+            label,
+            value,
+          }))}
+        />
+
+        <div className="overflow-x-auto rounded-lg border border-border/70">
+          <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+            <thead className={opsTableHead}>
+              <tr>
+                {enterpriseReport.headers.map((h) => (
+                  <th key={h} className="px-3 py-2">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50">
+              {enterpriseReport.rows.length > 0 ? (
+                enterpriseReport.rows.slice(0, 25).map((row, rIdx) => (
+                  <tr key={rIdx} className="hover:bg-muted/30">
+                    {row.map((cell, cIdx) => (
+                      <td key={cIdx} className="px-3 py-2 font-mono text-[11px] text-foreground">
+                        {String(cell ?? "—")}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td
+                    colSpan={Math.max(1, enterpriseReport.headers.length)}
+                    className="py-8 text-center text-xs text-muted-foreground"
+                  >
+                    No records found in {startDate} – {endDate} for {enterpriseReport.title}.
                   </td>
                 </tr>
               )}

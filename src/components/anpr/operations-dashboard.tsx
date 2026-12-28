@@ -1,6 +1,9 @@
 import {
   Activity,
   AlertTriangle,
+  Ambulance,
+  Building,
+  Laptop,
   LayoutDashboard,
   MapPin,
   RadioTower,
@@ -23,21 +26,30 @@ import {
   FileSpreadsheet,
   FileVideo2,
   Film,
+  FlaskConical,
   Gauge,
   Grid3X3,
   History,
+  Maximize2,
   Menu,
+  Minimize2,
   MapPinned,
   Moon,
+  ScrollText,
+  Search,
   Server,
   Settings,
   Shield,
   ShieldAlert,
   ShieldCheck,
+  ShieldQuestion,
+  Siren,
   SlidersHorizontal,
   Smartphone,
   Sun,
+  TimerReset,
   UserRound,
+  Utensils,
   Video,
   Wrench,
   X,
@@ -73,7 +85,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { ANALYZE_VIDEO, MENU_HELP, TAB_NEEDS, TOOLS, type ToolId } from "@/lib/anpr/menu-guide";
-import { useANPR } from "@/lib/anpr/anpr-context";
+import { recordsMovementOf, useANPR } from "@/lib/anpr/anpr-context";
+import { BY_ID, isShared, useKept, useKeptMap } from "@/lib/anpr/use-shared-list";
 import type { DetectionRecord } from "@/lib/anpr/anpr-types";
 import { computeOperationalAnalyticsSync, normalizePlateKey } from "@/lib/anpr/analytics-engine";
 import type { CommandCenterGateMetric } from "@/lib/anpr/analytics-types";
@@ -97,8 +110,10 @@ import {
 } from "@/lib/anpr/location-summary";
 import { crowdIncidents, peopleOnSite, zoneStatuses } from "@/lib/anpr/crowd-engine";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
+import { useOptionalSiteSafety } from "@/lib/anpr/site-safety-context";
+import { complianceIncidents, complianceProblems, type Permit } from "@/lib/anpr/visit-extra";
 import { tailgatingIncidents } from "@/lib/anpr/tailgating-engine";
-import { visitorIncidents } from "@/lib/anpr/visitor-engine";
+import { isOverstaying, visitorIncidents } from "@/lib/anpr/visitor-engine";
 import { useSensors } from "@/lib/anpr/sensor-context";
 import { sensorConnectivity, sensorEventsToIncidents } from "@/lib/anpr/sensor-engine";
 import { useRegistry } from "@/lib/anpr/registry-context";
@@ -138,6 +153,17 @@ import { GatewaySettingsPanel } from "./gateway-settings-panel";
 import { RecordingsLibraryPanel } from "./incidents-center-panel";
 import type { MapSite } from "./india-map";
 import { KycTab } from "./kyc-tab";
+import { AllSitesTab } from "./all-sites-tab";
+import { AmbulanceTab } from "./ambulance-tab";
+import { AreasTab } from "./areas-tab";
+import { CanteenTab } from "./canteen-tab";
+import { ComplianceTab } from "./compliance-tab";
+import { EmergencyTab } from "./emergency-tab";
+import { EquipmentTab } from "./equipment-tab";
+import { OccupancyTab } from "./occupancy-tab";
+import { OverstayWatcher } from "./overstay-watcher";
+import { SecurityChecksTab } from "./security-checks-tab";
+import { SiteRulesTab } from "./site-rules-tab";
 import { LocationSelector } from "./location-selector";
 import { LocationsTab } from "./locations-tab";
 import { MobileCapturePWA } from "./mobile-capture-pwa";
@@ -155,11 +181,14 @@ import { SocRulesTab } from "./soc-rules-tab";
 import { SocTimelineTab } from "./soc-timeline-tab";
 import { SocVehiclesTab } from "./soc-vehicles-tab";
 import { SystemSettingsPanel } from "./system-settings-panel";
-import { DemoDataByDefault } from "./demo-data-bar";
+import { DemoChip, DemoDataByDefault, SampleClientNote, useDemoData } from "./demo-data-bar";
+import { SubTabs } from "./ops-ui";
 import { AccountDialog } from "./account-dialog";
 import { TrustgridLogo } from "./app-brand";
 import { OfflineBar } from "./pwa-bar";
+import { IncidentCasesPanel } from "./incident-cases-panel";
 import { SharedDataNotice } from "./shared-data-notice";
+import { VisitorQrButton } from "./registration-links";
 import { GuardHome } from "./guard-home";
 import { SheetStaffPanel } from "./sheet-staff-panel";
 import { StaffAccessPanel } from "./staff-access-panel";
@@ -171,6 +200,13 @@ import { VisitorsTab } from "./visitors-tab";
 import { MenuGuideDialog, type MenuGuideGroup } from "./menu-guide-dialog";
 import { VideoAnalysisDialog } from "./video-analysis-dialog";
 import { FacilityMonitoringPlatform } from "./facility-monitoring-platform";
+import { MasterDataPanel } from "./master-data-panel";
+import { Vehicle360Profile } from "./vehicle-360-profile";
+import { Visitor360AndLifecyclePanel } from "./visitor-360-profile";
+import { MismatchVerificationPanel } from "./mismatch-verification-panel";
+import { GlobalIntelligenceSearchDialog } from "./global-intelligence-search";
+import { InvestigationWorkspace } from "./investigation-workspace";
+import { CommandPostAndDevicePanel } from "./command-post-handover";
 
 type UtilitySheetKind = ToolId | null;
 
@@ -231,6 +267,16 @@ const TAB_ICONS: Record<SocPrimaryTab, typeof Activity> = {
   heatmap: Grid3X3,
   facilities: MapPinned,
   master: Building2,
+  "all-sites": Building,
+  safety: TimerReset,
+  areas: DoorOpen,
+  equipment: Laptop,
+  compliance: ScrollText,
+  ambulances: Ambulance,
+  canteen: Utensils,
+  "security-checks": ShieldQuestion,
+  emergency: Siren,
+  "site-rules": SlidersHorizontal,
 };
 
 type NavItem = { tab: SocPrimaryTab } | { sheet: ToolId };
@@ -263,33 +309,68 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [{ tab: "visitors" }, { tab: "registrations" }, { tab: "kyc" }, { tab: "crowd" }],
   },
   {
+    title: "Site Safety",
+    items: [
+      { tab: "all-sites" },
+      { tab: "safety" },
+      { tab: "areas" },
+      { tab: "equipment" },
+      { tab: "compliance" },
+      { tab: "ambulances" },
+      { tab: "canteen" },
+      { tab: "security-checks" },
+      { tab: "emergency" },
+    ],
+  },
+  {
     title: "Insights",
     items: [{ tab: "analytics" }, { tab: "heatmap" }, { tab: "calendar" }, { tab: "reports" }],
   },
   {
     title: "Administration",
-    items: [{ sheet: "staff" }, { tab: "facilities" }, { tab: "master" }, { tab: "rules" }],
+    items: [
+      { sheet: "staff" },
+      { tab: "facilities" },
+      { tab: "site-rules" },
+      { tab: "master" },
+      { tab: "rules" },
+    ],
   },
 ];
 
 /** What each role uses every day. Everything else stays one click away under More screens. */
-const DAILY: NavItem[] = [
-  { tab: "command" },
-  { sheet: "camera-wall" },
-  { tab: "incidents" },
-  { tab: "visitors" },
-  { tab: "registrations" },
-  { tab: "kyc" },
-  { sheet: "vehicle-registry" },
-  { sheet: "barrier-gates" },
-  { tab: "locations" },
-  { tab: "reports" },
-  { sheet: "staff" },
+const ADMIN_DAILY_GROUPS: { title: string; items: NavItem[] }[] = [
+  {
+    title: "Overview",
+    items: [
+      { tab: "command" },
+      { tab: "all-sites" },
+      { sheet: "camera-wall" },
+      { tab: "incidents" },
+    ],
+  },
+  {
+    title: "People & Safety",
+    items: [{ tab: "visitors" }, { tab: "registrations" }, { tab: "kyc" }, { tab: "safety" }],
+  },
+  {
+    title: "Vehicles & Sites",
+    items: [{ sheet: "vehicle-registry" }, { sheet: "barrier-gates" }, { tab: "locations" }],
+  },
+  {
+    title: "Reports & Team",
+    items: [{ tab: "reports" }, { sheet: "staff" }],
+  },
 ];
+const DAILY: NavItem[] = ADMIN_DAILY_GROUPS.flatMap((g) => g.items);
 const GUARD_DAILY: NavItem[] = [
   { tab: "command" },
   { tab: "visitors" },
   { tab: "kyc" },
+  { tab: "safety" },
+  { tab: "areas" },
+  { tab: "ambulances" },
+  { tab: "emergency" },
   { sheet: "vehicle-registry" },
   { sheet: "camera-wall" },
   { sheet: "mobile-capture" },
@@ -307,6 +388,7 @@ const CLIENT_DAILY: NavItem[] = [
 ];
 const navId = (item: NavItem) => ("tab" in item ? item.tab : item.sheet);
 
+const NO_PERMITS: Permit[] = [];
 const INCIDENT_OVERRIDES_STORAGE = "gatewatch_soc_incident_overrides_v1";
 const CUSTOM_INCIDENTS_STORAGE = "gatewatch_soc_custom_incidents_v1";
 const POLICIES_STORAGE = "gatewatch_soc_policies_v1";
@@ -363,6 +445,7 @@ export function OperationsDashboardContent({
   const { facilities, selectedFacility, selectFacility } = useFacilities();
   const { sensors, readings: sensorReadings, events: sensorEvents } = useSensors();
   const { zones: crowdZones, readings: crowdReadings, visitors } = useSiteOps();
+  const permits = useOptionalSiteSafety()?.permits ?? NO_PERMITS;
   const cameraScope = useMemo(() => facilityCameraScope(selectedFacility), [selectedFacility]);
   const timeZone = config.timezone || "Asia/Kolkata";
 
@@ -372,7 +455,7 @@ export function OperationsDashboardContent({
     const latest = liveDetections[0];
     if (!latest || latest.id === lastProcessedDetectionIdRef.current) return;
     lastProcessedDetectionIdRef.current = latest.id;
-    recordMovementFromDetection(latest);
+    if (recordsMovementOf(latest.id)) recordMovementFromDetection(latest);
   }, [liveDetections, recordMovementFromDetection]);
 
   const [isLightMode, setIsLightMode] = useState<boolean>(() => {
@@ -423,6 +506,16 @@ export function OperationsDashboardContent({
   } | null>(null);
   const [selectedGateCameraId, setSelectedGateCameraId] = useState<string | null>(null);
   const [selectedDetection, setSelectedDetection] = useState<DetectionRecord | null>(null);
+  const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
+  const [isFullScreenSoc, setIsFullScreenSoc] = useState(false);
+  const [vehicle360Plate, setVehicle360Plate] = useState<string | null>(null);
+  const [vehiclesSubView, setVehiclesSubView] = useState<"directory" | "profile360">("directory");
+  const [visitorsSubView, setVisitorsSubView] = useState<"tracking" | "lifecycle360">("tracking");
+  const [masterSubView, setMasterSubView] = useState<"enterprise" | "facilities">("enterprise");
+  const [rulesSubView, setRulesSubView] = useState<"mismatch" | "policies">("policies");
+  const [timelineSubView, setTimelineSubView] = useState<"timeline" | "investigation">("timeline");
+  const [incidentsSubView, setIncidentsSubView] = useState<"list" | "cases">("list");
+  const [sensorsSubView, setSensorsSubView] = useState<"sensors" | "commandpost">("sensors");
   const [wantedTool, setWantedTool] = useState<UtilitySheetKind>(
     () => TOOL_GROUPS.flatMap((g) => g.items).find((id) => id === shortcut) ?? null,
   );
@@ -491,61 +584,24 @@ export function OperationsDashboardContent({
   const [assignZoneCameraId, setAssignZoneCameraId] = useState<string | null>(null);
 
   // Incident Workflow Persistence
-  const [incidentOverrides, setIncidentOverrides] = useState<
-    Record<string, IncidentWorkflowOverride>
-  >(() => {
-    if (typeof window === "undefined") return {};
-    try {
-      const raw = localStorage.getItem(INCIDENT_OVERRIDES_STORAGE);
-      return raw ? (JSON.parse(raw) as Record<string, IncidentWorkflowOverride>) : {};
-    } catch {
-      return {};
-    }
-  });
-  const [customIncidents, setCustomIncidents] = useState<EnterpriseIncidentRecord[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = localStorage.getItem(CUSTOM_INCIDENTS_STORAGE);
-      return raw ? (JSON.parse(raw) as EnterpriseIncidentRecord[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [incidentOverrides, setIncidentOverrides] = useKeptMap<IncidentWorkflowOverride>(
+    "incident_overrides",
+    INCIDENT_OVERRIDES_STORAGE,
+  );
+  const [customIncidents, setCustomIncidents] = useKept<EnterpriseIncidentRecord>(
+    "incidents",
+    CUSTOM_INCIDENTS_STORAGE,
+    () => [],
+    BY_ID,
+  );
 
   // Governance Policies Persistence
-  const [policies, setPolicies] = useState<GovernancePolicyRule[]>(() => {
-    if (typeof window === "undefined") return DEFAULT_GOVERNANCE_POLICIES;
-    try {
-      const raw = localStorage.getItem(POLICIES_STORAGE);
-      return raw ? (JSON.parse(raw) as GovernancePolicyRule[]) : DEFAULT_GOVERNANCE_POLICIES;
-    } catch {
-      return DEFAULT_GOVERNANCE_POLICIES;
-    }
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(INCIDENT_OVERRIDES_STORAGE, JSON.stringify(incidentOverrides));
-    } catch {
-      // Ignore storage quota error
-    }
-  }, [incidentOverrides]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(CUSTOM_INCIDENTS_STORAGE, JSON.stringify(customIncidents));
-    } catch {
-      // Ignore storage quota error
-    }
-  }, [customIncidents]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(POLICIES_STORAGE, JSON.stringify(policies));
-    } catch {
-      // Ignore storage quota error
-    }
-  }, [policies]);
+  const [policies, setPolicies] = useKept<GovernancePolicyRule>(
+    "policies",
+    POLICIES_STORAGE,
+    () => DEFAULT_GOVERNANCE_POLICIES,
+    { ...BY_ID, defaults: DEFAULT_GOVERNANCE_POLICIES },
+  );
 
   // Clock-dependent: `minute` moves the "today" window on without waiting for new data.
   const minute = clock.slice(0, 5);
@@ -579,6 +635,7 @@ export function OperationsDashboardContent({
       ...tailgatingIncidents(liveDetections),
       ...crowdIncidents(crowdZones, crowdReadings, facilities),
       ...visitorIncidents(visitors, facilities),
+      ...complianceIncidents(complianceProblems(visitors, facilities, permits), facilities),
       ...customIncidents,
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -592,6 +649,7 @@ export function OperationsDashboardContent({
       crowdZones,
       crowdReadings,
       visitors,
+      permits,
       minute,
     ],
   );
@@ -761,9 +819,24 @@ export function OperationsDashboardContent({
   const localCrowd = crowdStatuses.filter(
     (c) => c.count !== null && (!selectedFacility || c.zone.facilityId === selectedFacility.id),
   );
-  const visitorsInside = visitors.filter(
+  const localVisitorsInside = visitors.filter(
     (v) => v.status === "inside" && (!selectedFacility || v.facilityId === selectedFacility.id),
+  );
+  const visitorsInside = localVisitorsInside.length;
+  const femaleVisitorsInside = localVisitorsInside.filter(
+    (v) => v.extra?.gender === "Female",
   ).length;
+  const maleVisitorsInside = localVisitorsInside.filter((v) => v.extra?.gender === "Male").length;
+  const overstayingVisitorsInside = localVisitorsInside.filter((v) => isOverstaying(v)).length;
+  const visitorsNote =
+    femaleVisitorsInside > 0 || maleVisitorsInside > 0 || overstayingVisitorsInside > 0
+      ? [
+          `${femaleVisitorsInside} Female · ${maleVisitorsInside} Male`,
+          overstayingVisitorsInside > 0 ? `${overstayingVisitorsInside} overstaying` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "inside now";
   const devices = useMemo(() => {
     const cams = countOnlineCameras(scoped.cameras, healthById);
     const local = sensors.filter((x) => !selectedFacility || x.facilityId === selectedFacility.id);
@@ -794,6 +867,13 @@ export function OperationsDashboardContent({
 
   function handleOpenVehicleDetail(plateNumber: string, tab: VehicleDetailTabId = "overview") {
     setVehicleDetailState({ plateNumber, tab });
+  }
+
+  function handleOpenVehicle360(plateNumber: string) {
+    setVehicleDetailState(null);
+    setVehicle360Plate(plateNumber);
+    setVehiclesSubView("profile360");
+    setActiveTab("vehicles");
   }
 
   function handleWatchCameraLive(camera: CameraRecord) {
@@ -836,6 +916,7 @@ export function OperationsDashboardContent({
       ...prev,
       [id]: {
         ...prev[id],
+        ...placeOf(id),
         assignedUser: assignee,
         status: prev[id]?.status === "Resolved" ? "Resolved" : "In Progress",
       },
@@ -843,11 +924,18 @@ export function OperationsDashboardContent({
     toast.success(`Incident ${id} assigned to ${assignee}`);
   }
 
+  /** The database uses the camera to decide who may see the change. */
+  function placeOf(id: string) {
+    const cameraId = socData.incidents.find((i) => i.id === id)?.cameraId;
+    return cameraId ? { cameraId } : {};
+  }
+
   function handleEscalateIncident(id: string) {
     setIncidentOverrides((prev) => ({
       ...prev,
       [id]: {
         ...prev[id],
+        ...placeOf(id),
         severity: "Critical",
         status: "In Progress",
       },
@@ -857,15 +945,19 @@ export function OperationsDashboardContent({
 
   function handleResolveIncident(id: string, notes: string) {
     const now = new Date().toISOString();
-    setIncidentOverrides((prev) => ({
-      ...prev,
-      [id]: {
-        ...prev[id],
-        status: "Resolved",
-        resolutionNotes: notes,
-        resolvedAt: now,
-      },
-    }));
+    // A customer resolves the alert itself; only staff may change the incident's own record.
+    if (!(isClient && isShared())) {
+      setIncidentOverrides((prev) => ({
+        ...prev,
+        [id]: {
+          ...prev[id],
+          ...placeOf(id),
+          status: "Resolved",
+          resolutionNotes: notes,
+          resolvedAt: now,
+        },
+      }));
+    }
     const target = socData.incidents.find((i) => i.id === id);
     if (target?.sourceKind === "security_alert" && target.sourceId) {
       resolveSecurityAlert(target.sourceId, notes, currentUser?.fullName ?? "SOC Supervisor");
@@ -933,6 +1025,7 @@ export function OperationsDashboardContent({
   }
 
   const openIncidentCount = socData.incidents.filter((i) => i.status !== "Resolved").length;
+  const demo = useDemoData();
   const cameraStats = useMemo(
     () => countOnlineCameras(scoped.cameras, healthById),
     [scoped.cameras, healthById],
@@ -946,6 +1039,9 @@ export function OperationsDashboardContent({
       const label = isTab ? tabLabel(item.tab) : TOOLS[item.sheet].label;
       const Icon = isTab ? TAB_ICONS[item.tab] : TOOL_ICONS[item.sheet];
       const help = isTab ? MENU_HELP[item.tab] : TOOLS[item.sheet].help;
+      const showIncidentBadge = isTab && item.tab === "incidents" && openIncidentCount > 0;
+      const showOverstayBadge =
+        !isGuard && isTab && item.tab === "safety" && overstayingVisitorsInside > 0;
       return (
         <button
           key={label}
@@ -957,17 +1053,36 @@ export function OperationsDashboardContent({
             else setUtilitySheet(item.sheet);
             setIsMobileDrawerOpen(false);
           }}
-          className={`flex min-h-11 w-full lg:min-h-9 items-center gap-2.5 rounded-md px-2.5 text-left text-sm lg:text-[13px] transition-colors ${
+          className={`group/nav relative flex min-h-11 w-full lg:min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm lg:text-[13px] transition-all ${
             isActive
-              ? "bg-sidebar-primary font-medium text-sidebar-primary-foreground"
-              : "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              ? "bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-xs"
+              : "text-sidebar-foreground/90 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           }`}
         >
-          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          <Icon
+            className={`size-4 shrink-0 transition-colors ${
+              isActive
+                ? "text-sidebar-primary-foreground"
+                : "text-muted-foreground group-hover/nav:text-sidebar-accent-foreground"
+            }`}
+            aria-hidden="true"
+          />
           <span className="min-w-0 flex-1 truncate">{label}</span>
-          {isTab && item.tab === "incidents" && openIncidentCount > 0 && (
+          {showOverstayBadge && (
             <span
-              className={`rounded px-1.5 py-0.5 text-xs tabular-nums ${isActive ? "bg-white/20" : "bg-rose-500/15 text-rose-700 dark:text-rose-300"}`}
+              className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                isActive ? "bg-white/20 text-white" : "bg-red-500/15 text-red-700 dark:text-red-300"
+              }`}
+              title={`${overstayingVisitorsInside} overstaying visitor(s)`}
+            >
+              {overstayingVisitorsInside}
+            </span>
+          )}
+          {showIncidentBadge && (
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                isActive ? "bg-white/20 text-white" : "bg-red-500/15 text-red-700 dark:text-red-300"
+              }`}
             >
               {openIncidentCount}
             </span>
@@ -978,19 +1093,21 @@ export function OperationsDashboardContent({
 
   const moreScreens = (groups: typeof navGroups) => (
     <details key={String(inMore)} open={inMore} className="group">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-md px-2.5 text-sm hover:bg-sidebar-accent lg:min-h-9 lg:text-[13px] [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground lg:min-h-9 lg:text-[13px] [&::-webkit-details-marker]:hidden">
         <ChevronRight
           className="size-4 shrink-0 transition-transform group-open:rotate-90"
           aria-hidden="true"
         />
         More screens
       </summary>
-      <div className="mt-2 space-y-4">
+      <div className="mt-2 space-y-3.5">
         {groups
           .filter((group) => group.items.length > 0)
           .map((group) => (
             <section key={group.title} aria-label={group.title}>
-              <p className="mb-1 px-2.5 text-xs font-medium text-muted-foreground">{group.title}</p>
+              <p className="mb-1 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {group.title}
+              </p>
               <div className="space-y-0.5">{navButtons(group.items)}</div>
             </section>
           ))}
@@ -1002,28 +1119,74 @@ export function OperationsDashboardContent({
     <div id="overview" className="min-h-screen bg-background text-foreground">
       <aside
         aria-label="Main navigation sidebar"
-        className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex"
+        className={`fixed inset-y-0 left-0 z-40 w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ${
+          isFullScreenSoc ? "hidden" : "hidden lg:flex"
+        }`}
       >
         <div className="flex h-14 items-center border-b border-sidebar-border px-4">
           <div className="flex items-center gap-2.5">
             <TrustgridLogo className="h-7" />
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-primary">
-                {isClient ? "Gatewatch User" : "Gatewatch Admin"}
+              <p className="truncate text-sm font-bold tracking-tight text-primary">
+                {isClient ? "Gatewatch User" : "Gatewatch"}
               </p>
-              <p className="truncate text-xs text-muted-foreground">by TRUSTGRID.AI</p>
+              <p className="truncate text-[11px] font-medium text-muted-foreground">
+                Enterprise Security Intelligence
+              </p>
             </div>
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2.5 py-4 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]">
-          <nav aria-label="Live operations navigation" className="space-y-5">
-            <div className="space-y-0.5">{navButtons(dailyItems)}</div>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2.5 py-3.5 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]">
+          <nav aria-label="Live operations navigation" className="space-y-3">
+            {!isClient && !isGuard ? (
+              <div className="space-y-2.5">
+                {ADMIN_DAILY_GROUPS.map((group) => {
+                  const allowed = group.items.filter((i) =>
+                    "tab" in i ? canOpenTab(i.tab) : canUseTool(i.sheet),
+                  );
+                  if (allowed.length === 0) return null;
+                  return (
+                    <details
+                      key={group.title}
+                      open
+                      className="group/sec rounded-lg"
+                      aria-label={group.title}
+                    >
+                      <summary className="mb-1 flex cursor-pointer list-none items-center justify-between rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-foreground [&::-webkit-details-marker]:hidden">
+                        <span>{group.title}</span>
+                        <ChevronRight
+                          className="size-3.5 shrink-0 transition-transform group-open/sec:rotate-90"
+                          aria-hidden="true"
+                        />
+                      </summary>
+                      <div className="space-y-0.5">{navButtons(allowed)}</div>
+                    </details>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-0.5">{navButtons(dailyItems)}</div>
+            )}
             {moreScreens(moreGroups)}
           </nav>
 
+          {provider === "supabase" && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/8 px-3 py-2.5">
+              <div className="flex items-center gap-2">
+                <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                  Supabase Live Sync
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                Real-time sync active across sites, visitors &amp; gates.
+              </p>
+            </div>
+          )}
+
           <div
-            className={`rounded-lg border border-sidebar-border bg-sidebar-accent p-3 ${isClient || !["apps_script", "apps_script_error"].includes(syncMode) ? "hidden" : ""}`}
+            className={`rounded-lg border border-sidebar-border bg-sidebar-accent p-3 ${isClient || provider === "supabase" || !["apps_script", "apps_script_error"].includes(syncMode) ? "hidden" : ""}`}
           >
             <div className="flex items-center gap-2">
               <span
@@ -1074,7 +1237,7 @@ export function OperationsDashboardContent({
         </button>
       </aside>
 
-      <div className="lg:pl-60">
+      <div className={isFullScreenSoc ? "" : "lg:pl-60"}>
         {/* Unified Sticky Enterprise SOC Top Bar + 7-Tab Primary Navigation */}
         <header className="sticky top-0 z-30 border-b border-border/80 bg-card/95 backdrop-blur-md">
           {/* Top Row: Brand, Search, Tools Drawer Trigger, Notifications, Theme & Role */}
@@ -1106,6 +1269,40 @@ export function OperationsDashboardContent({
             </div>
 
             <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={() => setIsGlobalSearchOpen(true)}
+                aria-label="Unified Intelligence Search"
+              >
+                <Search className="size-3.5 text-primary" aria-hidden="true" />
+                <span className="hidden md:inline">Global Search</span>
+                <kbd className="hidden rounded border border-border px-1 font-mono text-[10px] text-muted-foreground xl:inline">
+                  Ctrl+K
+                </kbd>
+              </Button>
+
+              <Button
+                type="button"
+                variant={isFullScreenSoc ? "default" : "ghost"}
+                size="icon"
+                className="hidden size-8 lg:inline-flex"
+                aria-label={
+                  isFullScreenSoc ? "Exit Full-Screen SOC Mode" : "Full-Screen Command Center Mode"
+                }
+                title={
+                  isFullScreenSoc ? "Exit Full-Screen Mode" : "Full-Screen Command Center Mode"
+                }
+                onClick={() => setIsFullScreenSoc((v) => !v)}
+              >
+                {isFullScreenSoc ? (
+                  <Minimize2 className="size-4" />
+                ) : (
+                  <Maximize2 className="size-4" />
+                )}
+              </Button>
               {/* Quick System & Hardware Slide-Over Menu */}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -1138,6 +1335,24 @@ export function OperationsDashboardContent({
                       })}
                     </Fragment>
                   ))}
+                  {!isClient && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel className="text-xs text-muted-foreground">
+                        Demo &amp; Testing
+                      </DropdownMenuLabel>
+                      <DropdownMenuItem onClick={demo.toggle}>
+                        <FlaskConical className="mr-2 size-4" />
+                        <span className="flex-1">
+                          {demo.isOn ? "Remove demo data" : "Load demo data"}
+                        </span>
+                        <span
+                          className={`size-2 rounded-full ${demo.isOn ? "bg-amber-500" : "bg-muted-foreground/40"}`}
+                          aria-hidden="true"
+                        />
+                      </DropdownMenuItem>
+                    </>
+                  )}
                   {canInstall && (
                     <>
                       <DropdownMenuSeparator />
@@ -1280,11 +1495,11 @@ export function OperationsDashboardContent({
             </div>
           </div>
 
-          {/* Breadcrumb and global event search */}
-          <div className="border-t border-border/50 bg-background/70">
-            <div className="mx-auto flex max-w-[1680px] flex-col gap-2 px-3 py-2 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+          {/* Compact Breadcrumb, Site Filter, Quick Search & Menu Guide */}
+          <div className="border-t border-border/50 bg-ops-panel/80">
+            <div className="mx-auto flex max-w-[1680px] flex-col gap-2 px-3 py-1.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
               <div className="flex min-w-0 items-center gap-2 text-xs">
-                <span className="truncate text-muted-foreground">
+                <span className="truncate font-medium text-muted-foreground">
                   {selectedFacility?.name ?? "All locations"}
                 </span>
                 <span aria-hidden="true" className="text-border">
@@ -1293,20 +1508,30 @@ export function OperationsDashboardContent({
                 <span className="truncate font-semibold text-foreground">
                   {tabLabel(activeTab)}
                 </span>
+                <button
+                  type="button"
+                  title="What each menu does"
+                  className="ml-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary/90 transition-colors hover:bg-accent hover:text-primary"
+                  onClick={() => setIsGuideOpen(true)}
+                >
+                  <CircleHelp className="size-3.5" aria-hidden="true" />
+                  <span className="sr-only sm:not-sr-only">What each menu does</span>
+                </button>
+                {!isClient && <DemoChip />}
               </div>
               <div className="flex w-full items-center gap-2 lg:w-auto">
                 <div className="min-w-0 flex-1">
                   <LocationSelector />
                 </div>
-                <div className="relative min-w-0 flex-1 lg:w-72">
+                <div className="relative min-w-0 flex-1 lg:w-64">
                   <Input
                     id="header-event-search"
                     autoComplete="off"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search plate, gate, event..."
+                    placeholder="Search plate, visitor, gate..."
                     aria-label="Search vehicle or gate events"
-                    className="h-9 bg-background text-sm"
+                    className="h-8 bg-card text-xs sm:text-sm"
                   />
                 </div>
               </div>
@@ -1427,25 +1652,17 @@ export function OperationsDashboardContent({
         </Sheet>
 
         {/* Main Content Workspace — ONLY ONE TAB VISIBLE AT A TIME */}
-        <main className="mx-auto max-w-[1680px] px-3 pb-28 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12">
+        <main className="mx-auto max-w-[1680px] px-3 pb-24 pt-3 sm:px-6 sm:pt-4 lg:px-8 lg:pb-10">
           <OfflineBar />
           <SharedDataNotice />
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <p>{(isGuard || tileHome) && activeTab === "command" ? "" : MENU_HELP[activeTab]}</p>
-            <button
-              type="button"
-              className="flex min-h-9 items-center gap-1.5 font-medium text-primary hover:underline"
-              onClick={() => setIsGuideOpen(true)}
-            >
-              <CircleHelp className="size-4" aria-hidden="true" />
-              What each menu does
-            </button>
-          </div>
+          {isClient && <SampleClientNote />}
           {activeTab === "command" && isGuard && (
             <GuardHome
               onOpen={(screen) => {
                 if (screen === "visitors") setActiveTab("visitors");
                 else if (screen === "ids") setActiveTab("kyc");
+                else if (screen === "areas" || screen === "ambulances" || screen === "emergency")
+                  setActiveTab(screen);
                 else if (screen === "plates") setUtilitySheet("vehicle-registry");
                 else if (screen === "cameras") setUtilitySheet("camera-wall");
                 else setUtilitySheet("mobile-capture");
@@ -1467,31 +1684,88 @@ export function OperationsDashboardContent({
             />
           )}
           {activeTab === "command" && !isGuard && !(isClient && tileHome) && (
-            <CommandCenterTab
-              title={isClient ? "Overview" : "Command Center"}
-              locationName={selectedFacility?.name ?? "All locations"}
-              counts={counts}
-              devices={devices}
-              hourly={hourly}
-              cameras={scoped.cameras}
-              incidents={socData.incidents}
-              detections={scoped.detections}
-              locations={selectedFacility ? [] : locationSummaries}
-              people={localCrowd.length > 0 ? peopleOnSite(localCrowd) : null}
-              visitorsInside={isClient ? null : visitorsInside}
-              mapSites={mapSites}
-              selectedLocationId={selectedFacility?.id ?? null}
-              unassignedCameraCount={
-                cameras.filter((c) => !facilityForCamera(facilities, c.cameraId)).length
-              }
-              onWatchCamera={handleWatchCameraLive}
-              onOpenIncidents={() => setActiveTab("incidents")}
-              onAcknowledge={(id) =>
-                handleAssignIncident(id, currentUser?.fullName ?? "Duty operator")
-              }
-              onSelectLocation={selectFacility}
-              onOpenLocations={() => setActiveTab("locations")}
-            />
+            <div className="space-y-4">
+              {!isClient && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/80 bg-card p-2.5 shadow-xs">
+                  <span className="px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Quick actions
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setActiveTab("visitors")}
+                  >
+                    <UserCheck className="size-4" aria-hidden="true" />
+                    Visitors
+                  </Button>
+                  <VisitorQrButton />
+                  {canOpenTab("all-sites") && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setActiveTab("all-sites")}
+                    >
+                      <Building className="size-4" aria-hidden="true" />
+                      All Sites
+                    </Button>
+                  )}
+                  {canUseTool("camera-wall") && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setUtilitySheet("camera-wall")}
+                    >
+                      <Camera className="size-4" aria-hidden="true" />
+                      Live Cameras
+                    </Button>
+                  )}
+                  {canOpenTab("reports") && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setActiveTab("reports")}
+                    >
+                      <FileSpreadsheet className="size-4" aria-hidden="true" />
+                      Reports
+                    </Button>
+                  )}
+                </div>
+              )}
+              <CommandCenterTab
+                title={isClient ? "Overview" : "Command Center"}
+                locationName={selectedFacility?.name ?? "All locations"}
+                counts={counts}
+                devices={devices}
+                hourly={hourly}
+                cameras={scoped.cameras}
+                incidents={socData.incidents}
+                detections={scoped.detections}
+                locations={selectedFacility ? [] : locationSummaries}
+                people={localCrowd.length > 0 ? peopleOnSite(localCrowd) : null}
+                visitorsInside={isClient ? null : visitorsInside}
+                visitorsNote={isClient ? undefined : visitorsNote}
+                visitorsAlert={!isClient && overstayingVisitorsInside > 0}
+                overstayingCount={isClient ? 0 : overstayingVisitorsInside}
+                mapSites={mapSites}
+                selectedLocationId={selectedFacility?.id ?? null}
+                unassignedCameraCount={
+                  cameras.filter((c) => !facilityForCamera(facilities, c.cameraId)).length
+                }
+                onWatchCamera={handleWatchCameraLive}
+                onOpenIncidents={() => setActiveTab("incidents")}
+                onOpenSafety={isClient ? undefined : () => setActiveTab("safety")}
+                onOpenVisitors={isClient ? undefined : () => setActiveTab("visitors")}
+                onAcknowledge={(id) =>
+                  handleAssignIncident(id, currentUser?.fullName ?? "Duty operator")
+                }
+                onSelectLocation={selectFacility}
+                onOpenLocations={() => setActiveTab("locations")}
+              />
+            </div>
           )}
 
           {activeTab === "locations" && (
@@ -1502,13 +1776,89 @@ export function OperationsDashboardContent({
             />
           )}
 
-          {activeTab === "sensors" && <SensorsTab />}
+          {activeTab === "sensors" && (
+            <div className="space-y-4">
+              {!isClient && (
+                <SubTabs
+                  label="Sensors view"
+                  tabs={[
+                    ["sensors", "IoT & Sensors"],
+                    ["commandpost", "Handover & Devices"],
+                  ]}
+                  value={sensorsSubView}
+                  onChange={setSensorsSubView}
+                />
+              )}
+              {sensorsSubView === "sensors" || isClient ? (
+                <SensorsTab />
+              ) : (
+                <CommandPostAndDevicePanel
+                  onEmergencyEscalate={(reason) =>
+                    handleCreateCustomIncident({
+                      category: "Gate Emergency Escalation",
+                      classification: "Security Incidents",
+                      severity: "Critical",
+                      vehicleNumber: "SITE-WIDE",
+                      cameraId: cameras[0]?.cameraId ?? "CAM-01",
+                      description: `Command Post Emergency Escalation: ${reason}`,
+                    })
+                  }
+                />
+              )}
+            </div>
+          )}
           {activeTab === "crowd" && <CrowdTab />}
           {activeTab === "visitors" && (
-            <VisitorsTab searchTerm={searchTerm} onOpenKyc={() => setActiveTab("kyc")} />
+            <div className="space-y-4">
+              <SubTabs
+                label="Visitor view"
+                tabs={[
+                  ["tracking", "Live Tracking"],
+                  ["lifecycle360", "Visitor 360° & Parking"],
+                ]}
+                value={visitorsSubView}
+                onChange={setVisitorsSubView}
+              />
+              {visitorsSubView === "tracking" ? (
+                <VisitorsTab
+                  searchTerm={searchTerm}
+                  onOpenKyc={() => setActiveTab("kyc")}
+                  onOpenSafety={() => setActiveTab("safety")}
+                />
+              ) : (
+                <Visitor360AndLifecyclePanel
+                  incidents={socData.incidents}
+                  onSelectVehicle={handleOpenVehicle360}
+                />
+              )}
+            </div>
           )}
           {activeTab === "registrations" && <RegistrationsTab />}
           {activeTab === "kyc" && <KycTab />}
+          {!isClient && <OverstayWatcher />}
+          {activeTab === "all-sites" && (
+            <AllSitesTab
+              locations={locationSummaries}
+              canOpen={canOpenTab}
+              onOpen={(tab, facilityId) => {
+                if (facilityId) selectFacility(facilityId);
+                setActiveTab(tab);
+              }}
+            />
+          )}
+          {activeTab === "safety" && <OccupancyTab />}
+          {activeTab === "areas" && <AreasTab />}
+          {activeTab === "equipment" && <EquipmentTab />}
+          {activeTab === "compliance" && (
+            <ComplianceTab
+              onOpenRules={canOpenTab("site-rules") ? () => setActiveTab("site-rules") : undefined}
+            />
+          )}
+          {activeTab === "ambulances" && <AmbulanceTab />}
+          {activeTab === "canteen" && <CanteenTab />}
+          {activeTab === "security-checks" && <SecurityChecksTab />}
+          {activeTab === "emergency" && <EmergencyTab />}
+          {activeTab === "site-rules" && <SiteRulesTab />}
 
           {activeTab === "operations" && (
             <SocOperationsTab
@@ -1546,25 +1896,61 @@ export function OperationsDashboardContent({
                 setEditingCamera(null);
                 setIsQuickAddCameraOpen(true);
               }}
+              canAddCamera={hasPermission("cameras:manage")}
               onAnalyzeVideo={() => setIsVideoDialogOpen(true)}
               onCheckHealth={runHealthSweepNow}
             />
           )}
 
           {activeTab === "vehicles" && (
-            <SocVehiclesTab
-              vehicleRows={socData.vehicleRows}
-              searchTerm={searchTerm}
-              onSearchTermChange={setSearchTerm}
-              onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
-              {...(!isClient && {
-                onOpenRegistryDrawer: () => setUtilitySheet("vehicle-registry"),
-                onOpenBlacklistDrawer: () => setUtilitySheet("blacklist"),
-              })}
-            />
+            <div className="space-y-4">
+              <SubTabs
+                label="Vehicle view"
+                tabs={[
+                  ["directory", "Vehicle Directory"],
+                  ["profile360", "Vehicle 360°"],
+                ]}
+                value={vehiclesSubView}
+                onChange={setVehiclesSubView}
+              />
+              {vehiclesSubView === "directory" ? (
+                <SocVehiclesTab
+                  vehicleRows={socData.vehicleRows}
+                  searchTerm={searchTerm}
+                  onSearchTermChange={setSearchTerm}
+                  onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
+                  {...(!isClient && {
+                    onOpenRegistryDrawer: () => setUtilitySheet("vehicle-registry"),
+                    onOpenBlacklistDrawer: () => setUtilitySheet("blacklist"),
+                  })}
+                />
+              ) : (
+                <Vehicle360Profile
+                  initialPlate={vehicle360Plate}
+                  incidents={socData.incidents}
+                  onInspectDetection={(det) => setSelectedDetection(det)}
+                />
+              )}
+            </div>
           )}
 
-          {activeTab === "incidents" && (
+          {activeTab === "incidents" && !isClient && (
+            <div className="mb-4">
+              <SubTabs
+                label="Incident view"
+                tabs={[
+                  ["list", "Incidents"],
+                  ["cases", "Cases & evidence"],
+                ]}
+                value={incidentsSubView}
+                onChange={setIncidentsSubView}
+              />
+            </div>
+          )}
+          {activeTab === "incidents" && !isClient && incidentsSubView === "cases" && (
+            <IncidentCasesPanel incidents={socData.incidents} />
+          )}
+          {activeTab === "incidents" && (isClient || incidentsSubView === "list") && (
             <SocIncidentsTab
               incidents={socData.incidents}
               onAssignIncident={handleAssignIncident}
@@ -1588,24 +1974,63 @@ export function OperationsDashboardContent({
               commandData={socData.commandData}
               incidentAnalytics={socData.incidentAnalytics}
               videoAnalytics={socData.videoAnalytics}
+              visits={scoped.visits}
+              cameras={scoped.cameras}
+              healthById={healthById}
+              timeZone={timeZone}
             />
           )}
 
           {activeTab === "timeline" && (
-            <SocTimelineTab
-              events={socData.timelineEvents}
-              initialVehicleFilter={timelineVehicleFilter}
-              onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
-              onSelectGateCamera={(camId) => setSelectedGateCameraId(camId)}
-            />
+            <div className="space-y-4">
+              {!isClient && (
+                <SubTabs
+                  label="Timeline view"
+                  tabs={[
+                    ["timeline", "Event Timeline"],
+                    ["investigation", "Investigations"],
+                  ]}
+                  value={timelineSubView}
+                  onChange={setTimelineSubView}
+                />
+              )}
+              {timelineSubView === "timeline" || isClient ? (
+                <SocTimelineTab
+                  events={socData.timelineEvents}
+                  initialVehicleFilter={timelineVehicleFilter}
+                  onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
+                  onSelectGateCamera={(camId) => setSelectedGateCameraId(camId)}
+                />
+              ) : (
+                <InvestigationWorkspace
+                  incidents={socData.incidents}
+                  onSelectVehicle360={handleOpenVehicle360}
+                />
+              )}
+            </div>
           )}
 
           {activeTab === "rules" && (
-            <SocRulesTab
-              policies={policies}
-              onTogglePolicy={handleTogglePolicy}
-              onAddPolicy={handleAddPolicy}
-            />
+            <div className="space-y-4">
+              <SubTabs
+                label="Rules view"
+                tabs={[
+                  ["policies", "Rules"],
+                  ["mismatch", "Mismatch checks"],
+                ]}
+                value={rulesSubView}
+                onChange={setRulesSubView}
+              />
+              {rulesSubView === "mismatch" ? (
+                <MismatchVerificationPanel onSelectVehicle={handleOpenVehicle360} />
+              ) : (
+                <SocRulesTab
+                  policies={policies}
+                  onTogglePolicy={handleTogglePolicy}
+                  onAddPolicy={handleAddPolicy}
+                />
+              )}
+            </div>
           )}
 
           {activeTab === "reports" && (
@@ -1645,12 +2070,27 @@ export function OperationsDashboardContent({
           )}
 
           {activeTab === "master" && (
-            <FacilityMonitoringPlatform
-              mapSites={mapSites}
-              key="master"
-              initialSubTab="master"
-              cameraScope={cameraScope}
-            />
+            <div className="space-y-4">
+              <SubTabs
+                label="Master data view"
+                tabs={[
+                  ["enterprise", "People & Vehicles"],
+                  ["facilities", "Sites & Cameras"],
+                ]}
+                value={masterSubView}
+                onChange={setMasterSubView}
+              />
+              {masterSubView === "enterprise" ? (
+                <MasterDataPanel onSelectVehicle={handleOpenVehicle360} />
+              ) : (
+                <FacilityMonitoringPlatform
+                  mapSites={mapSites}
+                  key="master"
+                  initialSubTab="master"
+                  cameraScope={cameraScope}
+                />
+              )}
+            </div>
           )}
         </main>
 
@@ -1716,7 +2156,7 @@ export function OperationsDashboardContent({
               </SheetHeader>
 
               {/* The title above already names the tool. */}
-              <div className="[&_h1]:sr-only">
+              <div className="[&_[data-page-help]]:sr-only [&_h1]:sr-only">
                 {utilitySheet === "camera-wall" && (
                   <>
                     {!isClient && <PhoneStreamsPanel />}
@@ -1757,7 +2197,9 @@ export function OperationsDashboardContent({
                     readOnly={!hasPermission("cameras:manage")}
                   />
                 )}
-                {utilitySheet === "barrier-gates" && <BarrierGatePanel />}
+                {utilitySheet === "barrier-gates" && (
+                  <BarrierGatePanel gateMetrics={socData.commandData.gatePerformance.gates} />
+                )}
                 {utilitySheet === "vehicle-registry" && (
                   <VehicleRegistryPanel
                     onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
@@ -1791,6 +2233,7 @@ export function OperationsDashboardContent({
           if (!open) setVehicleDetailState(null);
         }}
         incidents={socData.incidents}
+        onOpenFull360={handleOpenVehicle360}
         onSelectGateCamera={(camId) => {
           setVehicleDetailState(null);
           setSelectedGateCameraId(camId);
@@ -1798,6 +2241,19 @@ export function OperationsDashboardContent({
         onSelectIncident={() => {
           setVehicleDetailState(null);
           setActiveTab("incidents");
+        }}
+      />
+
+      <GlobalIntelligenceSearchDialog
+        open={isGlobalSearchOpen}
+        onOpenChange={setIsGlobalSearchOpen}
+        incidents={socData.incidents}
+        onSelectVehicle360={handleOpenVehicle360}
+        onSelectFacility={(facId) => selectFacility(facId)}
+        onOpenIncidents={() => setActiveTab("incidents")}
+        onOpenVisitor360={() => {
+          setVisitorsSubView("lifecycle360");
+          setActiveTab("visitors");
         }}
       />
 

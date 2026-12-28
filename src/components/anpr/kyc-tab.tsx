@@ -1,3 +1,4 @@
+import { BadgeCheck, CircleDashed, Clock, Eye, ShieldX, type LucideIcon } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -23,16 +24,24 @@ import {
   type KycStatus,
   type VisitorRecord,
 } from "@/lib/anpr/visitor-engine";
-import { DemoDataBar } from "./demo-data-bar";
-import { opsPanel, opsSelect, opsTime, PageHeader, StatRow } from "./ops-ui";
+import { BarList, ChartPanel, countNames, ShareBar } from "./ops-charts";
+import {
+  opsPanel,
+  opsSelect,
+  opsTime,
+  PageHeader,
+  StatRow,
+  TONE_BAR,
+  type StatTone,
+} from "./ops-ui";
 
 const ORDER: KycStatus[] = ["not_started", "pending", "id_seen", "verified", "rejected"];
-const BAR: Record<KycStatus, string> = {
-  not_started: "bg-muted-foreground/50",
-  pending: "bg-orange-500",
-  id_seen: "bg-[var(--series-in)]",
-  verified: "bg-emerald-500",
-  rejected: "bg-rose-500",
+const LOOK: Record<KycStatus, { tone: StatTone; icon: LucideIcon }> = {
+  not_started: { tone: "default", icon: CircleDashed },
+  pending: { tone: "warning", icon: Clock },
+  id_seen: { tone: "info", icon: Eye },
+  verified: { tone: "success", icon: BadgeCheck },
+  rejected: { tone: "critical", icon: ShieldX },
 };
 
 export function KycTab() {
@@ -81,39 +90,38 @@ export function KycTab() {
         No verification provider is connected, so nobody can be marked “Verified by provider”. An
         officer can record that they saw the ID, which is not the same as KYC.
       </p>
-      <DemoDataBar />
-
       <StatRow
         label="KYC figures"
         stats={ORDER.map((status) => ({
           label: KYC_LABEL[status],
           value: count(status),
+          ...LOOK[status],
           alert: status === "rejected" && count(status) > 0,
         }))}
       />
 
       {open.length > 0 && (
-        <section aria-label="KYC progress" className={opsPanel}>
-          <h2 className="text-base font-semibold">Where checks stand</h2>
-          <div className="mt-3 flex h-4 gap-0.5" aria-hidden="true">
-            {ORDER.filter((s) => count(s) > 0).map((s) => (
-              <div
-                key={s}
-                title={`${KYC_LABEL[s]}: ${count(s)}`}
-                className={`rounded-sm ${BAR[s]}`}
-                style={{ flexGrow: count(s) }}
-              />
-            ))}
-          </div>
-          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            {ORDER.filter((s) => count(s) > 0).map((s) => (
-              <li key={s} className="flex items-center gap-1.5">
-                <span className={`size-2.5 rounded-sm ${BAR[s]}`} aria-hidden="true" />
-                {KYC_LABEL[s]}: {count(s)}
-              </li>
-            ))}
-          </ul>
-        </section>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <ChartPanel title="Where checks stand" note="Visitors who are expected or inside">
+            <ShareBar
+              parts={ORDER.map((s) => ({
+                label: KYC_LABEL[s],
+                count: count(s),
+                tone: LOOK[s].tone,
+              }))}
+            />
+          </ChartPanel>
+          <ChartPanel title="Still to check" note="By site: not started, pending or rejected">
+            <BarList
+              empty="Every ID is checked."
+              items={countNames(
+                open
+                  .filter((v) => ["not_started", "pending", "rejected"].includes(v.kyc.status))
+                  .map((v) => facilities.find((f) => f.id === v.facilityId)?.name ?? "No location"),
+              )}
+            />
+          </ChartPanel>
+        </div>
       )}
 
       <section aria-label="ID checks" className={opsPanel}>
@@ -162,7 +170,7 @@ export function KycTab() {
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5 font-medium">
                       <span
-                        className={`size-2.5 rounded-sm ${BAR[kyc.status]}`}
+                        className={`size-2.5 rounded-sm ${TONE_BAR[LOOK[kyc.status].tone]}`}
                         aria-hidden="true"
                       />
                       {KYC_LABEL[kyc.status]}

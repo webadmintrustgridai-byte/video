@@ -19,6 +19,7 @@ import {
   type SensorRecord,
 } from "./sensor-types";
 import { getSupabaseClient } from "./supabase-client";
+import { BY_ID, isShared, useSharedList } from "./use-shared-list";
 import { newUuid } from "./uuid";
 
 const KEYS = {
@@ -46,7 +47,7 @@ interface SensorContextValue extends SensorStore {
 export const SensorContext = createContext<SensorContextValue | null>(null);
 
 function read<T>(key: string): T[] {
-  if (typeof window === "undefined") return [];
+  if (typeof window === "undefined" || isShared()) return [];
   try {
     return JSON.parse(window.localStorage.getItem(key) || "[]") as T[];
   } catch {
@@ -55,6 +56,7 @@ function read<T>(key: string): T[] {
 }
 
 function write(key: string, value: unknown) {
+  if (isShared()) return;
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -75,6 +77,22 @@ export function SensorProvider({ children }: { children: ReactNode }) {
     setStore(next);
   }, []);
 
+  const showSensors = useCallback(
+    (sensors: SensorRecord[]) => commit({ ...storeRef.current, sensors }),
+    [commit],
+  );
+  const showEvents = useCallback(
+    (events: SensorEvent[]) => commit({ ...storeRef.current, events }),
+    [commit],
+  );
+  const { loaded } = useSharedList("sensors", store.sensors, showSensors, BY_ID);
+  useSharedList("sensor_events", store.events, showEvents, {
+    ...BY_ID,
+    cap: MAX_EVENTS,
+    limit: MAX_EVENTS,
+    quiet: true,
+  });
+
   useEffect(() => write(KEYS.sensors, store.sensors), [store.sensors]);
   useEffect(() => write(KEYS.readings, store.readings), [store.readings]);
   useEffect(() => write(KEYS.events, store.events), [store.events]);
@@ -84,6 +102,10 @@ export function SensorProvider({ children }: { children: ReactNode }) {
       const current = storeRef.current;
       const result = ingestReading(payload, current.sensors, current.readings, source);
       if (!result.ok) return result.error;
+      // Every open screen receives the same reading, so its event must get the same id.
+      if (result.event && source === "gateway") {
+        result.event.id = `${result.event.sensorId}-${result.event.at}`;
+      }
       commit({
         ...current,
         readings: appendReading(current.readings, result.reading),
@@ -106,29 +128,43 @@ export function SensorProvider({ children }: { children: ReactNode }) {
   // Live path: gateway -> `sensor_readings` table -> Supabase Realtime -> here.
   useEffect(() => {
     const client = getSupabaseClient();
-    if (!client) return;
+    if (!client || !loaded) return;
+    const payloadOf = (row: Record<string, unknown>) => ({
+      deviceId: row["device_code"],
+      value: Number(row["value"]),
+      recordedAt: row["recorded_at"],
+      battery: row["battery"],
+    });
+    let current = true;
+    // The last day, without raising its events a second time.
+    void client
+      .from("sensor_readings")
+      .select("device_code,value,recorded_at,battery")
+      .gte("recorded_at", new Date(Date.now() - 24 * 60 * 60_000).toISOString())
+      .order("recorded_at", { ascending: false })
+      .limit(1000)
+      .then(({ data }) => {
+        if (!current || !data) return;
+        let { readings } = storeRef.current;
+        for (const row of [...data].reverse()) {
+          const past = ingestReading(payloadOf(row), storeRef.current.sensors, readings, "gateway");
+          if (past.ok) readings = appendReading(readings, past.reading);
+        }
+        commit({ ...storeRef.current, readings });
+      });
     const channel = client
       .channel("public:sensor-readings-live")
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "sensor_readings" },
-        ({ new: row }) => {
-          submitReading(
-            {
-              deviceId: row["device_id"],
-              value: row["value"],
-              recordedAt: row["recorded_at"],
-              battery: row["battery"],
-            },
-            "gateway",
-          );
-        },
+        ({ new: row }) => void submitReading(payloadOf(row), "gateway"),
       )
       .subscribe();
     return () => {
+      current = false;
       void client.removeChannel(channel);
     };
-  }, [submitReading]);
+  }, [submitReading, commit, loaded]);
 
   const value = useMemo<SensorContextValue>(
     () => ({
