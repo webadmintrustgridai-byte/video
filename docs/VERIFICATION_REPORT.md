@@ -50,7 +50,7 @@ unsigned program. The protection was left on. Run the gateway on a Linux server 
 
 ## Shared database and staff sign-in (build step 1)
 
-**Built, not connected.** No real Supabase project was used. The database rules were run on a
+**Since connected (28 December 2026).** At the time of this report no real Supabase project was used. The database rules were run on a
 temporary PostgreSQL engine on this computer, with made-up accounts and records.
 
 | Check                                                                                                                                                             | Result                                                                                                                           |

@@ -61,6 +61,9 @@ None of these is in the visitor app. Visitors see only their own visit.
 The new database script is `007`. It adds seven kinds of record and removes nothing. It is included in
 [setup-all.sql](./database/setup-all.sql).
 
+**Later on 28 December 2026:** Supabase is connected and all six apps are online with this work. The new design is in
+[ADMIN_DESIGN_REPORT.md](./ADMIN_DESIGN_REPORT.md).
+
 ## 6. Tests
 
 | Check                                                                       | Result                                                                                          |
@@ -81,7 +84,6 @@ closed without pressing "I am on it" still went to senior management.
 
 | Needed                                                                                  | For                                                                              |
 | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| A Supabase project: address, public key, run `setup-all.sql`, first administrator       | Records shared between all devices                                               |
 | If you use Google Sheets: paste the new `apps-script/Code.gs` and publish a new version | The new form and approvals. Do this before the new apps go online                |
 | An account with a WhatsApp, SMS or email service                                        | Messages that go out by themselves, also when no screen is open                  |
 | Written approval and access from the authority                                          | Any government or police check                                                   |

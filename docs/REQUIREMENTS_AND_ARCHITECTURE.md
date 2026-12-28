@@ -43,7 +43,7 @@ Dashboard ──► Google Apps Script ──► Google Sheets                  
 
 ### Where data is stored
 
-Staff sign-in and shared records are built but not connected: see
+Staff sign-in and shared records use Supabase, connected on 28 December 2026: see
 [database/README.md](./database/README.md). Without Supabase, locations, camera assignments, sensors and incident status are saved **in that
 browser only**. Another computer will not see them. Supabase must be connected before several
 control rooms can share a setup.
