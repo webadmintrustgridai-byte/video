@@ -184,7 +184,7 @@ import { SystemSettingsPanel } from "./system-settings-panel";
 import { DemoChip, DemoDataByDefault, SampleClientNote, useDemoData } from "./demo-data-bar";
 import { SubTabs } from "./ops-ui";
 import { AccountDialog } from "./account-dialog";
-import { TrustgridLogo } from "./app-brand";
+import { IsiLogo } from "./app-brand";
 import { OfflineBar } from "./pwa-bar";
 import { IncidentCasesPanel } from "./incident-cases-panel";
 import { SharedDataNotice } from "./shared-data-notice";
@@ -1125,7 +1125,7 @@ export function OperationsDashboardContent({
       >
         <div className="flex h-14 items-center border-b border-sidebar-border px-4">
           <div className="flex items-center gap-2.5">
-            <TrustgridLogo className="h-7" />
+            <IsiLogo className="h-9" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold tracking-tight text-primary">
                 {isClient ? "Gatewatch User" : "Gatewatch"}
@@ -1257,7 +1257,7 @@ export function OperationsDashboardContent({
               <div className="flex items-center gap-2.5">
                 {/* On a wide screen the menu beside this already shows it. */}
                 <span className="flex lg:hidden">
-                  <TrustgridLogo className="h-7" />
+                  <IsiLogo className="h-9" />
                 </span>
                 <div className="hidden sm:block">
                   <p className="text-sm font-bold text-primary">Gatewatch</p>

@@ -9,7 +9,7 @@ import { handleAdminLogin } from "../src/lib/admin-login";
 const web = path.resolve(import.meta.dirname, "..");
 const WEB_FILES = [
   "favicon.ico",
-  "trustgrid-logo.png",
+  "isi-logo.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/apple-touch-icon.png",

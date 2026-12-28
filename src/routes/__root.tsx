@@ -95,7 +95,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "description",
         content: "ISI security operations and vehicle intelligence dashboard.",
       },
-      { name: "author", content: "TRUSTGRID.AI · Gatewatch Security Operations" },
+      { name: "author", content: "ISI · Gatewatch Security Operations" },
       { name: "theme-color", content: "#171779" },
       { property: "og:title", content: "Gatewatch | Vehicle Intelligence" },
       {
@@ -111,9 +111,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png?v=tg" },
-      { rel: "icon", href: "/icons/icon-192.png?v=tg", type: "image/png" },
-      { rel: "icon", href: "/favicon.ico?v=tg", type: "image/x-icon" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png?v=isi" },
+      { rel: "icon", href: "/icons/icon-192.png?v=isi", type: "image/png" },
+      { rel: "icon", href: "/favicon.ico?v=isi", type: "image/x-icon" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {

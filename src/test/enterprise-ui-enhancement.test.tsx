@@ -20,8 +20,8 @@ function seedConnectedVisitors() {
     {
       id: "site-chn",
       facilityId: "TG-CHN-01",
-      name: "TRUSTGRID Chennai Plant",
-      companyName: "TRUSTGRID.AI",
+      name: "ISI Chennai Plant",
+      companyName: "ISI",
       category: "Manufacturing Facility",
       description: "",
       status: "ACTIVE",
@@ -60,8 +60,8 @@ function seedConnectedVisitors() {
     {
       id: "site-blr",
       facilityId: "TG-BLR-02",
-      name: "TRUSTGRID Bengaluru Tech Campus",
-      companyName: "TRUSTGRID.AI",
+      name: "ISI Bengaluru Tech Campus",
+      companyName: "ISI",
       category: "Tech Campus",
       description: "",
       status: "ACTIVE",

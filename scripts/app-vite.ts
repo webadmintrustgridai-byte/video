@@ -11,7 +11,7 @@ const filesFor = (app: AppName): Record<string, string> => {
   const icons = path.join(root, "src/assets", app);
   return {
     "favicon.ico": path.join(icons, "favicon.ico"),
-    "trustgrid-logo.png": path.join(root, "public/trustgrid-logo.png"),
+    "isi-logo.png": path.join(root, "public/isi-logo.png"),
     "icons/icon-192.png": path.join(icons, "icons/icon-192.png"),
     "icons/icon-512.png": path.join(icons, "icons/icon-512.png"),
     "icons/apple-touch-icon.png": path.join(icons, "icons/apple-touch-icon.png"),

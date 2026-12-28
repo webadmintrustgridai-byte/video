@@ -1,4 +1,4 @@
-# Gatewatch by TRUSTGRID.AI — Complete Feature & User Guide
+# Gatewatch by ISI — Complete Feature & User Guide
 
 **Simple guide to every app, feature, live link, and how all your data connects through Supabase.**
 

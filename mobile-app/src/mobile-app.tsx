@@ -28,7 +28,7 @@ import { EmergencyTab } from "@/components/anpr/emergency-tab";
 import { EquipmentTab } from "@/components/anpr/equipment-tab";
 import { OccupancyTab } from "@/components/anpr/occupancy-tab";
 import { OverstayWatcher } from "@/components/anpr/overstay-watcher";
-import { TrustgridLogo } from "@/components/anpr/app-brand";
+import { IsiLogo } from "@/components/anpr/app-brand";
 import { CommandPostAndDevicePanel } from "@/components/anpr/command-post-handover";
 import { DemoChip, DemoDataByDefault } from "@/components/anpr/demo-data-bar";
 import { GatewaySettingsPanel } from "@/components/anpr/gateway-settings-panel";
@@ -293,7 +293,7 @@ function Screens() {
         className="sticky top-0 z-20 flex items-center gap-2 border-b border-border/80 bg-card/95 px-3 py-2 backdrop-blur-md"
         style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
       >
-        <TrustgridLogo className="h-7" />
+        <IsiLogo className="h-9" />
         <span className="font-semibold text-primary">Post</span>
         <div className="ml-auto min-w-0">
           <LocationSelector />

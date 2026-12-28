@@ -1030,11 +1030,7 @@ export function ReportsPanel() {
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 shrink-0 items-center justify-center rounded-md border border-border/70 bg-white px-2 py-1 shadow-xs">
-                    <img
-                      src="/trustgrid-logo.png"
-                      alt="TRUSTGRID.AI"
-                      className="h-8 w-auto object-contain"
-                    />
+                    <img src="/isi-logo.png" alt="ISI" className="h-8 w-auto object-contain" />
                   </div>
                   <div>
                     <DialogTitle className="text-xl font-bold tracking-tight text-foreground">

@@ -3,7 +3,7 @@
 // Phase 6: PWA Service Worker with Explicit Security Isolation
 // ============================================================================
 
-const CACHE_NAME = "gatewatch-shell-v10";
+const CACHE_NAME = "gatewatch-shell-v11";
 
 // Screens that open without internet
 const SCREENS = ["/", "/capture"];
@@ -11,7 +11,7 @@ const SCREENS = ["/", "/capture"];
 const STATIC_FILES = [
   "/manifest.webmanifest",
   "/favicon.ico",
-  "/trustgrid-logo.png",
+  "/isi-logo.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];

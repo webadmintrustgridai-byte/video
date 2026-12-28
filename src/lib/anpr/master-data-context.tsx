@@ -52,7 +52,7 @@ const STORAGE_KEYS = {
 const DEFAULT_ORG: OrganizationRecord = {
   id: DEFAULT_ORG_ID,
   slug: "default-enterprise",
-  name: "TrustGrid Enterprise Operations",
+  name: "ISI Enterprise Operations",
   status: "ACTIVE",
   timezone: "Asia/Kolkata",
   retentionDaysDetections: 30,
@@ -75,7 +75,7 @@ const DEFAULT_ORG: OrganizationRecord = {
       name: "SOC Duty Desk",
       role: "Command & Control",
       phone: "+91 44 2200 1000",
-      email: "soc@trustgrid.internal",
+      email: "soc@isi.internal",
     },
   ],
   emergencyContacts: [
@@ -87,7 +87,7 @@ const DEFAULT_ORG: OrganizationRecord = {
       role: "Site Security Supervisor",
       contactName: "Shift Supervisor",
       phone: "+91 98400 00101",
-      email: "supervisor@trustgrid.internal",
+      email: "supervisor@isi.internal",
       escalateAfterMinutes: 10,
     },
     {
@@ -95,7 +95,7 @@ const DEFAULT_ORG: OrganizationRecord = {
       role: "SOC Commander",
       contactName: "Central SOC Lead",
       phone: "+91 98400 00102",
-      email: "commander@trustgrid.internal",
+      email: "commander@isi.internal",
       escalateAfterMinutes: 30,
     },
   ],

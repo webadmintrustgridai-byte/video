@@ -186,7 +186,7 @@ export function VisitorAnalyticsCharts({
         const here = visitors.filter((v) => v.facilityId === f.id);
         const shortName =
           f.name
-            .replace(/^TRUSTGRID\s+/i, "")
+            .replace(/^(ISI|TRUSTGRID)\s+/i, "")
             .replace(/\s+(Plant|Tech Campus|Logistics Hub)$/i, "")
             .trim() || f.name;
         return {
@@ -252,7 +252,7 @@ export function VisitorAnalyticsCharts({
         const pct = capacity > 0 ? Math.round((occupied / capacity) * 100) : 0;
         const shortName =
           f.name
-            .replace(/^TRUSTGRID\s+/i, "")
+            .replace(/^(ISI|TRUSTGRID)\s+/i, "")
             .replace(/\s+(Plant|Tech Campus|Logistics Hub)$/i, "")
             .trim() || f.name;
         return { name: shortName, fullName: f.name, occupied, available, capacity, pct };
