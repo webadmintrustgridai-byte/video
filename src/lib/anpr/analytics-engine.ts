@@ -1,3 +1,4 @@
+import { remember } from "./remember";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ALL_VEHICLE_TYPES,
@@ -103,16 +104,15 @@ export function normalizePlateKey(plate: string | null | undefined): string {
     .replace(/[^A-Z0-9]/g, "");
 }
 
-export function getDatePartsInTimezone(
-  iso: string,
-  timezone: string,
-): {
+interface DateParts {
   dateStr: string;
   hour: number;
   minute: number;
   dayName: string; // "Sun".."Sat"
   monthIndex: number; // 0..11
-} {
+}
+
+export const getDatePartsInTimezone = remember((iso, timezone): DateParts => {
   const d = new Date(iso);
   if (isNaN(d.getTime())) {
     return { dateStr: "1970-01-01", hour: 0, minute: 0, dayName: "Thu", monthIndex: 0 };
@@ -169,7 +169,7 @@ export function getDatePartsInTimezone(
       monthIndex: d.getUTCMonth(),
     };
   }
-}
+});
 
 function parseHhMmToMinutes(hhmm: string | undefined, fallback: number): number {
   if (!hhmm) return fallback;

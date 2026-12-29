@@ -1,6 +1,15 @@
 import type { ManufacturingFacility } from "./facility-types";
 import { localDayHour } from "./gate-counts";
-import { isOverstaying, stayEnds, VISITOR_OVERSTAY_MS, type VisitorRecord } from "./visitor-engine";
+import type { BlacklistRecord } from "./registry-types";
+import { equipmentIn, gateBlocks, type Permit } from "./visit-extra";
+import {
+  checkInVisitor,
+  isOverstaying,
+  stayEnds,
+  VISITOR_OVERSTAY_MS,
+  type VisitorRecord,
+  type VisitorResult,
+} from "./visitor-engine";
 
 // Everything here is worked out from the times on the visit. Nothing is typed in or stored.
 
@@ -163,4 +172,46 @@ export function visitsByDay(
     for (const d of days) if (d >= first && d <= last) byDay.get(d)!.push(v);
   }
   return byDay;
+}
+
+/** How long visitors waited from arrival to check-in in the last day, for every camera of their site. */
+export function gateWaits(
+  visitors: readonly VisitorRecord[],
+  facilities: readonly ManufacturingFacility[],
+  now = Date.now(),
+): Record<string, number> {
+  const waits: Record<string, number> = {};
+  for (const site of facilities) {
+    const seconds = visitors
+      .filter((v) => v.facilityId === site.id && v.arrivedAt && v.checkInAt)
+      .filter((v) => now - Date.parse(v.checkInAt!) < 24 * 3_600_000)
+      .map((v) => (Date.parse(v.checkInAt!) - Date.parse(v.arrivedAt!)) / 1000)
+      .filter((wait) => wait >= 0);
+    if (seconds.length === 0) continue;
+    const average = Math.round(seconds.reduce((sum, wait) => sum + wait, 0) / seconds.length);
+    for (const s of site.videoSources) waits[s.cameraId.trim().toUpperCase()] = average;
+  }
+  return waits;
+}
+
+/** Check-in with every rule of the site: approval, pass, equipment, limit, permits and watchlist. */
+export function letVisitorIn(
+  v: VisitorRecord,
+  site: {
+    facilities: readonly ManufacturingFacility[];
+    visitors: VisitorRecord[];
+    permits: Permit[];
+    blacklist: BlacklistRecord[];
+  },
+): VisitorResult {
+  const facility = site.facilities.find((f) => f.id === v.facilityId);
+  const insideCount = site.visitors.filter(
+    (x) => x.facilityId === v.facilityId && x.status === "inside",
+  ).length;
+  const [block] = gateBlocks(v, { facility, insideCount, permits: site.permits });
+  if (block) return { ok: false, error: block };
+  const result = checkInVisitor(v, site.blacklist);
+  if (!result.ok) return result;
+  const places = facility?.visitorParking ?? 0;
+  return { ok: true, visitor: equipmentIn(giveParking(result.visitor, site.visitors, places)) };
 }

@@ -1,3 +1,4 @@
+import { waitText } from "./command-center-engine";
 import type { DetectionRecord } from "./anpr-types";
 import { normalizePlateKey } from "./analytics-engine";
 import type { CommandCenterGateMetric } from "./analytics-types";
@@ -200,13 +201,13 @@ export function evaluateRealTimePlatformAlerts(params: {
 
   // 6. Long Waiting Time & Queue Overflow per Gate
   for (const gate of gates) {
-    if (gate.avgWaitSeconds >= 45) {
+    if (gate.avgWaitSeconds >= 600) {
       alerts.push({
         id: `RT-WAIT-${gate.gateId}`,
         category: "Long Waiting Time",
-        severity: gate.avgWaitSeconds >= 60 ? "critical" : "warning",
-        title: `Long Waiting Time at ${gate.gateCode} (${gate.avgWaitSeconds}s)`,
-        description: `Average wait delay at ${gate.name} is ${gate.avgWaitSeconds}s (SLA target < 60s).`,
+        severity: gate.avgWaitSeconds >= 900 ? "critical" : "warning",
+        title: `Long Waiting Time at ${gate.gateCode} (${waitText(gate.avgWaitSeconds)})`,
+        description: `Visitors waited ${waitText(gate.avgWaitSeconds)} on average from arrival to check-in at ${gate.name}.`,
         plateNumber: "",
         gateId: gate.gateId,
         gateName: `${gate.gateCode} · ${gate.name}`,

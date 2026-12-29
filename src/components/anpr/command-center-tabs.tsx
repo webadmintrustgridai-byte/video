@@ -1,3 +1,4 @@
+import { waitText } from "@/lib/anpr/command-center-engine";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -898,7 +899,7 @@ export function GatePerformanceTab({
                       {gate.outCount}
                     </td>
                     <td className="px-2 py-2.5 text-right font-mono text-foreground">
-                      {gate.avgWaitSeconds}s
+                      {waitText(gate.avgWaitSeconds)}
                     </td>
                     <td className="px-2 py-2.5 text-right font-mono text-foreground">
                       {gate.avgProcessSeconds}s
@@ -1577,7 +1578,7 @@ export function OperationalInsightsTab({ commandData }: { commandData: CommandCe
                   <AlertTriangle className="size-3.5" />
                   {b.gateCode} ({b.gateName})
                 </span>
-                <span>{b.avgWaitSeconds}s wait</span>
+                <span>{waitText(b.avgWaitSeconds)} wait</span>
               </div>
               <p className="mt-1 text-foreground">{b.issue}</p>
             </div>

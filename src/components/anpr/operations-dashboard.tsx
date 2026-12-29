@@ -96,7 +96,7 @@ import { useAuth } from "@/lib/anpr/auth-context";
 import { ROLE_DEFINITIONS } from "@/lib/anpr/auth-types";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { formatRelativeHeartbeat } from "@/lib/anpr/camera-health-engine";
-import { computeCommandCenterData } from "@/lib/anpr/command-center-engine";
+import { computeCommandCenterData, waitText } from "@/lib/anpr/command-center-engine";
 import { detailTime, incidentTable, movementTable, tableOf } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import {
@@ -117,6 +117,7 @@ import {
 } from "@/lib/anpr/location-summary";
 import { crowdIncidents, peopleOnSite, zoneStatuses } from "@/lib/anpr/crowd-engine";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
+import { gateWaits } from "@/lib/anpr/visit-tracking";
 import { useOptionalSiteSafety } from "@/lib/anpr/site-safety-context";
 import { complianceIncidents, complianceProblems, type Permit } from "@/lib/anpr/visit-extra";
 import { tailgatingIncidents } from "@/lib/anpr/tailgating-engine";
@@ -649,6 +650,10 @@ export function OperationsDashboardContent({
     [extraIncidents, selectedFacility, cameraScope],
   );
 
+  const waitSecondsByCamera = useMemo(
+    () => gateWaits(visitors, facilities),
+    [visitors, facilities],
+  );
   const deriveCore = useCallback(
     (data: ScopedPlatformData, customIncidents: EnterpriseIncidentRecord[]) => {
       const todayIso = new Date().toISOString().slice(0, 10);
@@ -682,6 +687,7 @@ export function OperationsDashboardContent({
         vehicles,
         blacklist,
         failureLogs,
+        waitSecondsByCamera,
       });
       const incidents = deriveEnterpriseIncidents({
         ...data,
@@ -704,6 +710,7 @@ export function OperationsDashboardContent({
       vehicles,
       blacklist,
       failureLogs,
+      waitSecondsByCamera,
       incidentOverrides,
     ],
   );
@@ -1875,7 +1882,7 @@ export function OperationsDashboardContent({
                     ["Gate", (g) => g.name],
                     ["Zone", (g) => g.zone],
                     ["Waiting now", (g) => g.queueLength],
-                    ["Usual wait, seconds", (g) => g.avgWaitSeconds],
+                    ["Average wait", (g) => waitText(g.avgWaitSeconds)],
                     ["In", (g) => g.inCount],
                     ["Out", (g) => g.outCount],
                   ]);

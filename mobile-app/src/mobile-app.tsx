@@ -206,7 +206,7 @@ function Home({ open, alerts }: { open: (screen: Screen) => void; alerts: OpenAl
           onClick={() => setShown("alerts")}
           className="rounded-xl border border-border/80 bg-card p-3 text-center shadow-xs transition-colors hover:border-primary/60"
         >
-          <p className="text-xs text-muted-foreground">Open alerts</p>
+          <p className="text-xs text-muted-foreground">New alerts</p>
           <p
             className={`mt-0.5 text-2xl font-bold tabular-nums ${
               alertCount > 0 ? "text-orange-700 dark:text-orange-300" : ""
@@ -219,7 +219,7 @@ function Home({ open, alerts }: { open: (screen: Screen) => void; alerts: OpenAl
 
       {shown && (
         <DetailsDialog
-          title={{ visitors: "Visitors in", vehicles: "Vehicles in", alerts: "Open alerts" }[shown]}
+          title={{ visitors: "Visitors in", vehicles: "Vehicles in", alerts: "New alerts" }[shown]}
           value={
             { visitors: visitorsInside, vehicles: activeVisits.length, alerts: alertCount }[shown]
           }

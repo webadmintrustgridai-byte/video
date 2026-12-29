@@ -1,3 +1,4 @@
+import { isSampleRecord } from "./anpr/sample-records";
 import { isMailAddress, sendMail, type Mail, type MailServer } from "./smtp";
 
 /**
@@ -181,6 +182,8 @@ function readAlert(input: unknown): AlertToSend | null {
 }
 
 async function sendAlert(alert: AlertToSend, db: Database, by: string, again: boolean) {
+  // Samples never leave this system, also when an older open page asks for it.
+  if (isSampleRecord(alert.id, alert.facilityId)) return { already: true };
   const before = await db.saved(alert.id);
   const isStuck =
     before?.data.state === "sending" && Date.now() - Date.parse(before.data.sentAt) > STUCK_MS;

@@ -1,3 +1,4 @@
+import { waitText } from "@/lib/anpr/command-center-engine";
 import { motion } from "framer-motion";
 import {
   Activity,
@@ -1183,7 +1184,7 @@ export function CommandCenterWorkspace({
                                   {g.name}
                                 </p>
                                 <p className="mt-1 font-mono text-[10px] text-cyan-700 dark:text-cyan-400">
-                                  {g.totalCount} mov · {g.avgWaitSeconds}s wait
+                                  {g.totalCount} mov · {waitText(g.avgWaitSeconds)} wait
                                 </p>
                               </button>
                             ))}

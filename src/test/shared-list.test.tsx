@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { IncidentCasesPanel } from "@/components/anpr/incident-cases-panel";
@@ -15,7 +16,7 @@ import {
   type SharedRow,
 } from "@/lib/anpr/shared-list";
 import type { Row } from "@/lib/anpr/shared-store";
-import { useThisDbForTests as setTestDb } from "@/lib/anpr/use-shared-list";
+import { useSharedList, useThisDbForTests as setTestDb } from "@/lib/anpr/use-shared-list";
 import { useRegistry } from "@/lib/anpr/registry-context";
 
 /** Follows the same rules as save_app_record() in migration 006. */
@@ -24,6 +25,7 @@ class FakeDatabase {
   online = true;
   allowed = true;
   saves = 0;
+  removed: string[] = [];
   loseNextAnswer = false;
   private listeners = new Set<{ name: SharedName; on: Parameters<SharedDb["watch"]>[1] }>();
 
@@ -63,6 +65,7 @@ class FakeDatabase {
       remove: async (name, id): Promise<SaveResult> => {
         if (!this.online) return offline;
         this.rows.delete(`${name}/${id}`);
+        this.removed.push(id);
         this.tell(name, (on) => on.gone(id));
         return { version: 0 };
       },
@@ -260,6 +263,51 @@ describe("shared lists", () => {
     expect(withoutLinks(JSON.stringify({ photo: link }))).toBe(
       '{"photo":"storage:vehicle-snapshots/CAM-01/a.jpg"}',
     );
+  });
+});
+
+describe("something arrives while the screen is being drawn", () => {
+  let redraw = () => {};
+  /** Draws itself again now and then, like the camera check does. `onDrawn` runs before the list is told. */
+  function Screen({ onDrawn }: { onDrawn: { current: (() => void) | null } }) {
+    const [items, setItems] = useState<Item[]>([]);
+    redraw = () => setItems((prev) => prev.map((i) => ({ ...i, live: String(Math.random()) })));
+    useLayoutEffect(() => {
+      const run = onDrawn.current;
+      onDrawn.current = null;
+      run?.();
+    }, [items, onDrawn]);
+    useSharedList("vehicles", items, setItems, { idOf: (i) => i.id, ignore: ["live"] });
+    return <p>{items.map((i) => i.name).join(", ")}</p>;
+  }
+
+  it("does not delete the new record, and does not undo the change of someone else", async () => {
+    const db = new FakeDatabase();
+    const other = openScreen(db);
+    await settle();
+    other.set([{ id: "1", name: "First" }]);
+    await settle();
+    setTestDb(db.connect());
+    const onDrawn: { current: (() => void) | null } = { current: null };
+    const flag = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    render(<Screen onDrawn={onDrawn} />);
+    await screen.findByText("First");
+    flag.IS_REACT_ACT_ENVIRONMENT = false;
+
+    onDrawn.current = () => other.set([...other.items, { id: "2", name: "Second" }]);
+    redraw();
+    await settle();
+    await settle();
+    expect(db.removed).toEqual([]);
+    expect([...db.rows.keys()].sort()).toEqual(["vehicles/1", "vehicles/2"]);
+
+    onDrawn.current = () =>
+      other.set(other.items.map((i) => (i.id === "1" ? { ...i, name: "Changed" } : i)));
+    redraw();
+    await settle();
+    await settle();
+    expect(db.rows.get("vehicles/1")).toMatchObject({ version: 2, data: { name: "Changed" } });
+    flag.IS_REACT_ACT_ENVIRONMENT = true;
   });
 });
 

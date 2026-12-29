@@ -1308,7 +1308,7 @@ describe("Phase 10 Enterprise Intelligence, Security, Privacy, Reports & Section
     expect(verifyProtectedMediaToken("CMS-999", futureExp, token, secret)).toBe(false);
   });
 
-  it("verifies Service Worker sensitive-endpoint exclusions and versioned non-destructive SQL migrations 000–009", () => {
+  it("verifies Service Worker sensitive-endpoint exclusions and versioned non-destructive SQL migrations 000–010", () => {
     const swPath = path.resolve(process.cwd(), "public/sw.js");
     const swContent = fs.readFileSync(swPath, "utf8");
     expect(swContent).toContain("rest\\/v1");
@@ -1332,6 +1332,7 @@ describe("Phase 10 Enterprise Intelligence, Security, Privacy, Reports & Section
       "007",
       "008",
       "009",
+      "010",
     ]);
 
     const rlsSql = fs.readFileSync(path.join(migDir, files[5]!), "utf8").toLowerCase();

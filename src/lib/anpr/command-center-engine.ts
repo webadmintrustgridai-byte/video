@@ -1,3 +1,4 @@
+import { remember } from "./remember";
 import {
   normalizeVehicleType,
   type DetectionRecord,
@@ -52,6 +53,12 @@ function clampPercent(val: number): number {
   return Math.max(0, Math.min(100, Math.round(val)));
 }
 
+/** A measured waiting time. A dash when nobody was checked in yet. */
+export const waitText = (seconds: number) => (seconds > 0 ? formatSecondsShort(seconds) : "–");
+
+/** A vehicle whose number still has to be checked is taken to be at the gate for this long. */
+const AT_GATE_MS = 15 * 60_000;
+
 function formatSecondsShort(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   if (s < 60) return `${s}s`;
@@ -87,8 +94,7 @@ function getHourFromIso(iso: string | null | undefined, timezone: string): numbe
   }
 }
 
-function getDateStrInTimezone(iso: string | null | undefined, timezone: string): string | null {
-  if (!iso) return null;
+const dateStrOf = remember((iso, timezone): string | null => {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return null;
   try {
@@ -102,7 +108,9 @@ function getDateStrInTimezone(iso: string | null | undefined, timezone: string):
   } catch {
     return d.toISOString().slice(0, 10);
   }
-}
+});
+const getDateStrInTimezone = (iso: string | null | undefined, timezone: string) =>
+  iso ? dateStrOf(iso, timezone) : null;
 
 function filterDetectionsForCommandCenter(
   detections: DetectionRecord[],
@@ -379,6 +387,8 @@ function buildCalendarHeatmap(
 }
 
 export function computeCommandCenterData(params: {
+  /** Measured at the gates, see `gateWaits`. */
+  waitSecondsByCamera?: Readonly<Record<string, number>>;
   analytics: OperationalAnalyticsReportData;
   timeRange: AnalyticsTimeRange;
   customStart?: string | undefined;
@@ -452,21 +462,17 @@ export function computeCommandCenterData(params: {
     const camVisitsOut = filteredVisits.filter((v) => v.exitCameraId === cam.cameraId);
     const camDetections = filteredDetections.filter((d) => d.cameraId === cam.cameraId);
 
-    const pendingDetections = camDetections.filter(
+    const waitingForCheck = camDetections.filter(
       (d) =>
-        d.verificationStatus === "manual_verification_required" ||
-        d.verificationStatus === "review_recommended",
+        (d.verificationStatus === "manual_verification_required" ||
+          d.verificationStatus === "review_recommended") &&
+        Date.now() - Date.parse(d.detectionTimestamp) < AT_GATE_MS,
     ).length;
-    const heldVisits = camVisitsIn.filter((v) => v.barrierAction === "HELD").length;
-    const lockedCount = matchingBarriers.filter(
-      (b) => b.status === "HOLD_CLOSED" || b.status === "EMERGENCY_LOCKED",
+    const heldVisits = camVisitsIn.filter(
+      (v) => v.barrierAction === "HELD" && v.status === "ACTIVE",
     ).length;
-    const activeOnLane = camVisitsIn.filter((v) => v.status === "ACTIVE").length;
-
     const queueLength =
-      cameraStatus === "OFFLINE" || !cam.enabled
-        ? 0
-        : pendingDetections + heldVisits + lockedCount + (activeOnLane >= 3 ? 1 : 0);
+      cameraStatus === "OFFLINE" || !cam.enabled ? 0 : waitingForCheck + heldVisits;
 
     const inCount = Math.max(
       camVisitsIn.filter((v) => !isBlockedAttemptVisit(v)).length,
@@ -475,25 +481,8 @@ export function computeCommandCenterData(params: {
     const outCount = camVisitsOut.length;
     const totalCount = inCount + outCount;
 
-    const latencySec = Math.round(((health?.latencyMs ?? 90) / 1000) * 10) / 10;
-    const reviewWaitSec =
-      camDetections.length > 0
-        ? Math.round((pendingDetections * 28 + heldVisits * 36) / camDetections.length)
-        : 0;
-    const manualDelaySec = primaryBarrier?.mode === "MANUAL" ? 18 : 0;
-    const avgWaitSeconds =
-      totalCount === 0 && queueLength === 0
-        ? cameraStatus === "ONLINE"
-          ? Math.max(6, Math.round(8 + latencySec * 4))
-          : 0
-        : Math.max(8, 12 + queueLength * 14 + reviewWaitSec + manualDelaySec);
-
-    const avgProcessSeconds =
-      totalCount === 0
-        ? cameraStatus === "ONLINE"
-          ? 16
-          : 0
-        : Math.max(12, Math.round(avgWaitSeconds * 0.72 + 10));
+    const avgWaitSeconds = params.waitSecondsByCamera?.[cam.cameraId.trim().toUpperCase()] ?? 0;
+    const avgProcessSeconds = avgWaitSeconds;
 
     // Peak hour for this gate
     const hourBuckets = new Array<number>(24).fill(0);
@@ -528,7 +517,7 @@ export function computeCommandCenterData(params: {
     );
     const utilizationPercent = clampPercent((totalCount / Math.max(4, maxGateTraffic)) * 88);
     const congestionScore = clampPercent(
-      queueLength * 18 + Math.min(45, avgWaitSeconds * 0.65) + utilizationPercent * 0.25,
+      queueLength * 18 + Math.min(45, avgWaitSeconds / 20) + utilizationPercent * 0.25,
     );
 
     const withinSlaCount =
@@ -541,10 +530,7 @@ export function computeCommandCenterData(params: {
           ? 1
           : 0;
     const slaDenominator = Math.max(1, camDetections.length);
-    const slaAchievementPercent =
-      avgProcessSeconds <= 60
-        ? clampPercent(Math.max(85, (withinSlaCount / slaDenominator) * 100))
-        : clampPercent((withinSlaCount / slaDenominator) * 70);
+    const slaAchievementPercent = clampPercent((withinSlaCount / slaDenominator) * 100);
 
     return {
       gateCode,
@@ -716,13 +702,14 @@ export function computeCommandCenterData(params: {
     {
       id: "avg_waiting_time",
       label: "Average Waiting Time",
-      value: formatSecondsShort(avgWaitSeconds),
+      value: waitText(avgWaitSeconds),
       rawValue: avgWaitSeconds,
       trendPercent: 0,
       trendDirection: "flat",
-      vsYesterdayText: "Target < 60s SLA",
-      status: avgWaitSeconds > 55 ? "critical" : avgWaitSeconds > 35 ? "warning" : "positive",
-      statusLabel: avgWaitSeconds <= 60 ? "SLA MET" : "QUEUE DELAY",
+      vsYesterdayText: "Arrival to check-in, last 24 hours",
+      status: avgWaitSeconds >= 900 ? "critical" : avgWaitSeconds >= 600 ? "warning" : "positive",
+      statusLabel:
+        avgWaitSeconds === 0 ? "NO CHECK-INS" : avgWaitSeconds < 600 ? "ON TIME" : "SLOW",
       sparkline: gateChannels.map((g) => ({ label: g.gateCode, value: g.avgWaitSeconds })),
       detail: `${gateChannels.reduce((acc, g) => acc + g.queueLength, 0)} waiting in queue`,
     },
@@ -939,8 +926,7 @@ export function computeCommandCenterData(params: {
       predictedVolume,
       entries: h.entries,
       exits: h.exits,
-      avgWaitSeconds:
-        h.total > 0 ? Math.max(12, Math.round(avgWaitSeconds * (0.85 + h.total * 0.08))) : 8,
+      avgWaitSeconds,
       avgDwellMinutes: analytics.stayDuration.averageMinutes,
     };
   });
@@ -1138,7 +1124,7 @@ export function computeCommandCenterData(params: {
       id: "insight-busiest-gate",
       category: "Congestion",
       headline: `${busiestGate.gateCode} (${busiestGate.name}) records the highest congestion score (${busiestGate.congestionScore}/100) around ${busiestGate.peakHour}.`,
-      metricBadge: `${busiestGate.avgWaitSeconds}s avg wait`,
+      metricBadge: `${waitText(busiestGate.avgWaitSeconds)} avg wait`,
       tone: busiestGate.congestionScore >= 60 ? "warning" : "info",
     });
   }
@@ -1322,9 +1308,8 @@ export function computeCommandCenterData(params: {
         .filter((_, idx) => idx % 2 === 0)
         .map((h) => ({
           hour: h.hour,
-          avgWaitSec:
-            h.total > 0 ? Math.max(12, Math.round(avgWaitSeconds * (0.7 + h.total * 0.1))) : 8,
-          queueLength: h.total > 2 ? Math.min(8, Math.ceil(h.total / 2)) : h.total > 0 ? 1 : 0,
+          avgWaitSec: avgWaitSeconds,
+          queueLength: gateChannels.reduce((sum, g) => sum + g.queueLength, 0),
           throughput: h.total,
         })),
     },
@@ -1391,7 +1376,7 @@ export function computeCommandCenterData(params: {
               ? "Gate offline or barrier disabled — traffic diverted to adjacent gates."
               : g.status === "Maintenance"
                 ? "Camera degradation or held barrier causing manual verification queue."
-                : `High arrival clustering around ${g.peakHour} (${g.avgWaitSeconds}s wait).`,
+                : `High arrival clustering around ${g.peakHour} (${waitText(g.avgWaitSeconds)} wait).`,
           congestionScore: g.congestionScore,
           avgWaitSeconds: g.avgWaitSeconds,
         })),

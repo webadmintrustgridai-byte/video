@@ -254,6 +254,8 @@ describe("Alerts that are sent on", () => {
         logged,
         { ...logged, id: "8", status: "Resolved" },
         { ...logged, id: "9", severity: "Medium" },
+        { ...logged, id: "DEMO-INC-1" },
+        { ...logged, id: "10", facilityId: "de30da7a-0001-4000-8000-000000000001" },
       ] as unknown as Parameters<typeof majorAlerts>[2],
     );
     expect(found.map((a) => a.id)).toEqual(["1", "4", "7"]);

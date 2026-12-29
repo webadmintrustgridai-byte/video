@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { buildSocVehicleRows } from "@/lib/anpr/soc-engine";
+import { approveVisit, mayApprove, needsApproval } from "@/lib/anpr/visit-extra";
 
+import { waitText } from "@/lib/anpr/command-center-engine";
+import type { ManufacturingFacility } from "@/lib/anpr/facility-types";
+import {
+  appointmentOfVisit,
+  computeVisitorQueueMetrics,
+} from "@/lib/anpr/visitor-lifecycle-engine";
 import {
   calendarDays,
   durationText,
+  gateWaits,
   giveParking,
+  letVisitorIn,
   moveCalendar,
   overstayMs,
   visitMs,
@@ -160,5 +170,114 @@ describe("the calendar", () => {
     expect(ids("2026-12-24")).toEqual(["long", "late"]);
     expect(ids("2026-12-25")).toEqual(["long"]);
     expect(ids("2026-12-26")).toEqual([]);
+  });
+});
+
+describe("waiting time at the gate", () => {
+  const site = {
+    id: "a",
+    videoSources: [{ cameraId: "cam-1" }],
+  } as unknown as ManufacturingFacility;
+
+  it("is measured from arrival to check-in, for the last day only", () => {
+    const waits = gateWaits(
+      [
+        inside(-2, { arrivedAt: at(-2), checkInAt: at(-1.9) }),
+        inside(-3, { id: "v2", arrivedAt: at(-3), checkInAt: at(-2.8) }),
+        inside(-50, { id: "old", arrivedAt: at(-60), checkInAt: at(-50) }),
+        visit({ id: "still-waiting", arrivedAt: at(-1) }),
+        inside(-1, { id: "other-site", facilityId: "b", arrivedAt: at(-5), checkInAt: at(-1) }),
+      ],
+      [site],
+      NOW.getTime(),
+    );
+    expect(waits).toEqual({ "CAM-1": 540 });
+  });
+
+  it("is left out when nobody was checked in", () => {
+    expect(gateWaits([visit()], [site], NOW.getTime())).toEqual({});
+    expect(waitText(0)).toBe("–");
+    expect(waitText(540)).toBe("9m");
+  });
+});
+
+describe("one list of visits", () => {
+  const extra = {
+    approvals: [
+      { step: "host", status: "approved", by: "Asha", at: at(-1), note: "" },
+      { step: "security", status: "waiting", by: "", at: null, note: "" },
+    ],
+  } as unknown as NonNullable<VisitorRecord["extra"]>;
+
+  it("shows a visit from the Visitor app in the approval queue", () => {
+    const a = appointmentOfVisit(visit({ extra, registeredOnline: true }), "Chennai Plant");
+    expect(a).toMatchObject({ id: "v1", lifecycleStage: "pending_approval", passCode: "Online" });
+    expect(a.approvals.map((s) => s.status)).toEqual(["approved", "pending"]);
+  });
+
+  it("does not let an unapproved visit in from any page", () => {
+    const facilities = [{ id: "a", visitorParking: 2 } as unknown as ManufacturingFacility];
+    const rules = { facilities, visitors: [], permits: [], blacklist: [] };
+    expect(letVisitorIn(visit({ extra }), rules)).toMatchObject({ ok: false });
+    const free = visit({ vehicleNumber: "TN09AB1234", needsParking: true });
+    expect(letVisitorIn(free, rules)).toMatchObject({ ok: true, visitor: { parkingSlot: 1 } });
+  });
+
+  it("does not count a refused visitor as waiting", () => {
+    const refused = visit({ status: "denied", deniedReason: "No ID", arrivedAt: at(-20) });
+    const m = computeVisitorQueueMetrics([appointmentOfVisit(refused, "")], { nowMs: +NOW });
+    expect([m.waitingAtGateCount, m.avgWaitingMinutes]).toEqual([0, 0]);
+  });
+});
+
+describe("where a vehicle is", () => {
+  it("is inside once its entry is recorded, also when the photo still needs a check", () => {
+    const [row] = buildSocVehicleRows({
+      detections: [
+        { id: "d1", plateNumber: "TN09AB1234", verificationStatus: "review_recommended" },
+      ] as never,
+      visits: [{ id: "m1", normalizedPlate: "TN09AB1234", status: "ACTIVE" }] as never,
+      vehicles: [],
+      blacklist: [],
+      securityAlerts: [],
+      cameras: [],
+      evidenceList: [],
+    });
+    expect(row).toMatchObject({ status: "Inside", securityStatus: "Verification Pending" });
+  });
+});
+
+describe("one press to approve", () => {
+  const extra = {
+    approvals: ["host", "security"].map((step) => ({
+      step,
+      status: "waiting",
+      by: "",
+      at: null,
+      note: "",
+    })),
+    equipment: [{ id: "e1", kind: "Camera", clearance: "waiting", status: "declared" }],
+  } as unknown as NonNullable<VisitorRecord["extra"]>;
+
+  it("answers every step and the equipment for a supervisor", () => {
+    const result = approveVisit(visit({ extra }), { name: "Asha", isSupervisor: true });
+    if (!result.ok) throw new Error(result.error);
+    const after = result.visitor.extra!;
+    expect(after.approvals!.map((a) => [a.status, a.by])).toEqual([
+      ["approved", "Asha"],
+      ["approved", "Asha"],
+    ]);
+    expect(after.equipment![0]!.clearance).toBe("approved");
+    expect(needsApproval(result.visitor)).toBe(false);
+  });
+
+  it("lets a guard write down the host's yes only", () => {
+    const guard = { name: "Guard", isSupervisor: false };
+    const first = approveVisit(visit({ extra }), guard);
+    if (!first.ok) throw new Error(first.error);
+    expect(first.visitor.extra!.approvals!.map((a) => a.status)).toEqual(["approved", "waiting"]);
+    expect(first.visitor.extra!.equipment![0]!.clearance).toBe("waiting");
+    expect(mayApprove(first.visitor, false)).toBe(false);
+    expect(approveVisit(first.visitor, guard)).toMatchObject({ ok: false });
   });
 });

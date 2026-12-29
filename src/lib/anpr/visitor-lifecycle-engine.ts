@@ -9,7 +9,7 @@ import { compactPlateKey } from "./master-data-engine";
 import { dateKeyInTimezone, formatMinutesHuman } from "./vehicle-intelligence-engine";
 import type { VehicleMovementRecord } from "./registry-types";
 import type { EnterpriseIncidentRecord } from "./soc-engine";
-import type { VisitorRecord } from "./visitor-engine";
+import { stayEnds, type VisitorRecord } from "./visitor-engine";
 
 export type VisitorLifecycleStage =
   | "pre_registered"
@@ -394,6 +394,103 @@ export function markNoShowAppointments(
   });
 }
 
+const TYPE_OF_VISIT: Partial<Record<NonNullable<VisitorRecord["visitorType"]>, VisitCategoryType>> =
+  {
+    VIP: "vip",
+    Vendor: "vendor",
+    "Vendor / Supplier Visit": "vendor",
+    Delivery: "delivery",
+    "Material Delivery": "delivery",
+    Interview: "interview",
+    "Interview candidate": "interview",
+    "Contractor Visit": "contractor",
+  };
+
+/** A visit from the shared list, the one the Visitor app and the gate use, as an appointment. */
+export function appointmentOfVisit(
+  v: VisitorRecord,
+  locationName: string,
+): VisitorAppointmentRecord {
+  const steps = v.extra?.approvals ?? [];
+  const answer = { waiting: "pending", approved: "approved", refused: "rejected" } as const;
+  const refused = steps.some((s) => s.status === "refused");
+  const lifecycleStage: VisitorLifecycleStage =
+    v.status === "inside"
+      ? "in_progress"
+      : v.status === "left"
+        ? "closed"
+        : v.status === "denied"
+          ? v.deniedReason === "Did not come"
+            ? "no_show"
+            : "rejected"
+          : refused
+            ? "rejected"
+            : steps.some((s) => s.status === "waiting")
+              ? "pending_approval"
+              : "approved";
+  return {
+    id: v.id,
+    visitorId: v.id,
+    visitorName: v.name,
+    phone: v.phone,
+    email: "",
+    organization: v.company,
+    purpose: v.purpose,
+    hostEmployee: v.host,
+    visitingDepartment: v.extra?.department ?? "",
+    locationId: v.facilityId,
+    locationName,
+    appointmentType:
+      v.extra?.category === "contractor"
+        ? "contractor"
+        : ((v.visitorType && TYPE_OF_VISIT[v.visitorType]) ?? "scheduled"),
+    groupId: null,
+    recurrenceRule: null,
+    expectedArrival: v.expectedAt,
+    expectedDeparture: v.checkInAt ? new Date(stayEnds(v)).toISOString() : (v.leaveAt ?? ""),
+    vehicleNumber: v.vehicleNumber,
+    parkingRequired: v.needsParking ?? false,
+    idProofType: v.kyc.idType ?? "",
+    idVerificationStatus: v.kyc.status,
+    emergencyContact: v.extra?.emergencyPhone ?? "",
+    consentAcknowledged: Boolean(v.extra?.safetyAgreedAt),
+    consentAt: v.extra?.safetyAgreedAt ?? "",
+    passCode: v.registeredOnline ? "Online" : "At the gate",
+    passExpiresAt: v.leaveAt ?? "",
+    passRevokedAt: null,
+    passRevocationReason: null,
+    lifecycleStage,
+    approvals: steps.map((s, i) => ({
+      id: s.step,
+      appointmentId: v.id,
+      stageOrder: i + 1,
+      approvalType: s.step,
+      approverName: s.by || (s.step === "host" ? v.host : ""),
+      status: answer[s.status],
+      requestedAt: v.createdAt,
+      decidedAt: s.at,
+      rejectionReason: s.status === "refused" ? s.note : null,
+      notifiedChannels: [],
+    })),
+    arrivedAt: v.arrivedAt ?? null,
+    verifiedAt: v.kyc.reviewedAt,
+    checkInAt: v.checkInAt,
+    checkOutAt: v.checkOutAt,
+    cancelledReason: null,
+    rescheduledFromId: null,
+    createdAt: v.createdAt,
+    updatedAt: v.checkOutAt ?? v.checkInAt ?? v.createdAt,
+  };
+}
+
+const NOT_WAITING = new Set<VisitorLifecycleStage>([
+  "rejected",
+  "cancelled",
+  "no_show",
+  "revoked",
+  "closed",
+]);
+
 /**
  * Computes live Visitor Queue & Calendar KPIs (Section 9).
  */
@@ -456,7 +553,8 @@ export function computeVisitorQueueMetrics(
       }
     }
 
-    if (a.arrivedAt) {
+    // A refused visit is not waiting any more.
+    if (a.arrivedAt && (a.checkInAt || !NOT_WAITING.has(a.lifecycleStage))) {
       const endWaitMs = a.checkInAt ? new Date(a.checkInAt).getTime() : nowMs;
       const w = Math.max(0, Math.round((endWaitMs - new Date(a.arrivedAt).getTime()) / 60000));
       waitDurations.push(w);

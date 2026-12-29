@@ -1,3 +1,4 @@
+import { waitText } from "@/lib/anpr/command-center-engine";
 import {
   Camera,
   Clock,
@@ -150,21 +151,27 @@ export function GateDetailDrawer({
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6 text-left">
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Waiting Queue</p>
-              <p className="font-mono text-lg font-bold text-amber-700 dark:text-amber-400">{gateMetric.queueLength}</p>
+              <p className="font-mono text-lg font-bold text-amber-700 dark:text-amber-400">
+                {gateMetric.queueLength}
+              </p>
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Avg Wait Time</p>
               <p className="font-mono text-lg font-bold text-foreground">
-                {gateMetric.avgWaitSeconds}s
+                {waitText(gateMetric.avgWaitSeconds)}
               </p>
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Entry Count</p>
-              <p className="font-mono text-lg font-bold text-cyan-700 dark:text-cyan-400">{gateMetric.inCount}</p>
+              <p className="font-mono text-lg font-bold text-cyan-700 dark:text-cyan-400">
+                {gateMetric.inCount}
+              </p>
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Exit Count</p>
-              <p className="font-mono text-lg font-bold text-emerald-700 dark:text-emerald-400">{gateMetric.outCount}</p>
+              <p className="font-mono text-lg font-bold text-emerald-700 dark:text-emerald-400">
+                {gateMetric.outCount}
+              </p>
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Security Status</p>
@@ -174,7 +181,9 @@ export function GateDetailDrawer({
             </div>
             <div className="rounded-lg border border-border/70 bg-ops-panel/70 p-2">
               <p className="text-[9px] uppercase text-muted-foreground">Incidents</p>
-              <p className="font-mono text-lg font-bold text-rose-700 dark:text-rose-400">{gateIncidents.length}</p>
+              <p className="font-mono text-lg font-bold text-rose-700 dark:text-rose-400">
+                {gateIncidents.length}
+              </p>
             </div>
           </div>
         </DialogHeader>
@@ -248,7 +257,7 @@ export function GateDetailDrawer({
               </h3>
               <span className="font-mono text-[10px] text-muted-foreground">
                 <Timer className="mr-1 inline size-3" />
-                {gateMetric.avgWaitSeconds}s Avg
+                {waitText(gateMetric.avgWaitSeconds)} Avg
               </span>
             </div>
             <div className="space-y-1.5 max-h-44 overflow-y-auto">

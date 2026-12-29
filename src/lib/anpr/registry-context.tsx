@@ -590,6 +590,9 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   );
 
   // Tags are read by the tagging engine, which lives outside React.
+  // What is on the screen now. A list cannot be read inside its own setter: that may run later.
+  const latest = useRef({ vehicles, blacklist });
+  latest.current = { vehicles, blacklist };
   const [tags, setTags] = useKeptMap<string[]>("vehicle_tags", "gatewatch_vehicle_tags_v7");
   useEffect(() => {
     if (isShared()) vehicleTaggingEngine.replaceManualTags(tags);
@@ -743,19 +746,14 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   const updateVehicle = useCallback(
     async (id: string, patch: Partial<VehicleRecord>): Promise<VehicleRecord> => {
       const now = new Date().toISOString();
-      let updated: VehicleRecord | null = null;
-
-      setVehicles((prev) =>
-        prev.map((v) => {
-          if (v.id !== id) return v;
-          updated = { ...v, ...patch, updatedAt: now };
-          return updated;
-        }),
-      );
-
-      if (!updated) {
+      const target = latest.current.vehicles.find((v) => v.id === id);
+      if (!target) {
         throw new Error(`Vehicle ${id} not found.`);
       }
+      const updated: VehicleRecord = { ...target, ...patch, updatedAt: now };
+      setVehicles((prev) =>
+        prev.map((v) => (v.id === id ? { ...v, ...patch, updatedAt: now } : v)),
+      );
 
       googleSheetsSync.syncVehicleMaster(updated);
 
@@ -765,11 +763,11 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
         action: "vehicle_updated",
         targetType: "vehicle",
         targetId: id,
-        summary: `Updated vehicle record for ${(updated as VehicleRecord).registrationNumber}.`,
+        summary: `Updated vehicle record for ${updated.registrationNumber}.`,
         details: { patch },
       });
 
-      toast.success(`Vehicle ${(updated as VehicleRecord).registrationNumber} updated`);
+      toast.success(`Vehicle ${updated.registrationNumber} updated`);
       return updated;
     },
     [logAudit],
@@ -851,19 +849,14 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   const updateBlacklist = useCallback(
     async (id: string, patch: Partial<BlacklistRecord>): Promise<BlacklistRecord> => {
       const now = new Date().toISOString();
-      let updated: BlacklistRecord | null = null;
-
-      setBlacklist((prev) =>
-        prev.map((b) => {
-          if (b.id !== id) return b;
-          updated = { ...b, ...patch, updatedAt: now };
-          return updated;
-        }),
-      );
-
-      if (!updated) {
+      const target = latest.current.blacklist.find((b) => b.id === id);
+      if (!target) {
         throw new Error(`Blacklist entry ${id} not found.`);
       }
+      const updated: BlacklistRecord = { ...target, ...patch, updatedAt: now };
+      setBlacklist((prev) =>
+        prev.map((b) => (b.id === id ? { ...b, ...patch, updatedAt: now } : b)),
+      );
 
       googleSheetsSync.syncBlacklist(updated);
 
@@ -872,12 +865,12 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
         operatorName: "Security Officer",
         action: "blacklist_add",
         targetType: "blacklist",
-        targetId: (updated as BlacklistRecord).vehicleNumber,
-        summary: `Updated blacklist parameters for ${(updated as BlacklistRecord).vehicleNumber}.`,
+        targetId: updated.vehicleNumber,
+        summary: `Updated blacklist parameters for ${updated.vehicleNumber}.`,
         details: { patch },
       });
 
-      toast.info(`Updated blacklist record for ${(updated as BlacklistRecord).vehicleNumber}`);
+      toast.info(`Updated blacklist record for ${updated.vehicleNumber}`);
       return updated;
     },
     [logAudit],

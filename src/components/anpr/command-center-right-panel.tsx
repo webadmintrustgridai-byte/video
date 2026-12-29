@@ -1,3 +1,4 @@
+import { waitText } from "@/lib/anpr/command-center-engine";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -157,7 +158,7 @@ export function CommandCenterRightPanel({
           <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Current Queue &amp; Live Wait
           </p>
-          <span className="font-mono text-[9px] text-muted-foreground">SLA &lt; 60s</span>
+          <span className="font-mono text-[9px] text-muted-foreground">arrival to check-in</span>
         </div>
         <div className="space-y-2 rounded-lg border border-border/70 bg-ops-panel/60 p-2.5">
           {gateStatuses.map((gate) => {
@@ -176,7 +177,7 @@ export function CommandCenterRightPanel({
                   </span>
                   <span className="font-mono font-semibold text-foreground tabular-nums">
                     <Clock className="mr-1 inline size-3 text-muted-foreground" />
-                    {gate.avgWaitSeconds}s
+                    {waitText(gate.avgWaitSeconds)}
                   </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">

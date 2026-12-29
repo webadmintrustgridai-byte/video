@@ -165,6 +165,50 @@ export function decideVisit(
   };
 }
 
+/** Something on this visit still waits for a yes or a no. */
+export const needsApproval = (v: VisitorRecord): boolean =>
+  v.status === "expected" &&
+  (approvalState(v.extra) === "waiting" ||
+    Boolean(v.extra?.equipment?.some((e) => e.clearance === "waiting")));
+
+/** A guard may write down the host's yes. Everything else needs a supervisor. */
+export const mayApprove = (v: VisitorRecord, isSupervisor: boolean): boolean =>
+  needsApproval(v) &&
+  (isSupervisor ||
+    Boolean(v.extra?.approvals?.some((s) => s.step === "host" && s.status === "waiting")));
+
+/** One yes for the whole visit: every open step this person may answer, and the equipment. */
+export function approveVisit(
+  v: VisitorRecord,
+  who: { name: string; isSupervisor: boolean },
+  now = new Date(),
+): VisitorResult {
+  if (!needsApproval(v)) return { ok: false, error: "There is nothing to approve" };
+  if (!mayApprove(v, who.isSupervisor)) {
+    return { ok: false, error: "Only a supervisor can approve this visit" };
+  }
+  let visitor = v;
+  for (const { step, status } of v.extra?.approvals ?? []) {
+    if (status !== "waiting" || (step !== "host" && !who.isSupervisor)) continue;
+    const result = decideVisit(visitor, step, true, who, {}, now);
+    if (!result.ok) return result;
+    visitor = result.visitor;
+  }
+  const { equipment } = visitor.extra ?? {};
+  if (who.isSupervisor && equipment) {
+    visitor = {
+      ...visitor,
+      extra: {
+        ...visitor.extra,
+        equipment: equipment.map((e) =>
+          e.clearance === "waiting" ? { ...e, clearance: "approved" } : e,
+        ),
+      },
+    };
+  }
+  return { ok: true, visitor };
+}
+
 // --- The gate --------------------------------------------------------------------------------
 
 export function ageOn(bornOn: string, day: string): number {

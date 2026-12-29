@@ -43,11 +43,20 @@ import { useRegistry } from "@/lib/anpr/registry-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import { useOptionalSiteSafety } from "@/lib/anpr/site-safety-context";
 import type { EnterpriseIncidentRecord } from "@/lib/anpr/soc-engine";
-import { whereInside } from "@/lib/anpr/visit-extra";
-import { durationText } from "@/lib/anpr/visit-tracking";
-import { isOverstaying, stayEnds } from "@/lib/anpr/visitor-engine";
+import type { VisitorType } from "@/lib/anpr/registration";
+import { rulesOf, type ApprovalStep } from "@/lib/anpr/site-rules";
+import {
+  approveVisit,
+  decideVisit,
+  equipmentInside,
+  mayApprove,
+  whereInside,
+} from "@/lib/anpr/visit-extra";
+import { durationText, letVisitorIn } from "@/lib/anpr/visit-tracking";
+import { checkOutVisitor, denyVisitor, isOverstaying, stayEnds } from "@/lib/anpr/visitor-engine";
 import {
   allocateDecoupledParkingSlot,
+  appointmentOfVisit,
   buildApprovalWorkflow,
   computeVisitor360Profile,
   computeVisitorQueueMetrics,
@@ -66,6 +75,14 @@ import { opsPanel, opsSelect, PageHeader, StatRow } from "./ops-ui";
 const APPT_STORAGE_KEY = "gatewatch_ent_visitor_appointments_v1";
 const PARKING_SLOTS_KEY = "gatewatch_ent_parking_slots_v1";
 const PARKING_SESSIONS_KEY = "gatewatch_ent_parking_sessions_v1";
+
+const VISIT_TYPE: Partial<Record<VisitCategoryType, VisitorType>> = {
+  vip: "VIP",
+  contractor: "Contractor Visit",
+  vendor: "Vendor",
+  delivery: "Delivery",
+  interview: "Interview candidate",
+};
 
 type SubView = "profile360" | "approvals" | "parking" | "create";
 
@@ -108,17 +125,17 @@ export function Visitor360AndLifecyclePanel({
   incidents?: EnterpriseIncidentRecord[] | undefined;
   onSelectVehicle?: ((plate: string) => void) | undefined;
 }) {
-  const { currentUser, hasPermission } = useAuth();
+  const { currentUser, hasPermission, hasRole } = useAuth();
   const { facilities, selectedFacility } = useFacilities();
-  const { visitors } = useSiteOps();
+  const { visitors, addVisitor, changeVisitor } = useSiteOps();
   const safety = useOptionalSiteSafety();
-  const { activeVisits } = useRegistry();
+  const { activeVisits, blacklist } = useRegistry();
   const canSeeRawContact = hasPermission("registry:manage");
   const activeLocationId = selectedFacility?.id ?? facilities[0]?.id ?? "default-site";
   const activeLocationName = selectedFacility?.name ?? facilities[0]?.name ?? "Primary Campus";
 
   const [subView, setSubView] = useState<SubView>("profile360");
-  const [appointments, setAppointments] = useKept<VisitorAppointmentRecord>(
+  const [kept, setAppointments] = useKept<VisitorAppointmentRecord>(
     "appointments",
     APPT_STORAGE_KEY,
     () => [],
@@ -130,7 +147,7 @@ export function Visitor360AndLifecyclePanel({
     () => defaultSlots(activeLocationId),
     BY_ID,
   );
-  const [parkingSessions, setParkingSessions] = useKept<ParkingSessionRecord>(
+  const [keptSessions, setParkingSessions] = useKept<ParkingSessionRecord>(
     "parking_sessions",
     PARKING_SESSIONS_KEY,
     () => [],
@@ -146,11 +163,76 @@ export function Visitor360AndLifecyclePanel({
     );
   }, [slotsLoaded, facilities, activeLocationId, setParkingSlots]);
 
+  const facilityMap = useMemo(() => new Map(facilities.map((f) => [f.id, f.name])), [facilities]);
+
+  // With the shared database there is one list of visits: the one the Visitor app and the gate use.
+  const visitById = useMemo(
+    () => new Map(isShared() ? visitors.map((v) => [v.id, v]) : []),
+    [visitors],
+  );
+  const appointments = useMemo(
+    () => [
+      ...[...visitById.values()]
+        .map((v) => appointmentOfVisit(v, facilityMap.get(v.facilityId) ?? ""))
+        .sort((a, b) => b.expectedArrival.localeCompare(a.expectedArrival)),
+      ...kept.filter((a) => !visitById.has(a.id)),
+    ],
+    [visitById, kept, facilityMap],
+  );
+  /** Finished visits stay in the profile. The queue shows what is open, and today. */
+  const queue = useMemo(() => {
+    const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
+    return appointments.filter((a) => {
+      const v = visitById.get(a.id);
+      return !v || v.status === "expected" || v.status === "inside" || a.updatedAt > dayAgo;
+    });
+  }, [appointments, visitById]);
+
   // Ensure active location has parking slots
   const locSlots = useMemo(() => {
     const matching = parkingSlots.filter((s) => s.locationId === activeLocationId);
-    return matching.length > 0 ? matching : parkingSlots;
-  }, [parkingSlots, activeLocationId]);
+    if (matching.length === 0) return parkingSlots;
+    const places = facilities.find((f) => f.id === activeLocationId)?.visitorParking ?? 0;
+    if (visitById.size === 0 || places === 0) return matching;
+    // The places the gate gives at check-in, from the visitors who are inside now.
+    const taken = new Set(
+      visitors
+        .filter((v) => v.facilityId === activeLocationId && v.status === "inside")
+        .map((v) => v.parkingSlot),
+    );
+    return [
+      ...Array.from({ length: places }, (_, i): ParkingSlotRecord => ({
+        id: `PLACE-${activeLocationId}-${i + 1}`,
+        locationId: activeLocationId,
+        zoneName: "Visitor Bay A",
+        slotCode: `V-${String(i + 1).padStart(2, "0")}`,
+        slotType: "visitor",
+        status: taken.has(i + 1) ? "occupied" : "available",
+        reservedFor: null,
+      })),
+      ...matching.filter((s) => s.slotType !== "visitor"),
+    ];
+  }, [parkingSlots, activeLocationId, facilities, visitors, visitById]);
+  const parkingSessions = useMemo(() => {
+    const fromVisits = [...visitById.values()]
+      .filter((v) => v.parkingSlot && v.checkInAt)
+      .map((v): ParkingSessionRecord => ({
+        id: `PARK-${v.id}`,
+        locationId: v.facilityId,
+        slotId: `PLACE-${v.facilityId}-${v.parkingSlot}`,
+        slotCode: `V-${String(v.parkingSlot).padStart(2, "0")}`,
+        normalizedPlate: compactPlateKey(v.vehicleNumber),
+        visitorId: v.id,
+        visitorName: v.name,
+        allocatedAt: v.checkInAt!,
+        occupiedAt: v.checkInAt!,
+        releasedAt: v.checkOutAt,
+        releaseReason: v.checkOutAt ? "visitor_checkout_confirmed" : null,
+        isUnauthorized: false,
+      }))
+      .sort((a, b) => b.occupiedAt.localeCompare(a.occupiedAt));
+    return [...fromVisits, ...keptSessions.filter((s) => !visitById.has(s.visitorId ?? ""))];
+  }, [visitById, keptSessions]);
 
   const knownVisitorNames = useMemo(() => {
     const names = new Set<string>();
@@ -180,8 +262,6 @@ export function Visitor360AndLifecyclePanel({
   const [formConsent, setFormConsent] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
 
-  const facilityMap = useMemo(() => new Map(facilities.map((f) => [f.id, f.name])), [facilities]);
-
   const queueMetrics = useMemo(() => computeVisitorQueueMetrics(appointments), [appointments]);
 
   const effectiveQuery = selectedVisitorQuery || knownVisitorNames[0] || "";
@@ -202,6 +282,59 @@ export function Visitor360AndLifecyclePanel({
     );
   }
 
+  const saved = async (saving: Promise<string | null>, done: string) => {
+    const error = await saving;
+    if (error) toast.error(error);
+    else toast.success(done);
+    return !error;
+  };
+
+  function clearForm() {
+    setFormName("");
+    setFormPhone("");
+    setFormEmail("");
+    setFormPurpose("");
+    setFormVehicle("");
+    setFormConsent(false);
+    setSubView("approvals");
+  }
+
+  async function createVisit(now: Date, leave: Date) {
+    // What the site always asks for, and what was ticked here.
+    const site = facilities.find((f) => f.id === activeLocationId);
+    const steps = (["host", "department", "security"] as const).filter(
+      (step) => formStages.includes(step) || rulesOf(site).approvals.includes(step),
+    );
+    const name = formName.trim();
+    const ok = await saved(
+      addVisitor(
+        {
+          name,
+          phone: formPhone,
+          company: formOrg.trim() || "Guest",
+          purpose: formPurpose,
+          host: formHost,
+          vehicleNumber: compactPlateKey(formVehicle),
+          facilityId: activeLocationId,
+          expectedAt: now.toISOString(),
+          visitorType: VISIT_TYPE[formType] ?? "Guest",
+          leaveAt: leave.toISOString(),
+          needsParking: formParking && Boolean(formVehicle.trim()),
+        },
+        {
+          category: formType === "contractor" ? "contractor" : "visitor",
+          department: formDept.trim(),
+          safetyAgreedAt: now.toISOString(),
+          approvals: steps.map((step) => ({ step, status: "waiting", by: "", at: null, note: "" })),
+        },
+      ),
+      `${name} added`,
+    );
+    if (!ok) return;
+    setSelectedVisitorQuery(name);
+    clearForm();
+  }
+
   function handleCreateAppointment(e: React.FormEvent) {
     e.preventDefault();
     if (!formConsent) {
@@ -214,6 +347,10 @@ export function Visitor360AndLifecyclePanel({
     }
     const now = new Date();
     const dep = new Date(now.getTime() + Math.max(1, formDurationHours) * 3600 * 1000);
+    if (isShared()) {
+      void createVisit(now, dep);
+      return;
+    }
     const id = `VAPT-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const passCode = `GW-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const approvals = buildApprovalWorkflow({
@@ -269,13 +406,21 @@ export function Visitor360AndLifecyclePanel({
     toast.success(
       `Created ${formType} appointment (${passCode}) awaiting ${approvals.length} approval step(s).`,
     );
-    setFormName("");
-    setFormPhone("");
-    setFormEmail("");
-    setFormPurpose("");
-    setFormVehicle("");
-    setFormConsent(false);
-    setSubView("approvals");
+    clearForm();
+  }
+
+  /** One yes or no for the whole visit. */
+  function handleDecideVisit(appt: VisitorAppointmentRecord, yes: boolean) {
+    const who = {
+      name: currentUser?.fullName ?? "Staff",
+      isSupervisor: hasRole(["admin", "security_supervisor"]),
+    };
+    void saved(
+      changeVisitor(appt.id, (v) =>
+        yes ? approveVisit(v, who) : denyVisitor(v, rejectReason.trim() || "Not approved"),
+      ),
+      `${appt.visitorName} ${yes ? "approved" : "denied"}`,
+    );
   }
 
   function handleDecideStep(
@@ -283,6 +428,23 @@ export function Visitor360AndLifecyclePanel({
     stepId: string,
     decision: "approved" | "rejected" | "revoked",
   ) {
+    if (visitById.has(appt.id)) {
+      const who = {
+        name: currentUser?.fullName ?? "Staff",
+        isSupervisor: hasRole(["admin", "security_supervisor"]),
+      };
+      void saved(
+        changeVisitor(appt.id, (v) =>
+          decision === "revoked"
+            ? denyVisitor(v, rejectReason)
+            : decideVisit(v, stepId as ApprovalStep, decision === "approved", who, {
+                note: rejectReason,
+              }),
+        ),
+        `${appt.visitorName}: ${decision}`,
+      );
+      return;
+    }
     const res = decideApprovalStep(
       appt,
       stepId,
@@ -299,6 +461,16 @@ export function Visitor360AndLifecyclePanel({
   }
 
   function handleCheckInAppt(appt: VisitorAppointmentRecord) {
+    if (visitById.has(appt.id)) {
+      const permits = safety?.permits ?? [];
+      void saved(
+        changeVisitor(appt.id, (v) =>
+          letVisitorIn(v, { facilities, visitors, permits, blacklist }),
+        ),
+        `${appt.visitorName} checked in`,
+      );
+      return;
+    }
     const check = evaluateVisitorGateCheckIn(appt);
     if (!check.allowed) {
       toast.error(check.blockReason ?? "Check-in blocked.");
@@ -347,6 +519,18 @@ export function Visitor360AndLifecyclePanel({
   }
 
   function handleCheckOutAppt(appt: VisitorAppointmentRecord) {
+    const visit = visitById.get(appt.id);
+    if (visit) {
+      if (equipmentInside(visit).length > 0) {
+        toast.error("Check the equipment first. Use Check out in Live Tracking");
+        return;
+      }
+      void saved(
+        changeVisitor(appt.id, (v) => checkOutVisitor(v)),
+        `${appt.visitorName} checked out`,
+      );
+      return;
+    }
     const now = new Date().toISOString();
     const plateKey = compactPlateKey(appt.vehicleNumber);
     const vehicleStillInside =
@@ -463,7 +647,7 @@ export function Visitor360AndLifecyclePanel({
         {(
           [
             ["profile360", "Visitor 360° Profile", UserRound],
-            ["approvals", `Approval Queue & Lifecycle (${appointments.length})`, ShieldCheck],
+            ["approvals", `Approval Queue & Lifecycle (${queue.length})`, ShieldCheck],
             ["parking", `Decoupled Visitor Parking (${availableSlots} Free)`, ParkingSquare],
             ["create", "New Appointment / Walk-In", Plus],
           ] as const
@@ -755,18 +939,18 @@ export function Visitor360AndLifecyclePanel({
             <Input
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="Reason (required when rejecting/revoking)..."
+              placeholder="Reason (needed when revoking)..."
               className="h-8 w-72 text-xs"
             />
           </div>
-          {appointments.length === 0 ? (
+          {queue.length === 0 ? (
             <p className="py-8 text-center text-xs text-muted-foreground">
               No appointments queued yet. Use "New Appointment / Walk-In" to test multi-tier
               approvals.
             </p>
           ) : (
             <ul className="divide-y divide-border text-xs">
-              {appointments.map((appt) => (
+              {queue.map((appt) => (
                 <li key={appt.id} className="space-y-2 py-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="space-y-0.5">
@@ -789,6 +973,29 @@ export function Visitor360AndLifecyclePanel({
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
+                      {visitById.has(appt.id) &&
+                        mayApprove(
+                          visitById.get(appt.id)!,
+                          hasRole(["admin", "security_supervisor"]),
+                        ) && (
+                          <>
+                            <Button
+                              type="button"
+                              className="h-10 px-5"
+                              onClick={() => handleDecideVisit(appt, true)}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-10 px-5"
+                              onClick={() => handleDecideVisit(appt, false)}
+                            >
+                              Deny
+                            </Button>
+                          </>
+                        )}
                       {appt.lifecycleStage === "approved" && (
                         <Button type="button" size="sm" onClick={() => handleCheckInAppt(appt)}>
                           <CheckCircle2 className="size-3.5" /> Check In
@@ -834,7 +1041,7 @@ export function Visitor360AndLifecyclePanel({
                               {step.rejectionReason ? ` · ${step.rejectionReason}` : ""}
                             </p>
                           </div>
-                          {step.status === "pending" && (
+                          {step.status === "pending" && !visitById.has(appt.id) && (
                             <div className="flex gap-1">
                               <Button
                                 type="button"
@@ -908,9 +1115,7 @@ export function Visitor360AndLifecyclePanel({
           <section className={`${opsPanel} space-y-3`}>
             <h2 className="text-base font-semibold">Active &amp; Historical Parking Sessions</h2>
             <p className="text-xs text-muted-foreground">
-              Visitor checkout does not prematurely release a parking slot if the vehicle is still
-              inside premises; slots release automatically on confirmed vehicle exit or manual
-              override.
+              The gate gives the lowest free place at check-in. It is free again after check-out.
             </p>
             {parkingSessions.length === 0 ? (
               <p className="py-6 text-center text-xs text-muted-foreground">
@@ -932,7 +1137,7 @@ export function Visitor360AndLifecyclePanel({
                           : " · Active"}
                       </p>
                     </div>
-                    {!ps.releasedAt && (
+                    {!ps.releasedAt && !visitById.has(ps.visitorId ?? "") && (
                       <Button
                         type="button"
                         size="sm"

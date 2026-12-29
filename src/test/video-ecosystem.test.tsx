@@ -192,7 +192,7 @@ describe("Enterprise Video Analytics Ecosystem", () => {
       outCount: 5,
       totalCount: 29,
       queueLength: 5,
-      avgWaitSeconds: 68,
+      avgWaitSeconds: 960,
       avgProcessSeconds: 18,
       peakHour: "09:00",
       utilizationPercent: 92,

@@ -1,3 +1,4 @@
+import { waitText } from "@/lib/anpr/command-center-engine";
 import { motion } from "framer-motion";
 import {
   Activity,
@@ -530,7 +531,7 @@ export function InteractiveGateMap({
             </h3>
             <p className="text-[10px] text-muted-foreground">
               {hoveredNode
-                ? `${hoveredNode.gateCode} (${hoveredNode.name}) · ${hoveredNode.status} · Queue ${hoveredNode.queueLength} · ${hoveredNode.avgWaitSeconds}s wait`
+                ? `${hoveredNode.gateCode} (${hoveredNode.name}) · ${hoveredNode.status} · Queue ${hoveredNode.queueLength} · ${waitText(hoveredNode.avgWaitSeconds)} wait`
                 : "Click any perimeter gate node to filter command telemetry by camera lane"}
             </p>
           </div>
@@ -746,7 +747,7 @@ export function QueueMonitoringWidget({ gates }: { gates: CommandCenterGateMetri
                 <div className="flex items-center gap-2 font-mono text-[10px]">
                   <span>{gate.queueLength} vehicles</span>
                   <span className="text-muted-foreground">·</span>
-                  <span>{gate.avgWaitSeconds}s wait</span>
+                  <span>{waitText(gate.avgWaitSeconds)} wait</span>
                   <span className={`rounded border px-1.5 py-0.5 text-[9px] ${st.badge}`}>
                     {gate.status}
                   </span>
@@ -866,7 +867,9 @@ export function RealTimeActivityFeedWidget({
                 <div className="flex items-center gap-1.5">
                   <ShieldAlert
                     className={`size-3.5 shrink-0 ${
-                      item.severity === "critical" ? "text-rose-700 dark:text-rose-400" : "text-amber-700 dark:text-amber-400"
+                      item.severity === "critical"
+                        ? "text-rose-700 dark:text-rose-400"
+                        : "text-amber-700 dark:text-amber-400"
                     }`}
                   />
                   <span className="font-mono text-[10px] font-bold uppercase text-foreground">

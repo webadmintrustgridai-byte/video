@@ -62,7 +62,7 @@ const STATUS: Record<string, { label: string; text: string }> = {
   expected: { label: "Expected", text: "Show this pass and your ID at the gate." },
   waiting: {
     label: "Waiting for approval",
-    text: "You must be approved before you come. To check, open the link again and press I have a pass number.",
+    text: "You must be approved before you come. Keep this page open to see the answer, or come back later with your pass number.",
   },
   approved: { label: "Approved", text: "Show this pass and your ID at the gate." },
   refused: { label: "Not approved", text: "Change your details, or contact the company." },
@@ -212,6 +212,29 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
       },
     );
   }, [link, send, hash]);
+
+  // An approval or a check-in at the gate reaches an open pass by itself.
+  const passNumber = screen === "pass" && !isSample ? own?.pass_number : undefined;
+  const passPhone = own?.phone;
+  useEffect(() => {
+    if (!passNumber) return;
+    let isCurrent = true;
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      send("myRegistration", { pass: passNumber, phone: passPhone }).then(
+        (data) => isCurrent && setOwn(rowToOwn(data)),
+        // No connection just now. The pass on the screen stays, and the next try comes soon.
+        () => undefined,
+      );
+    };
+    const timer = setInterval(look, 20_000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      isCurrent = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [passNumber, passPhone, send]);
 
   function showPass(next: OwnRegistration) {
     if (isSample) sample.current = next;

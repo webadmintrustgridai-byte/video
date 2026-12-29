@@ -221,6 +221,8 @@ export function buildSocVehicleRows(params: {
       return "Blocked";
     }
     if (visit?.status === "ACTIVE" && visit.isOverstay) return "Overstayed";
+    // Already let in: a plate photo that still needs a check does not put it back at the gate.
+    if (visit?.status === "ACTIVE") return "Inside";
     if (
       det &&
       (det.verificationStatus === "manual_verification_required" ||
@@ -228,7 +230,6 @@ export function buildSocVehicleRows(params: {
     ) {
       return "Waiting";
     }
-    if (visit?.status === "ACTIVE") return "Inside";
     if (det && !visit) return "Waiting";
     return "Outside";
   };
@@ -242,8 +243,14 @@ export function buildSocVehicleRows(params: {
     if (blockedSet.has(norm) || reg?.status === "Blacklisted") return "Blacklisted Hold";
     if (reg?.status === "Expired" || reg?.status === "Revoked") return `Denied (${reg.status})`;
     if ((openAlertsByPlate.get(norm) ?? 0) > 0) return "Alert Active";
-    if (status === "Waiting") return "Verification Pending";
     if (status === "Overstayed") return "Overstay Flagged";
+    if (
+      status === "Waiting" ||
+      det?.verificationStatus === "manual_verification_required" ||
+      det?.verificationStatus === "review_recommended"
+    ) {
+      return "Verification Pending";
+    }
     if (det?.verificationStatus === "verified" || reg?.status === "Active") return "Cleared";
     return "Standard Check";
   };
@@ -1324,9 +1331,9 @@ export const DEFAULT_GOVERNANCE_POLICIES: GovernancePolicyRule[] = [
     id: "POL-OPS-02",
     section: "Operational Policies",
     subCategory: "Waiting Time Policies",
-    name: "Perimeter SLA Waiting Time <= 60 Seconds",
+    name: "Waiting Time at the Gate Under 10 Minutes",
     description:
-      "Enforce sub-60s gate clearance SLA; generate Long Waiting Time incident above 45s warning and 60s critical thresholds.",
+      "From arrival to check-in. A Long Waiting Time incident is raised from 10 minutes on, and is critical from 15 minutes on.",
     priority: "Medium",
     owner: "Operations Lead",
     lastUpdated: "2026-12-04",

@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { useAuth } from "@/lib/anpr/auth-context";
 import { askConnect, useConnectStatus, useSentAlerts } from "@/lib/anpr/connect-client";
 import type { ManagedIncidentRecord } from "@/lib/anpr/incident-workflow-engine";
+import { isSampleRecord } from "@/lib/anpr/sample-records";
 import type { EnterpriseIncidentRecord } from "@/lib/anpr/soc-engine";
 import { useOpenAlerts } from "@/lib/anpr/use-open-alerts";
 import { BY_ID, isShared, useKept } from "@/lib/anpr/use-shared-list";
@@ -61,7 +62,9 @@ export function majorAlerts(
         at: i.timestamp,
       })),
   ];
-  const recent = found.filter((a) => now - Date.parse(a.at) < NEWEST_MS);
+  const recent = found.filter(
+    (a) => now - Date.parse(a.at) < NEWEST_MS && !isSampleRecord(a.id, a.facilityId),
+  );
   return recent.filter((a, i) => recent.findIndex((b) => b.id === a.id) === i);
 }
 

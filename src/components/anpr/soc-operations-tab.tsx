@@ -1,3 +1,4 @@
+import { waitText } from "@/lib/anpr/command-center-engine";
 import {
   AlertTriangle,
   Camera,
@@ -206,10 +207,10 @@ export function SocOperationsTab({
   }
 
   const totalQueueCount = gateMetrics.reduce((acc, g) => acc + g.queueLength, 0);
-  const avgWaitSeconds =
-    gateMetrics.length > 0
-      ? Math.round(gateMetrics.reduce((acc, g) => acc + g.avgWaitSeconds, 0) / gateMetrics.length)
-      : 0;
+  const measuredGates = gateMetrics.filter((g) => g.avgWaitSeconds > 0);
+  const avgWaitSeconds = measuredGates.length
+    ? measuredGates.reduce((sum, g) => sum + g.avgWaitSeconds, 0) / measuredGates.length
+    : 0;
 
   return (
     <div className="space-y-4 sm:space-y-6" aria-label="Operations Monitor Tab">
@@ -505,7 +506,7 @@ export function SocOperationsTab({
                       {gate.gateCode} · {gate.name}
                     </p>
                     <p className="font-mono text-[10px] text-muted-foreground">
-                      Queue {gate.queueLength} · Wait {gate.avgWaitSeconds}s
+                      Queue {gate.queueLength} · Wait {waitText(gate.avgWaitSeconds)}
                     </p>
                   </div>
                   <Badge
@@ -538,8 +539,10 @@ export function SocOperationsTab({
               <p className="text-[10px] font-medium uppercase text-muted-foreground">
                 Waiting Time
               </p>
-              <p className="mt-1 font-mono text-xl font-bold text-foreground">{avgWaitSeconds}s</p>
-              <p className="text-[10px] text-muted-foreground">SLA target &lt; 60s</p>
+              <p className="mt-1 font-mono text-xl font-bold text-foreground">
+                {waitText(avgWaitSeconds)}
+              </p>
+              <p className="text-[10px] text-muted-foreground">arrival to check-in</p>
             </div>
           </div>
 

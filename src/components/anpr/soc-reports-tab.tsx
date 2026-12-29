@@ -1,3 +1,4 @@
+import { waitText } from "@/lib/anpr/command-center-engine";
 import {
   Activity,
   AlertTriangle,
@@ -209,7 +210,7 @@ export function SocReportsTab({
           { key: "inCount", label: "Entries", align: "right" },
           { key: "outCount", label: "Exits", align: "right" },
           { key: "queueLength", label: "Queue", align: "right" },
-          { key: "avgWaitSeconds", label: "Avg Wait (s)", align: "right" },
+          { key: "avgWaitSeconds", label: "Average wait", align: "right" },
         ],
         records: gateMetrics.map((g) => ({
           gateCode: g.gateCode,
@@ -219,7 +220,7 @@ export function SocReportsTab({
           inCount: g.inCount,
           outCount: g.outCount,
           queueLength: g.queueLength,
-          avgWaitSeconds: `${g.avgWaitSeconds}s`,
+          avgWaitSeconds: waitText(g.avgWaitSeconds),
         })),
         summaryMetrics: [
           { label: "Total Gates", value: gateMetrics.length, detail: "Monitored lanes" },
@@ -229,12 +230,12 @@ export function SocReportsTab({
             detail: "Waiting vehicles",
           },
           {
-            label: "Avg SLA%",
+            label: "Numbers confirmed",
             value:
               gateMetrics.length > 0
                 ? `${Math.round(gateMetrics.reduce((a, g) => a + g.slaAchievementPercent, 0) / gateMetrics.length)}%`
-                : "100%",
-            detail: "Target < 60s",
+                : "–",
+            detail: "Of all readings",
           },
         ],
         totalRecords: gateMetrics.length,

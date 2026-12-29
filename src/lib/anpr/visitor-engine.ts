@@ -59,8 +59,8 @@ export interface VisitorRecord {
   version?: number;
   visitorType?: VisitorType | undefined;
   /** When they plan to leave, if they said so. */
-  leaveAt?: string | null;
-  needsParking?: boolean;
+  leaveAt?: string | null | undefined;
+  needsParking?: boolean | undefined;
   /** The place they were given at check-in. It is free again once they leave. */
   parkingSlot?: number;
   /** When they reached the gate. Until check-in they are waiting. */
@@ -102,6 +102,8 @@ export const visitorInputSchema = z.object({
   visitorType: z
     .enum(ALL_VISITOR_TYPES, { message: "Choose the type of visitor" })
     .default("Guest"),
+  leaveAt: z.string().datetime().optional(),
+  needsParking: z.boolean().optional(),
 });
 export type VisitorInput = z.input<typeof visitorInputSchema>;
 
@@ -114,6 +116,7 @@ export function registerVisitor(
   existing: VisitorRecord[],
   id: string,
   now = new Date(),
+  extra?: VisitExtra,
 ): VisitorResult {
   const parsed = visitorInputSchema.safeParse(input);
   if (!parsed.success) {
@@ -137,6 +140,7 @@ export function registerVisitor(
       deniedReason: "",
       kyc: EMPTY_KYC,
       createdAt: now.toISOString(),
+      ...(extra ? { extra } : {}),
     },
   };
 }

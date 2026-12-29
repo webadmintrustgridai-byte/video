@@ -102,6 +102,16 @@ describe("The server part of Jira and email", () => {
     expect(saved.get("ALERT-1")!.data).toMatchObject({ state: "sent", ticket: "SEC-1" });
   });
 
+  it("sends nothing about sample records", async () => {
+    const { tickets, saved } = world();
+    const site = "de30da7a-0001-4000-8000-000000000001";
+    await ask({ action: "alert", alert: { ...ALERT, id: "OVERSTAY-1", facilityId: site } });
+    await ask({ action: "alert", alert: { ...ALERT, id: "DEMO-ALERT-1", facilityId: "" } });
+    await ask({ action: "alert", alert: { ...ALERT, id: "OVERSTAY-de30da7a-1", facilityId: "" } });
+    expect(tickets).toHaveLength(0);
+    expect(saved.size).toBe(0);
+  });
+
   it("writes down why it failed, and can be sent again", async () => {
     const { tickets, saved, setJira } = world();
     setJira(401);

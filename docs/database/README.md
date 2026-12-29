@@ -39,6 +39,15 @@ only be read:
 | `company_gates`     | Gate: its location, and if visitors and vehicles may use it                    |
 | `ip_cameras`        | IP camera: its location and address, always without the user name and password |
 
+Since script `010`, a visit typed in by staff also waits for the approvals of the location. It is in both
+`setup-all.sql` and `update-now.sql`. Run it before the new version of the apps is published.
+
+### Sample data
+
+[demo/seed-demo-data.sql](./demo/seed-demo-data.sql) adds 30 days of made-up records with the tag `DEMO_DATA`. It is safe to
+run two times. [demo/remove-demo-data.sql](./demo/remove-demo-data.sql) removes only those. Never run
+`demo/seed-demo-audit.sql` in a live database: the activity log cannot be deleted.
+
 ### Sensors
 
 After `update-now.sql`, an administrator opens **Integration**, **Sensors**, presses **Connect** on a

@@ -16,6 +16,7 @@ import { useRecordsDb } from "./records-db";
 import { readingToRow, visitorToRow, zoneToRow } from "./shared-store";
 import { useSharedRefresh } from "./use-shared-refresh";
 import { newUuid } from "./uuid";
+import type { VisitExtra } from "./visit-extra";
 import {
   demoVisitors,
   registerVisitor,
@@ -46,7 +47,7 @@ interface SiteOpsContextValue extends SiteOpsStore {
   /** Each of these returns an error message, or null when saved. */
   addZone: (input: Omit<CrowdZone, "id">) => Promise<string | null>;
   addCount: (zoneId: string, count: number) => Promise<string | null>;
-  addVisitor: (input: VisitorInput) => Promise<string | null>;
+  addVisitor: (input: VisitorInput, extra?: VisitExtra) => Promise<string | null>;
   /** Applies one visitor rule from `visitor-engine` to the current record. */
   changeVisitor: (
     id: string,
@@ -179,8 +180,9 @@ export function SiteOpsProvider({ children }: { children: ReactNode }) {
         commit({ readings: [reading, ...others].slice(0, MAX_READINGS) });
         return null;
       },
-      addVisitor: async (input) => {
-        const result = registerVisitor(input, storeRef.current.visitors, newUuid());
+      addVisitor: async (input, extra) => {
+        const all = storeRef.current.visitors;
+        const result = registerVisitor(input, all, newUuid(), new Date(), extra);
         if (!result.ok) return result.error;
         const visitor: VisitorRecord = isDemoSite({ id: result.visitor.facilityId })
           ? { ...result.visitor, demo: true }

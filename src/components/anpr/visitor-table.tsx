@@ -81,6 +81,9 @@ export function VisitorTable({
   passOf,
   contactOf,
   onOpenDetails,
+  mayApprove,
+  onApprove,
+  onDeny,
   onCheckIn,
   onCheckOut,
 }: {
@@ -91,6 +94,10 @@ export function VisitorTable({
   passOf: (v: VisitorRecord) => string;
   contactOf: (v: VisitorRecord) => string;
   onOpenDetails?: (v: VisitorRecord) => void;
+  /** Whether this person may answer for this visit. */
+  mayApprove?: (v: VisitorRecord) => boolean;
+  onApprove?: (v: VisitorRecord) => void;
+  onDeny?: (v: VisitorRecord) => void;
   onCheckIn?: (v: VisitorRecord) => void;
   onCheckOut?: (v: VisitorRecord) => void;
 }) {
@@ -211,7 +218,28 @@ export function VisitorTable({
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5">
                   <div className="flex items-center gap-1.5">
-                    {v.status === "expected" && onCheckIn && (
+                    {mayApprove?.(v) && (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => onApprove?.(v)}
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => onDeny?.(v)}
+                        >
+                          Deny
+                        </Button>
+                      </>
+                    )}
+                    {v.status === "expected" && !mayApprove?.(v) && onCheckIn && (
                       <Button
                         type="button"
                         size="sm"

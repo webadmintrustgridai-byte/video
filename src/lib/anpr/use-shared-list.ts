@@ -55,6 +55,9 @@ export function useSharedList<T extends object>(
   const latest = useRef({ items, setItems, options });
   latest.current = { items, setItems, options };
   const [loaded, setLoaded] = useState(db === null);
+  // How often the database changed this list, and how much of that the screen has drawn.
+  const arrived = useRef(0);
+  const [drawn, setDrawn] = useState(0);
 
   useEffect(() => {
     if (!db) return;
@@ -62,7 +65,11 @@ export function useSharedList<T extends object>(
       db,
       name,
       { ...latest.current.options, user },
-      (next) => latest.current.setItems(next),
+      (next) => {
+        arrived.current += 1;
+        setDrawn(arrived.current);
+        latest.current.setItems(next);
+      },
       (message) => toast.error(message),
       () => setLoaded(true),
     );
@@ -76,7 +83,11 @@ export function useSharedList<T extends object>(
     };
   }, [db, name, user]);
 
-  useEffect(() => list.current?.changed(items), [items]);
+  useEffect(() => {
+    // A screen drawn before the latest records arrived does not have them yet. That is not a
+    // deletion, and its older texts are not changes. It is drawn again in a moment.
+    if (drawn === arrived.current) list.current?.changed(items);
+  }, [items, drawn]);
   return { loaded };
 }
 

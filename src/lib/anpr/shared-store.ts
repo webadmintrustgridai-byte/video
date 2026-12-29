@@ -105,6 +105,8 @@ export const visitorToRow = (v: VisitorRecord) => ({
   created_at: v.createdAt,
   visitor_type: v.visitorType ?? null,
   arrived_at: v.arrivedAt ?? null,
+  leave_at: v.leaveAt ?? null,
+  parking: v.needsParking ?? false,
   extra: v.extra ?? NO_EXTRA,
 });
 

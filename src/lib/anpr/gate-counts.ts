@@ -1,3 +1,4 @@
+import { remember } from "./remember";
 import type { DetectionRecord } from "./anpr-types";
 import type { SecurityAlert, VehicleMovementRecord } from "./registry-types";
 
@@ -29,7 +30,7 @@ export function isBlockedAttemptVisit(visit: VehicleMovementRecord): boolean {
 }
 
 /** YYYY-MM-DD and HH for an instant, in the site's timezone. */
-export function localDayHour(iso: string, timeZone: string): { day: string; hour: number } {
+export const localDayHour = remember((iso, timeZone): { day: string; hour: number } => {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -40,7 +41,7 @@ export function localDayHour(iso: string, timeZone: string): { day: string; hour
   }).formatToParts(new Date(iso));
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return { day: `${get("year")}-${get("month")}-${get("day")}`, hour: Number(get("hour")) };
-}
+});
 
 interface PlateEvent {
   plate: string;

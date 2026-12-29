@@ -44,14 +44,14 @@ import { useSiteSafety } from "@/lib/anpr/site-safety-context";
 import { rulesOf } from "@/lib/anpr/site-rules";
 import {
   approvalState,
-  equipmentIn,
+  approveVisit,
   equipmentInside,
   equipmentOut,
-  gateBlocks,
+  mayApprove,
+  needsApproval,
   whereInside,
 } from "@/lib/anpr/visit-extra";
 import {
-  checkInVisitor,
   checkOutVisitor,
   denyVisitor,
   isOverstaying,
@@ -65,7 +65,7 @@ import {
 } from "@/lib/anpr/visitor-engine";
 import {
   durationText,
-  giveParking,
+  letVisitorIn,
   overstayMs,
   parkingText,
   STATE_LABEL,
@@ -111,10 +111,6 @@ const FILTERS: Record<Filter, string> = {
   denied: "Denied",
 };
 const VIEWS = { list: "List", table: "Table", calendar: "Calendar" } as const;
-const needsApproval = (v: VisitorRecord) =>
-  v.status === "expected" &&
-  (approvalState(v.extra) === "waiting" ||
-    Boolean(v.extra?.equipment?.some((e) => e.clearance === "waiting")));
 const PAGE = 25;
 const DAY_MS = 86_400_000;
 
@@ -169,7 +165,9 @@ export function VisitorsTab({
   const { facilities, selectedFacility, selectFacility } = useFacilities();
   const { blacklist, visits } = useRegistry();
   const { config } = useSettings();
-  const canSeeContact = useAuth().hasPermission("registry:manage");
+  const { currentUser, hasPermission, hasRole } = useAuth();
+  const canSeeContact = hasPermission("registry:manage");
+  const isSupervisor = hasRole(["admin", "security_supervisor"]);
   const timeZone = config.timezone || "Asia/Kolkata";
   const [filter, setFilter] = useState<Filter>("all");
   const [limit, setLimit] = useState(PAGE);
@@ -197,6 +195,8 @@ export function VisitorsTab({
   const effectiveNow = Math.max(now, Date.now());
   const counts = visitorCounts(visitors, timeZone, new Date(effectiveNow), scopedFacilities);
   const where = useMemo(() => whereInside(visitors, events), [visitors, events]);
+  const isWaitingForAnswer = (v: VisitorRecord) =>
+    needsApproval(v) && !(v.leaveAt && Date.parse(v.leaveAt) < effectiveNow);
 
   const asksGender = useMemo(
     () =>
@@ -306,7 +306,12 @@ export function VisitorsTab({
         ) ||
         (plateKey(needle).length >= 3 && plateKey(v.vehicleNumber).includes(plateKey(needle))),
     )
-    .sort((a, b) => (b.checkInAt ?? b.expectedAt).localeCompare(a.checkInAt ?? a.expectedAt));
+    .sort(
+      (a, b) =>
+        // Visits that wait for an answer come first, until their time is over.
+        Number(isWaitingForAnswer(b)) - Number(isWaitingForAnswer(a)) ||
+        (b.checkInAt ?? b.expectedAt).localeCompare(a.checkInAt ?? a.expectedAt),
+    );
 
   const hasActiveFilters = Boolean(
     filter !== "all" || host || department || visitorType || dateRange !== "all" || find,
@@ -320,24 +325,23 @@ export function VisitorsTab({
     setFind("");
   };
 
-  const letIn = (v: VisitorRecord): VisitorResult => {
-    const facility = facilities.find((f) => f.id === v.facilityId);
-    const insideCount = all.filter(
-      (x) => x.facilityId === v.facilityId && x.status === "inside",
-    ).length;
-    const [block] = gateBlocks(v, { facility, insideCount, permits });
-    if (block) return { ok: false, error: block };
-    const result = checkInVisitor(v, blacklist);
-    if (!result.ok) return result;
-    const places = facility?.visitorParking ?? 0;
-    return { ok: true, visitor: equipmentIn(giveParking(result.visitor, all, places)) };
-  };
+  const letIn = (v: VisitorRecord): VisitorResult =>
+    letVisitorIn(v, { facilities, visitors: all, permits, blacklist });
 
   const report = async (saving: Promise<string | null>, done: string) => {
     const error = await saving;
     if (error) toast.error(error);
     else toast.success(done);
     return !error;
+  };
+
+  const approve = async (v: VisitorRecord) => {
+    const who = { name: currentUser?.fullName ?? "Staff", isSupervisor };
+    const saved = await report(
+      changeVisitor(v.id, (x) => approveVisit(x, who)),
+      isSupervisor ? `${v.name} approved` : `Host's approval of ${v.name} saved`,
+    );
+    if (saved) log("VISIT_APPROVAL", "VISIT", v.id, `${v.name} approved`);
   };
 
   const triggerCheckOut = (v: VisitorRecord) => {
@@ -1101,6 +1105,9 @@ export function VisitorsTab({
                 : `••••••${v.phone.slice(-4)}`
             }
             onOpenDetails={(v) => setOpenId(v.id)}
+            mayApprove={(v) => mayApprove(v, isSupervisor)}
+            onApprove={(v) => void approve(v)}
+            onDeny={setDenying}
             onCheckIn={(v) =>
               void report(
                 changeVisitor(v.id, (x) => letIn(x)),
@@ -1120,6 +1127,7 @@ export function VisitorsTab({
               const overdue = state === "overstaying" ? overstayMs(v, effectiveNow) : null;
               const stay = visitMs(v, effectiveNow);
               const pill = STATUS_PILL_STYLE[state] ?? STATUS_PILL_STYLE["left"]!;
+              const canAnswer = mayApprove(v, isSupervisor);
               return (
                 <li
                   key={v.id}
@@ -1141,7 +1149,18 @@ export function VisitorsTab({
                     <div className="min-w-0">
                       {/* Keep visitor name as firstChild of the first <p> for gate desk accessibility & tests */}
                       <p className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
-                        {v.name}
+                        {canAnswer ? (
+                          <button
+                            type="button"
+                            aria-label={`Details of ${v.name}`}
+                            className="rounded-sm text-left underline-offset-4 hover:underline"
+                            onClick={() => setOpenId(v.id)}
+                          >
+                            {v.name}
+                          </button>
+                        ) : (
+                          v.name
+                        )}
                         {v.extra?.gender && (
                           <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
                             {v.extra.gender}
@@ -1229,7 +1248,28 @@ export function VisitorsTab({
                     )}
                   </div>
                   <div className="flex flex-wrap gap-1.5 md:justify-end">
-                    {v.status === "expected" && (
+                    {canAnswer && (
+                      <>
+                        <Button
+                          type="button"
+                          className="h-11 flex-1"
+                          aria-label={`Approve ${v.name}`}
+                          onClick={() => void approve(v)}
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-11 flex-1"
+                          aria-label={`Deny ${v.name}`}
+                          onClick={() => setDenying(v)}
+                        >
+                          Deny
+                        </Button>
+                      </>
+                    )}
+                    {!canAnswer && v.status === "expected" && (
                       <>
                         {!v.arrivedAt && (
                           <Button
@@ -1278,15 +1318,17 @@ export function VisitorsTab({
                         Check out
                       </Button>
                     )}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Details of ${v.name}`}
-                      onClick={() => setOpenId(v.id)}
-                    >
-                      Details
-                    </Button>
+                    {!canAnswer && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Details of ${v.name}`}
+                        onClick={() => setOpenId(v.id)}
+                      >
+                        Details
+                      </Button>
+                    )}
                     {(v.status === "inside" ||
                       (v.status === "expected" &&
                         ["not_needed", "approved"].includes(approvalState(v.extra)))) && (
@@ -1300,7 +1342,8 @@ export function VisitorsTab({
                         Badge
                       </Button>
                     )}
-                    {(v.status === "expected" || v.status === "inside") &&
+                    {!canAnswer &&
+                      (v.status === "expected" || v.status === "inside") &&
                       v.kyc.status !== "id_seen" && (
                         <Button type="button" size="sm" variant="ghost" onClick={onOpenKyc}>
                           Check ID
@@ -1371,6 +1414,7 @@ export function VisitorsTab({
       <ReasonDialog
         title="Deny entry"
         name={denying?.name}
+        suggestion={denying && needsApproval(denying) ? "Not approved" : undefined}
         onClose={() => setDenying(null)}
         onSubmit={(reason) =>
           report(

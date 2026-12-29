@@ -35,3 +35,6 @@ dist-ssr
 *.sw?
 
 .vercel
+
+# Sign-ins of the private test database
+scripts/test-database/.sign-ins.json

@@ -13,12 +13,15 @@ import { Label } from "@/components/ui/label";
 export function ReasonDialog({
   title,
   name,
+  suggestion,
   onSubmit,
   onClose,
 }: {
   title: string;
   /** Who is refused. The dialog is open while this is set. */
   name: string | undefined;
+  /** Already filled in, so that one more press is enough. */
+  suggestion?: string | undefined;
   onSubmit: (reason: string) => Promise<boolean>;
   onClose: () => void;
 }) {
@@ -39,7 +42,13 @@ export function ReasonDialog({
         >
           <div className="space-y-1">
             <Label htmlFor="deny-reason">Reason</Label>
-            <Input id="deny-reason" name="reason" required maxLength={200} />
+            <Input
+              id="deny-reason"
+              name="reason"
+              required
+              maxLength={200}
+              defaultValue={suggestion}
+            />
           </div>
           <Button type="submit" variant="destructive" className="w-full">
             {title}
