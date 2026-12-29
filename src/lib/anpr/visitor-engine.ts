@@ -402,7 +402,7 @@ export function demoVisitors(facilityIds: string[], now = new Date()): VisitorRe
           department: "Stores",
           gender: "Male" as const,
           safetyAgreedAt: at(1.6 * hour),
-          meals: { lunch: 1 },
+          meals: { lunch: 1, refreshments: 1 },
           mealAt: "13:00",
           zones: [area(3, "Warehouse")],
           equipment: [item(1, "Laptop", "Sample laptop", at(1.5 * hour))],
@@ -427,7 +427,7 @@ export function demoVisitors(facilityIds: string[], now = new Date()): VisitorRe
           department: "Maintenance",
           gender: "Female" as const,
           safetyAgreedAt: at(9.1 * hour),
-          meals: { lunch: 1 },
+          meals: { lunch: 1, refreshments: 1 },
           zones: [area(2, "Production Area")],
           equipment: [
             {

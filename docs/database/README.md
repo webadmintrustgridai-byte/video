@@ -25,10 +25,10 @@ the site rules, and keeps everything already saved.
 
 For a project that is already set up, run these:
 
-| File                                                       | What it does                                                                                                                                                                                  |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [update-now.sql](./update-now.sql)                         | **Run this once.** Adds the tables for company locations, gates and IP cameras, the list of alerts sent to Jira and email, and the visitor's laptop photo. It keeps everything already saved. |
-| [rename-to-trustgrid-ai.sql](./rename-to-trustgrid-ai.sql) | Writes the company name in full, TRUSTGRID.AI, in the names of locations.                                                                                                                     |
+| File                                     | What it does                                                                                                                                                                                  |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [update-now.sql](./update-now.sql)       | **Run this once.** Adds the tables for company locations, gates and IP cameras, the list of alerts sent to Jira and email, and the visitor's laptop photo. It keeps everything already saved. |
+| [rename-to-isi.sql](./rename-to-isi.sql) | Writes the company name as ISI in the names of locations.                                                                                                                                     |
 
 The apps save locations as before. Three tables are filled from them by the database itself, and can
 only be read:
@@ -38,6 +38,13 @@ only be read:
 | `company_locations` | Location: company, address, latitude and longitude                             |
 | `company_gates`     | Gate: its location, and if visitors and vehicles may use it                    |
 | `ip_cameras`        | IP camera: its location and address, always without the user name and password |
+
+### Sensors
+
+After `update-now.sql`, an administrator opens **Integration**, **Sensors**, presses **Connect** on a
+sensor and makes a key. The window shows the address, the headers and the message to enter in the
+sensor or its gateway. The key is shown one time; the database keeps only a fingerprint of it. A new
+key replaces the old one. A sensor may send one reading in a second, and nothing older than one day.
 
 ### Jira and email
 

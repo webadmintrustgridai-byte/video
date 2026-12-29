@@ -246,7 +246,10 @@ describe("from the link to the gate", () => {
     type("Who are you meeting?", "Ravi");
     type("Purpose", "Repairs");
     answer(/need a meal/, "Yes");
-    type("Lunch", "2");
+    expect(screen.queryByLabelText("Meal time")).toBeNull();
+    press("Dinner, one more");
+    expect(screen.getByLabelText("Meal time")).toHaveValue("20:00");
+    press("Dinner, one less");
     answer(/bringing a laptop/, "Yes");
     type("Laptop make and model", "Dell Latitude");
     type("Laptop serial number", "SN-77");
@@ -255,10 +258,14 @@ describe("from the link to the gate", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /safety rules/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
     press("Send for approval");
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose breakfast, lunch or dinner");
+    type("Lunch", "2");
+    expect(screen.getByLabelText("Meal time")).toHaveValue("13:00");
+    press("Send for approval");
     await screen.findByText("GW-SMPL-PASS");
     expect(screen.getByRole("heading", { name: "Sample pass" })).toBeInTheDocument();
     expect(screen.getByText("Not sent")).toBeInTheDocument();
-    expect(screen.getByText("Lunch: 2 at 13:00")).toBeInTheDocument();
+    expect(screen.getByText("Lunch: 2 at 13:00, Tea and snacks: 1")).toBeInTheDocument();
     expect(
       screen.getByText(/1 Laptop, Dell Latitude, serial SN-77; 1 Maintenance tools/),
     ).toBeInTheDocument();

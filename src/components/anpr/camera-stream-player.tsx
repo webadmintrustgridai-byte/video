@@ -240,7 +240,7 @@ export const CameraStreamPlayer = forwardRef<CameraStreamPlayerHandle, CameraStr
             ctx.font = "600 12px monospace";
             const stamp = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
             ctx.fillText(
-              `TRUSTGRID.AI | ${camera.cameraId} · ${camera.name} | ${camera.zone} | ${stamp}`,
+              `ISI | ${camera.cameraId} · ${camera.name} | ${camera.zone} | ${stamp}`,
               12,
               outCanvas.height - 11,
             );

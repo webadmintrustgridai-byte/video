@@ -110,7 +110,7 @@ function SignInForm() {
   }
 
   return (
-    <Frame title="Sign in to TRUSTGRID.AI" text="Use the account your administrator gave you.">
+    <Frame title="Sign in to ISI" text="Use the account your administrator gave you.">
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="sign-in-email">Email</Label>
@@ -184,7 +184,7 @@ type SheetForm = "password" | "code" | "ask";
 
 const SHEET_FORMS: Record<SheetForm, { title: string; text: string; button: string }> = {
   password: {
-    title: "Sign in to TRUSTGRID.AI",
+    title: "Sign in to ISI",
     text: "Use your own email and password.",
     button: "Sign in",
   },

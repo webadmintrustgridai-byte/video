@@ -42,8 +42,7 @@ import {
   decideVisit,
   gateBlocks,
   isValidPermit,
-  MEAL_LABEL,
-  MEALS,
+  mealText,
   whereInside,
   type EquipmentItem,
   type VisitApproval,
@@ -614,11 +613,7 @@ function VisitDetails({ v }: { v: VisitorRecord }) {
         <Part title="Other details">
           {extra.meals && (
             <p className="text-xs">
-              <span className="text-muted-foreground">Meals:</span>{" "}
-              {MEALS.filter((m) => extra.meals?.[m])
-                .map((m) => `${MEAL_LABEL[m]} ${extra.meals![m]}`)
-                .join(", ")}
-              {extra.mealAt && ` at ${extra.mealAt}`}
+              <span className="text-muted-foreground">Food and drinks:</span> {mealText(extra)}
             </p>
           )}
           {extra.emergencyName && (

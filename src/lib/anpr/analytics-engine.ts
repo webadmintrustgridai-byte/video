@@ -103,7 +103,7 @@ export function normalizePlateKey(plate: string | null | undefined): string {
     .replace(/[^A-Z0-9]/g, "");
 }
 
-function getDatePartsInTimezone(
+export function getDatePartsInTimezone(
   iso: string,
   timezone: string,
 ): {
@@ -379,7 +379,7 @@ export function formatDurationHoursMins(minutes: number): string {
   return `${m}m`;
 }
 
-function computeHeatmapLevel(value: number, maxValue: number): HeatmapIntensityLevel {
+export function computeHeatmapLevel(value: number, maxValue: number): HeatmapIntensityLevel {
   if (value <= 0 || maxValue <= 0) return 0;
   const ratio = value / maxValue;
   if (ratio >= 0.78) return 4; // Peak traffic
@@ -404,7 +404,7 @@ function computeDelta(
   return { deltaPercent: 0, trend: "flat" };
 }
 
-function getVisitMatchedDurationMinutes(visit: VehicleMovementRecord): number | null {
+export function getVisitMatchedDurationMinutes(visit: VehicleMovementRecord): number | null {
   if (visit.missingEntry) return null;
   if (typeof visit.durationMinutes === "number" && visit.durationMinutes > 0) {
     return visit.durationMinutes;

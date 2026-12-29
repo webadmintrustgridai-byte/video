@@ -36,9 +36,9 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     expect(JSON.parse(window.localStorage.getItem("gatewatch_users_v6") || "[]")).toHaveLength(1);
     expect(screen.queryByText(/single operator|full access/i)).not.toBeInTheDocument();
 
-    const logoImages = screen.getAllByAltText("TRUSTGRID.AI");
+    const logoImages = screen.getAllByAltText("ISI India");
     expect(logoImages.length).toBeGreaterThanOrEqual(1);
-    expect(logoImages[0]).toHaveAttribute("src", "/trustgrid-logo.svg");
+    expect(logoImages[0]).toHaveAttribute("src", "/isi-logo.png");
 
     // Light is the default
     expect(document.documentElement.classList.contains("light")).toBe(true);

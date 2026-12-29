@@ -409,7 +409,7 @@ export function ControlRoom({
             Menu
           </Button>
         )}
-        <BrandLogo className="h-8 2xl:h-11" />
+        <BrandLogo className="h-10 2xl:h-16" />
         <div className="leading-tight">
           <p className="text-lg font-bold tracking-wide text-primary 2xl:text-3xl">{BRAND}</p>
           <h1 className="text-sm text-muted-foreground 2xl:text-xl">Control Room</h1>

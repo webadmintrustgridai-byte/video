@@ -1,4 +1,4 @@
-# TRUSTGRID.AI — Complete Feature & User Guide
+# ISI — Complete Feature & User Guide
 
 **Simple guide to every app, feature, live link, and how all your data connects through Supabase.**
 
@@ -15,15 +15,15 @@ All 4 apps below are connected to the same shared **Supabase** cloud database (`
 
 ### Direct Site-Specific Visitor Links (Optional)
 
-Opening the main Visitor link above automatically loads **TRUSTGRID Chennai Plant** and lets the visitor switch to **Bengaluru** or **Madurai**. You can also share a direct link for a specific site (or display its QR code from **Admin → Pre-registrations** or the **Visitor QR code** button):
+Opening the main Visitor link above automatically loads **ISI Chennai Plant** and lets the visitor switch to **Bengaluru** or **Madurai**. You can also share a direct link for a specific site (or display its QR code from **Admin → Pre-registrations** or the **Visitor QR code** button):
 
-- **TRUSTGRID Chennai Plant**
+- **ISI Chennai Plant**
   - Desktop: `https://gatewatch-visitor.vercel.app/#db.TGCH-N01A-2026-GATE`
   - Mobile: `https://gatewatch-visitor-mobile.vercel.app/#db.TGCH-N01A-2026-GATE`
-- **TRUSTGRID Bengaluru Tech Campus**
+- **ISI Bengaluru Tech Campus**
   - Desktop: `https://gatewatch-visitor.vercel.app/#db.TGBL-R02A-2026-GATE`
   - Mobile: `https://gatewatch-visitor-mobile.vercel.app/#db.TGBL-R02A-2026-GATE`
-- **TRUSTGRID Madurai Logistics Hub**
+- **ISI Madurai Logistics Hub**
   - Desktop: `https://gatewatch-visitor.vercel.app/#db.TGMD-U03A-2026-GATE`
   - Mobile: `https://gatewatch-visitor-mobile.vercel.app/#db.TGMD-U03A-2026-GATE`
 
@@ -42,7 +42,7 @@ Access is controlled automatically by Supabase security rules — each role only
 
 ### How to Add Your Own Team Members
 1. Open your **Supabase Dashboard → Authentication → Users** and click **Add user / Invite user**.
-2. Open **TRUSTGRID.AI Admin → Staff** (in the left menu).
+2. Open **ISI Admin → Staff** (in the left menu).
 3. Pick the person's **Role**, tick their **Locations**, and switch their account **On**.
 
 ---
@@ -147,9 +147,9 @@ flowchart LR
 Three ready-to-use sites and **10 connected demo visitors (`Visitor 1` to `Visitor 10`)** are live in Supabase so you can test every workflow immediately (5 Female, 5 Male; 6 inside now — 3 Female & 3 Male; 3 overstaying; 2 expected; 2 checked out — all connected to areas, vehicles, ANPR detections, parking slots, permits, meals, crowd counts, and notifications):
 
 ### Sites
-1. **TRUSTGRID Chennai Plant** (`TG-CHN-01`) — Chennai, Tamil Nadu · 25 visitor parking spots · Instant visitor QR pass · 5 areas · 2 cameras (`CAM-01`, `CAM-02`).
-2. **TRUSTGRID Bengaluru Tech Campus** (`TG-BLR-02`) — Bengaluru, Karnataka · 30 visitor parking spots · Host approval enabled · 4 areas · 1 camera (`CAM-03`).
-3. **TRUSTGRID Madurai Logistics Hub** (`TG-MDU-03`) — Madurai, Tamil Nadu · 20 visitor parking spots · Instant visitor QR pass · 2 areas · 1 camera (`CAM-04`).
+1. **ISI Chennai Plant** (`TG-CHN-01`) — Chennai, Tamil Nadu · 25 visitor parking spots · Instant visitor QR pass · 5 areas · 2 cameras (`CAM-01`, `CAM-02`).
+2. **ISI Bengaluru Tech Campus** (`TG-BLR-02`) — Bengaluru, Karnataka · 30 visitor parking spots · Host approval enabled · 4 areas · 1 camera (`CAM-03`).
+3. **ISI Madurai Logistics Hub** (`TG-MDU-03`) — Madurai, Tamil Nadu · 20 visitor parking spots · Instant visitor QR pass · 2 areas · 1 camera (`CAM-04`).
 
 ### 10 Connected Demo Visitors (Try Logging In with Any Pass Number!)
 

@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 
-/** The company name is always written like this, never as "TrustGrid" alone. */
-export const BRAND = "TRUSTGRID.AI";
+/** The company name as it is shown in every app. */
+export const BRAND = "ISI";
 
 export const APP_NAMES = {
   admin: "Command Center",
@@ -14,11 +14,11 @@ export type BrandApp = keyof typeof APP_NAMES;
 /** Which app this is, so that the shared sign-in page shows the right name. */
 export const ThisApp = createContext<BrandApp>("admin");
 
-/** On white in the dark theme too, because the sign is dark blue. */
-export function BrandLogo({ className = "h-7" }: { className?: string }) {
+/** On white in the dark theme too, so the red and blue shield stays clear. */
+export function BrandLogo({ className = "h-10" }: { className?: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center rounded-lg border border-border bg-white px-2 py-1.5">
-      <img src="/trustgrid-logo.svg" alt={BRAND} className={`w-auto object-contain ${className}`} />
+    <span className="inline-flex shrink-0 items-center rounded-lg border border-border bg-white px-1.5 py-1">
+      <img src="/isi-logo.png" alt="ISI India" className={`w-auto object-contain ${className}`} />
     </span>
   );
 }

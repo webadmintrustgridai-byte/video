@@ -13,7 +13,7 @@ import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import { indiaClock, rulesOf } from "@/lib/anpr/site-rules";
 import { toCsv } from "@/lib/anpr/simple-csv";
 import { useSiteScope } from "@/lib/anpr/use-site-scope";
-import { MEAL_LABEL, messageLinks } from "@/lib/anpr/visit-extra";
+import { MEAL_LABEL, mealText, messageLinks } from "@/lib/anpr/visit-extra";
 
 import { Field } from "./form-field";
 import { BarList, ChartPanel, ColumnChart } from "./ops-charts";
@@ -37,7 +37,7 @@ export function CanteenTab() {
     <div className="space-y-5" aria-label="Canteen">
       <PageHeader
         title="Canteen"
-        description="Meals for employees, visitors and contractors. Only approved visits are counted."
+        description="Tea and snacks are ready for every visitor, unless they said no. Meals are only for those who asked. Only approved visits are counted."
         action={
           <Field name="meal-day" label="Day">
             <Input
@@ -50,19 +50,23 @@ export function CanteenTab() {
         }
       />
       <StatRow
-        label="Meals"
+        label="Food and drinks"
         stats={[
           {
             label: "All meals",
             details: () =>
-              tableOf(sum.rows, [
-                ["Meal", (r) => MEAL_LABEL[r.meal]],
-                ["Employees", (r) => r.employees],
-                ["Visitors", (r) => r.visitors],
-                ["Contractors", (r) => r.contractors],
-                ["Total", (r) => r.total],
-              ]),
+              tableOf(
+                sum.rows.filter((r) => r.meal !== "refreshments"),
+                [
+                  ["Meal", (r) => MEAL_LABEL[r.meal]],
+                  ["Employees", (r) => r.employees],
+                  ["Visitors", (r) => r.visitors],
+                  ["Contractors", (r) => r.contractors],
+                  ["Total", (r) => r.total],
+                ],
+              ),
             value: sum.total,
+            note: "Breakfast, lunch and dinner",
             icon: Utensils,
             tone: "navy",
           },
@@ -101,7 +105,7 @@ export function CanteenTab() {
             ]}
           />
         </ChartPanel>
-        <ChartPanel title="Meals by site">
+        <ChartPanel title="Meals by site" note="Breakfast, lunch and dinner">
           <BarList
             items={facilities.map((f) => ({
               name: f.name,
@@ -240,13 +244,13 @@ function Kitchen({ facility, day }: { facility: ManufacturingFacility; day: stri
       {people.length > 0 && (
         <details className="mt-3 text-sm">
           <summary className="min-h-8 cursor-pointer font-medium">
-            Visitors and contractors who asked ({people.length})
+            What each visitor and contractor gets ({people.length})
           </summary>
           <ul className="mt-1 space-y-1">
             {people.map((v) => (
               <li key={v.id}>
-                {v.name}
-                {v.extra?.mealAt && `, ${v.extra.mealAt}`}
+                <span className="font-medium">{v.name}</span>
+                <span className="text-muted-foreground"> {mealText(v.extra ?? {})}</span>
               </li>
             ))}
           </ul>

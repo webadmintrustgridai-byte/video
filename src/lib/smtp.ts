@@ -103,7 +103,7 @@ export async function sendMail(
       const body = base64(mail.text).replace(/.{76}/g, "$&\r\n");
       await line.ask(
         [
-          `From: TRUSTGRID.AI <${mail.from}>`,
+          `From: ISI <${mail.from}>`,
           `To: ${mail.to.join(", ")}`,
           `Subject: =?UTF-8?B?${base64(mail.subject.slice(0, 40))}?=`,
           `Date: ${new Date().toUTCString()}`,

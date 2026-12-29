@@ -29,7 +29,8 @@ export const MENU_HELP: Record<SocPrimaryTab, string> = {
   equipment: "What visitors brought in, what is still inside and what is missing.",
   compliance: "Safety rules that are not met right now, and which sites confirmed their rules.",
   ambulances: "Ambulances and fire vehicles on the way, inside and gone, with a chart.",
-  canteen: "How many meals the kitchen must make, for employees, visitors and contractors.",
+  canteen:
+    "How many meals, teas and snacks the kitchen must make, for employees, visitors and contractors.",
   "security-checks": "Write down checks you asked an authority for, and their answers.",
   emergency: "Count everyone at the assembly point in an emergency or a drill.",
   "site-rules":

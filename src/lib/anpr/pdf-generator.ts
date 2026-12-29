@@ -77,7 +77,7 @@ export function generateReportPdfBytes(
     pushText(
       marginX,
       pageHeight - 24,
-      `TRUSTGRID.AI - ${report.title.toUpperCase()}`,
+      `ISI - ${report.title.toUpperCase()}`,
       12,
       true,
       "0.95 0.98 1",
@@ -207,14 +207,7 @@ export function generateReportPdfBytes(
   }
 
   // Footer note on last page
-  pushText(
-    marginX,
-    20,
-    `Total Records: ${report.totalRecords} | TRUSTGRID.AI`,
-    7.5,
-    false,
-    "0.45 0.5 0.58",
-  );
+  pushText(marginX, 20, `Total Records: ${report.totalRecords} | ISI`, 7.5, false, "0.45 0.5 0.58");
   pages.push(cmds.join("\n"));
 
   // Assemble valid PDF 1.4 object tree

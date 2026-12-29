@@ -1,4 +1,13 @@
-import { Camera, ImagePlus, Laptop as LaptopIcon, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import {
+  Camera,
+  ImagePlus,
+  Laptop as LaptopIcon,
+  Minus,
+  Plus,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -37,7 +46,13 @@ import {
   VISIT_TYPES,
   type FormRules,
 } from "@/lib/anpr/site-rules";
-import { MEAL_LABEL, MEALS, type MealCounts } from "@/lib/anpr/visit-extra";
+import {
+  MAIN_MEALS,
+  MEAL_LABEL,
+  MEAL_TIME,
+  type Meal,
+  type MealCounts,
+} from "@/lib/anpr/visit-extra";
 import { itemPhoto, photoFromVideo, smallPhoto } from "@/lib/anpr/visit-photo";
 
 import { Field, Problem } from "./form-field";
@@ -115,6 +130,74 @@ function YesNo({
             {answer ? "Yes" : "No"}
           </Button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+const MOST_MEALS = 20;
+
+/** A number with buttons to add or remove one. */
+function HowMany({
+  id,
+  label,
+  note,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  note?: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const set = (n: number) => onChange(Math.min(MOST_MEALS, Math.max(0, Math.round(n) || 0)));
+  const button = "size-11 shrink-0 p-0";
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <label htmlFor={id} className="text-sm font-medium">
+          {label}
+        </label>
+        {note && (
+          <p id={`${id}-note`} className="text-xs text-muted-foreground">
+            {note}
+          </p>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          className={button}
+          aria-label={`${label}, one less`}
+          disabled={value === 0}
+          onClick={() => set(value - 1)}
+        >
+          <Minus className="size-4" aria-hidden="true" />
+        </Button>
+        <Input
+          id={id}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={MOST_MEALS}
+          aria-describedby={note && `${id}-note`}
+          className="h-11 w-14 [appearance:textfield] text-center tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          value={String(value)}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => set(Number(e.target.value))}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          className={button}
+          aria-label={`${label}, one more`}
+          disabled={value === MOST_MEALS}
+          onClick={() => set(value + 1)}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );
@@ -587,7 +670,10 @@ export function RegisterForm({
   const [visitType, setVisitType] = useState(own?.visitor_type ?? "");
   const [department, setDepartment] = useState(before?.department ?? "");
   const [hasVehicle, setHasVehicle] = useState(Boolean(own?.vehicle_number));
-  const [hasMeals, setHasMeals] = useState(Boolean(before?.meals));
+  const [hasMeals, setHasMeals] = useState(MAIN_MEALS.some((m) => before?.meals?.[m]));
+  // Tea and snacks are ready for everyone. Someone who said no before keeps that answer.
+  const [food, setFood] = useState<MealCounts>(own ? (before?.meals ?? {}) : { refreshments: 1 });
+  const [mealTime, setMealTime] = useState(before?.mealAt ?? "");
   const [oldLaptop] = useState(() => before?.equipment?.find((e) => e.kind === "Laptop"));
   const oldItems = before?.equipment?.filter((e) => e !== oldLaptop) ?? [];
   const [hasLaptop, setHasLaptop] = useState(oldLaptop !== undefined);
@@ -621,6 +707,21 @@ export function RegisterForm({
   const isStudent = INSTITUTION_VISITS.includes(visitType);
   const needsLicence = isEmployee || (isContractor && hasVehicle);
   const asksEmergency = asks.emergencyContact;
+  // A place saved before these two questions existed offers both.
+  const offersTea = asks.tea !== false;
+  const offersMeals = asks.meals !== false;
+  const firstMeal = MAIN_MEALS.find((m) => food[m]);
+  const mealAt = mealTime || (firstMeal ? MEAL_TIME[firstMeal] : "");
+  const howMany = (meal: Meal, note?: string) => (
+    <HowMany
+      key={meal}
+      id={`reg-meal-${meal}`}
+      label={MEAL_LABEL[meal]}
+      {...(note ? { note } : {})}
+      value={food[meal] ?? 0}
+      onChange={(count) => setFood((old) => ({ ...old, [meal]: count }))}
+    />
+  );
   const hosts = rules.hosts.filter(
     (h) => !department || !h.department || h.department === department,
   );
@@ -663,13 +764,12 @@ export function RegisterForm({
     if (canSendPhoto && asks.photo && !photo) return setError("Add your photo");
 
     const meals: MealCounts = {};
-    for (const meal of MEALS) {
-      const count = Number(input[`meal-${meal}`] ?? 0);
-      if (count > 0) meals[meal] = count;
+    if (offersMeals && hasMeals) {
+      if (!firstMeal) return setError("Choose breakfast, lunch or dinner, or answer No");
+      for (const meal of MAIN_MEALS) if (food[meal]) meals[meal] = food[meal];
     }
-    if (hasMeals && Object.keys(meals).length === 0) {
-      return setError("Enter how many meals you need, or choose No");
-    }
+    const eats = Object.keys(meals).length > 0;
+    if (offersTea && food.refreshments) meals.refreshments = food.refreshments;
     const extra: Record<string, unknown> = {
       department,
       gender: input["gender"] ?? "",
@@ -677,7 +777,8 @@ export function RegisterForm({
       emergencyName: input["emergencyName"] ?? "",
       emergencyPhone: input["emergencyPhone"] ?? "",
       institution: input["institution"] ?? "",
-      ...(hasMeals ? { meals, mealAt: input["mealAt"] ?? "" } : {}),
+      ...(Object.keys(meals).length ? { meals } : {}),
+      ...(eats ? { mealAt } : {}),
       ...(hasLaptop || hasEquipment
         ? {
             equipment: [
@@ -1041,10 +1142,10 @@ export function RegisterForm({
 
             <Section
               step={3}
-              title="Vehicle, laptop and meals"
-              subtitle="Everything is No. Change only what applies to you"
+              title="Vehicle, laptop and food"
+              subtitle="Change only what applies to you"
             >
-              <div className="space-y-5 divide-y divide-border/60">
+              <div className="divide-y divide-border/60 *:pb-4 *:last:pb-0">
                 <div className="space-y-4">
                   <YesNo
                     question="Are you coming by vehicle?"
@@ -1077,40 +1178,41 @@ export function RegisterForm({
                         />
                       )}
                     </div>
-                    <div className="space-y-4 pt-4">
-                      <YesNo
-                        question="Do you need a meal?"
-                        value={hasMeals}
-                        onChange={setHasMeals}
-                      />
-                      {hasMeals && (
-                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-                          {MEALS.map((meal) => (
-                            <Field key={meal} name={`meal-${meal}`} label={MEAL_LABEL[meal]}>
-                              <Input
-                                id={`reg-meal-${meal}`}
-                                name={`meal-${meal}`}
-                                type="number"
-                                inputMode="numeric"
-                                min={0}
-                                max={20}
-                                className="h-11"
-                                defaultValue={before?.meals?.[meal] ?? 0}
-                              />
-                            </Field>
-                          ))}
-                          <Field name="mealAt" label="Time">
-                            <Input
-                              id="reg-mealAt"
-                              name="mealAt"
-                              type="time"
-                              className="h-11"
-                              defaultValue={before?.mealAt ?? "13:00"}
-                            />
-                          </Field>
-                        </div>
-                      )}
-                    </div>
+                    {(offersTea || offersMeals) && (
+                      <div className="space-y-4 pt-4">
+                        {offersTea &&
+                          howMany("refreshments", "Ready for you. Choose 0 if you do not want it.")}
+                        {offersMeals && (
+                          <YesNo
+                            question={
+                              offersTea ? "Do you also need a meal?" : "Do you need a meal?"
+                            }
+                            value={hasMeals}
+                            onChange={setHasMeals}
+                          />
+                        )}
+                        {offersMeals && hasMeals && (
+                          <div className="space-y-3 rounded-xl bg-muted/40 p-3">
+                            {MAIN_MEALS.map((meal) => howMany(meal))}
+                            {firstMeal && (
+                              <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
+                                <label htmlFor="reg-mealAt" className="text-sm font-medium">
+                                  Meal time
+                                </label>
+                                <Input
+                                  id="reg-mealAt"
+                                  type="time"
+                                  required
+                                  className="h-11 w-36"
+                                  value={mealAt}
+                                  onChange={(e) => setMealTime(e.target.value)}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div className="space-y-4 pt-4">
                       <YesNo
                         question="Are you bringing a camera, tools or other equipment?"

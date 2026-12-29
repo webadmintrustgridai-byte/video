@@ -8,7 +8,7 @@ import { visitorAppUrl } from "@/lib/anpr/registration";
 export const Route = createFileRoute("/register")({
   head: () => ({
     meta: [
-      { title: "Register before you arrive | TRUSTGRID.AI" },
+      { title: "Register before you arrive | ISI" },
       { name: "description", content: "Enter your details and vehicle number before you come." },
       { name: "robots", content: "noindex" },
       { name: "referrer", content: "no-referrer" },

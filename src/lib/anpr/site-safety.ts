@@ -196,7 +196,9 @@ export function canteenTotals(visitors: VisitorRecord[], plans: MealPlan[], day:
       total: employees + visitor[meal] + contractor[meal],
     };
   });
-  return { rows, people, total: rows.reduce((sum, r) => sum + r.total, 0) };
+  const tea = rows.find((r) => r.meal === "refreshments")!.total;
+  /** Tea and snacks are not in the total: nearly every visitor has them. */
+  return { rows, people, tea, total: rows.reduce((sum, r) => sum + r.total, 0) - tea };
 }
 
 // --- Security checks --------------------------------------------------------------------------

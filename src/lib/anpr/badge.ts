@@ -96,7 +96,7 @@ const picture = (source: string) =>
 /** The pass as a ticket, like one worn at a conference. Null when the browser cannot draw. */
 export async function drawTicket(ticket: TicketDetails): Promise<Blob | null> {
   const [logo, face] = await Promise.all([
-    picture("/trustgrid-logo.svg"),
+    picture("/isi-logo.png"),
     ticket.photo ? picture(ticket.photo) : null,
   ]);
   const rowsHigh = Math.ceil(ticket.rows.length / 2) * 104;
@@ -126,14 +126,14 @@ export async function drawTicket(ticket: TicketDetails): Promise<Blob | null> {
   draw.fillStyle = blue;
   draw.fillRect(0, 0, canvas.width, 170);
   draw.fillStyle = "#ffffff";
-  draw.fillRect(40, 40, 150, 90);
+  draw.fillRect(40, 20, 110, 130);
   if (logo) {
-    const scale = Math.min(126 / logo.width, 66 / logo.height);
+    const scale = Math.min(94 / logo.width, 114 / logo.height);
     const [w, h] = [logo.width * scale, logo.height * scale];
-    draw.drawImage(logo, 115 - w / 2, 85 - h / 2, w, h);
+    draw.drawImage(logo, 95 - w / 2, 85 - h / 2, w, h);
   }
-  text("TRUSTGRID.AI", 220, 82, "700 40px", "#ffffff", 640);
-  text(ticket.title, 220, 128, "600 30px", "#d9dcff", 640);
+  text("ISI", 180, 82, "700 40px", "#ffffff", 640);
+  text(ticket.title, 180, 128, "600 30px", "#d9dcff", 640);
 
   if (face) draw.drawImage(face, 40, 210, 200, 200);
   const left = face ? 270 : 40;

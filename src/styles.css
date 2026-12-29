@@ -56,7 +56,7 @@
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
-/* Light mode, the default. TRUSTGRID.AI Command Center palette. */
+/* Light mode, the default. ISI Command Center palette. */
 :root,
 :root.light,
 .light {

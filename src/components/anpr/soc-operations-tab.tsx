@@ -187,7 +187,7 @@ export function SocOperationsTab({
 
   async function copyShiftBrief() {
     const lines = [
-      "TRUSTGRID.AI shift brief",
+      "ISI shift brief",
       `${dutyName} · ${dutyRole}`,
       `Inside ${kpiCounts.inside} · Outside ${kpiCounts.outside} · Waiting ${kpiCounts.waiting}`,
       `Open incidents ${kpiCounts.openIncidents} (${kpiCounts.criticalAlerts} critical)`,

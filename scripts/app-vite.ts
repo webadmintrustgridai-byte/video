@@ -12,7 +12,7 @@ const filesFor = (app: AppName): Record<string, string> => {
   const icons = path.join(root, app === "visitor" ? "src/assets/visitor" : "public");
   return {
     "favicon.ico": path.join(icons, "favicon.ico"),
-    "trustgrid-logo.svg": path.join(root, "public/trustgrid-logo.svg"),
+    "isi-logo.png": path.join(root, "public/isi-logo.png"),
     "icons/icon-192.png": path.join(icons, "icons/icon-192.png"),
     "icons/icon-512.png": path.join(icons, "icons/icon-512.png"),
     "icons/apple-touch-icon.png": path.join(icons, "icons/apple-touch-icon.png"),
@@ -27,7 +27,6 @@ function appFiles(app: AppName, canInstall: boolean): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const file = files[req.url?.slice(1) ?? ""];
-        if (file?.endsWith(".svg")) res.setHeader("content-type", "image/svg+xml");
         if (file) res.end(readFileSync(file));
         else next();
       });

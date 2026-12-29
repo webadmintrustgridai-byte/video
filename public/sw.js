@@ -3,7 +3,7 @@
 // Phase 6: PWA Service Worker with Explicit Security Isolation
 // ============================================================================
 
-const CACHE_NAME = "gatewatch-shell-v14";
+const CACHE_NAME = "gatewatch-shell-v17";
 
 // Screens that open without internet
 const SCREENS = ["/", "/capture"];
@@ -11,7 +11,7 @@ const SCREENS = ["/", "/capture"];
 const STATIC_FILES = [
   "/manifest.webmanifest",
   "/favicon.ico",
-  "/trustgrid-logo.svg",
+  "/isi-logo.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];
@@ -159,7 +159,7 @@ self.addEventListener("fetch", (event) => {
 
 // Push notification listener
 self.addEventListener("push", (event) => {
-  let data = { title: "TRUSTGRID.AI alert", body: "New security notification." };
+  let data = { title: "ISI alert", body: "New security notification." };
   try {
     if (event.data) {
       data = event.data.json();

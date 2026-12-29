@@ -26,6 +26,9 @@ export const MEAL_LABEL: Record<Meal, string> = {
   refreshments: "Tea and snacks",
 };
 export type MealCounts = Partial<Record<Meal, number>>;
+/** Meals someone asks for. Tea and snacks are ready for everyone, so they are counted apart. */
+export const MAIN_MEALS = ["breakfast", "lunch", "dinner"] as const satisfies readonly Meal[];
+export const MEAL_TIME = { breakfast: "08:30", lunch: "13:00", dinner: "20:00" } as const;
 
 export interface VisitApproval {
   step: ApprovalStep;
@@ -477,6 +480,20 @@ export const complianceIncidents = (
   });
 
 // --- Meals ------------------------------------------------------------------------------------
+
+/** "Lunch: 2 at 13:00, Tea and snacks: 1". Empty when nothing was asked for. */
+export function mealText(extra: Pick<VisitExtra, "meals" | "mealAt">) {
+  const count = (meal: Meal) => extra.meals?.[meal] ?? 0;
+  const main = MAIN_MEALS.filter(count)
+    .map((m) => `${MEAL_LABEL[m]}: ${count(m)}`)
+    .join(", ");
+  return [
+    main && extra.mealAt ? `${main} at ${extra.mealAt}` : main,
+    count("refreshments") ? `${MEAL_LABEL.refreshments}: ${count("refreshments")}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
 
 /** Meals of approved visits on one day, for visitors and contractors apart. */
 export function mealsOn(visitors: VisitorRecord[], day: string) {

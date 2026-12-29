@@ -6,12 +6,12 @@ import { OperationsDashboard } from "@/components/anpr/operations-dashboard";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "TRUSTGRID.AI Command Center" },
+      { title: "ISI Command Center" },
       {
         name: "description",
         content: "Visitors, vehicles, cameras and alerts of all sites on one screen.",
       },
-      { property: "og:title", content: "TRUSTGRID.AI Command Center" },
+      { property: "og:title", content: "ISI Command Center" },
       {
         property: "og:description",
         content: "Visitors, vehicles, cameras and alerts of all sites on one screen.",

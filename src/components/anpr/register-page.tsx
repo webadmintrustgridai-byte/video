@@ -19,7 +19,7 @@ import { gateNames } from "@/lib/anpr/site-gates";
 import type { TicketDetails } from "@/lib/anpr/badge";
 import { formRules, NEW_SITE_RULES } from "@/lib/anpr/site-rules";
 import { getDefaultVisitorLinkCode } from "@/lib/anpr/supabase-config";
-import { MEAL_LABEL, MEALS } from "@/lib/anpr/visit-extra";
+import { mealText } from "@/lib/anpr/visit-extra";
 import { durationText } from "@/lib/anpr/visit-tracking";
 import { visitorRequests } from "@/lib/anpr/visitor-requests";
 
@@ -502,9 +502,6 @@ function Profile({
   // Keep QR scannable for exit check-out when someone is currently inside and overstaying.
   const problem = isSample || isOverstaying ? null : passProblem(own, now);
   const { extra = {} } = own;
-  const meals = MEALS.filter((m) => extra.meals?.[m]).map(
-    (m) => `${MEAL_LABEL[m]}: ${extra.meals![m]}`,
-  );
   const statusTone = isSample
     ? "bg-slate-200 text-slate-900"
     : isOverstaying
@@ -639,7 +636,7 @@ function Profile({
                     : "",
               ],
               ["ID", own.id_type],
-              ["Meals", meals.length ? `${meals.join(", ")} at ${extra.mealAt}` : ""],
+              ["Food and drinks", mealText(extra)],
               [
                 "Equipment",
                 (extra.equipment ?? [])

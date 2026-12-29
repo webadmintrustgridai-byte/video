@@ -1113,9 +1113,9 @@ export function OperationsDashboardContent({
       >
         <div className="flex h-14 items-center border-b border-sidebar-border px-4">
           <div className="flex items-center gap-2.5">
-            <BrandLogo className="h-6" />
+            <BrandLogo className="h-8" />
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold tracking-tight text-primary">TRUSTGRID.AI</p>
+              <p className="truncate text-sm font-bold tracking-tight text-primary">ISI</p>
               <p className="truncate text-[11px] font-medium text-muted-foreground">
                 Command Center
               </p>
@@ -1243,10 +1243,10 @@ export function OperationsDashboardContent({
               <div className="flex items-center gap-2.5">
                 {/* On a wide screen the menu beside this already shows it. */}
                 <span className="flex lg:hidden">
-                  <BrandLogo className="h-6" />
+                  <BrandLogo className="h-8" />
                 </span>
                 <div className="hidden sm:block">
-                  <p className="text-sm font-bold text-primary">TRUSTGRID.AI</p>
+                  <p className="text-sm font-bold text-primary">ISI</p>
                   <p className="text-xs text-muted-foreground">Gates, vehicles and visitors</p>
                 </div>
               </div>
@@ -1493,11 +1493,13 @@ export function OperationsDashboardContent({
                 <button
                   type="button"
                   title="What each menu does"
-                  className="ml-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary/90 transition-colors hover:bg-accent hover:text-primary"
+                  className="ml-1 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary/90 transition-colors hover:bg-accent hover:text-primary"
                   onClick={() => setIsGuideOpen(true)}
                 >
                   <CircleHelp className="size-3.5" aria-hidden="true" />
-                  <span className="sr-only sm:not-sr-only">What each menu does</span>
+                  <span className="sr-only sm:not-sr-only lg:sr-only xl:not-sr-only">
+                    What each menu does
+                  </span>
                 </button>
                 <DemoChip />
               </div>
@@ -1585,7 +1587,7 @@ export function OperationsDashboardContent({
             className="w-[19rem] max-w-[85vw] overflow-y-auto p-3 lg:hidden"
           >
             <SheetHeader className="px-2.5 text-left">
-              <SheetTitle className="text-primary">TRUSTGRID.AI</SheetTitle>
+              <SheetTitle className="text-primary">ISI</SheetTitle>
               <SheetDescription>Choose a screen to open.</SheetDescription>
             </SheetHeader>
             <nav aria-label="Phone menu" className="mt-3 space-y-4">

@@ -124,6 +124,10 @@ export interface SiteRules {
     emergencyContact: boolean;
     gender: boolean;
     birthDate: boolean;
+    /** Tea and snacks are ready for every visitor, who may say no. */
+    tea: boolean;
+    /** Visitors may ask for breakfast, lunch or dinner. */
+    meals: boolean;
     /** Shown to the visitor, who must agree to it. Empty: nothing to agree to. */
     safetyText: string;
     /** Other sites' forms may offer this site. */
@@ -184,6 +188,8 @@ export const NO_RULES: SiteRules = {
     emergencyContact: false,
     gender: false,
     birthDate: false,
+    tea: true,
+    meals: true,
     safetyText: "",
     listed: false,
   },

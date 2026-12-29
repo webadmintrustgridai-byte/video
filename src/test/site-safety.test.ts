@@ -11,6 +11,7 @@ import {
   type AmbulanceTrip,
 } from "@/lib/anpr/site-safety";
 import {
+  fillRules,
   hoursProblem,
   NEW_SITE_RULES,
   NO_RULES,
@@ -22,6 +23,7 @@ import {
   dueAlerts,
   gateBlocks,
   isOpenAlert,
+  mealText,
   messageLinks,
   whereInside,
   zoneProblem,
@@ -281,6 +283,20 @@ it("adds up meals only for visits that may come", () => {
     total: 14,
   });
   expect(canteenTotals(people, [], "2026-12-29").total).toBe(0);
+});
+
+it("counts tea and snacks apart from meals, and offers them unless a site says no", () => {
+  const guest = visit({ extra: { meals: { lunch: 1, refreshments: 2 }, mealAt: "13:00" } });
+  expect(canteenTotals([guest], [], "2026-12-28")).toMatchObject({ total: 1, tea: 2 });
+  expect(mealText(guest.extra!)).toBe("Lunch: 1 at 13:00, Tea and snacks: 2");
+  expect(mealText({ meals: { refreshments: 1 } })).toBe("Tea and snacks: 1");
+  expect(mealText({})).toBe("");
+  // Rules saved before the question existed.
+  const { tea: _tea, meals: _meals, ...older } = NO_RULES.form;
+  expect(fillRules({ form: older as typeof NO_RULES.form }).form).toMatchObject({
+    tea: true,
+    meals: true,
+  });
 });
 
 it("lists problems with the rules, and sums a site up", () => {

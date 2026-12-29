@@ -254,6 +254,8 @@ function RulesForm({ facility }: { facility: ManufacturingFacility }) {
               ["emergencyContact", "Ask for an emergency contact"],
               ["gender", "Ask for gender (only for headcounts, never to refuse someone)"],
               ["birthDate", "Ask for the date of birth"],
+              ["tea", "Offer tea and snacks to every visitor"],
+              ["meals", "Visitors may ask for breakfast, lunch or dinner"],
               ["listed", "Other sites' forms may offer this site"],
             ] as const
           ).map(([key, label]) => (

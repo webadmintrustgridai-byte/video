@@ -1,7 +1,7 @@
 {
-  "name": "TRUSTGRID.AI Command Center",
+  "name": "ISI Command Center",
   "short_name": "Admin",
-  "description": "TRUSTGRID.AI Security Operations, Automated Number Plate Recognition, CCTV Monitoring & Access Control.",
+  "description": "ISI Security Operations, Automated Number Plate Recognition, CCTV Monitoring & Access Control.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

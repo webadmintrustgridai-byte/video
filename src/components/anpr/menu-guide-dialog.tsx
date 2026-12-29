@@ -26,8 +26,8 @@ export function MenuGuideDialog({
         <DialogHeader>
           <DialogTitle>What each menu does</DialogTitle>
           <DialogDescription>
-            TRUSTGRID.AI keeps track of the vehicles, visitors and cameras at all your sites in one
-            place. Choose a menu to open it.
+            ISI keeps track of the vehicles, visitors and cameras at all your sites in one place.
+            Choose a menu to open it.
           </DialogDescription>
         </DialogHeader>
         {groups.map((group) => (

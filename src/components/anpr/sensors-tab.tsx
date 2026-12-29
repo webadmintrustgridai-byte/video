@@ -1,4 +1,4 @@
-import { Plus, RadioTower, Trash2, TriangleAlert, Wifi, WifiOff } from "lucide-react";
+import { KeyRound, Plus, RadioTower, Trash2, TriangleAlert, Wifi, WifiOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import { toast } from "sonner";
@@ -31,7 +31,7 @@ import {
   type SensorRecord,
   type SensorType,
 } from "@/lib/anpr/sensor-types";
-import { getSupabaseClient } from "@/lib/anpr/supabase-client";
+import { getEnvSupabaseConfig, getSupabaseClient } from "@/lib/anpr/supabase-client";
 
 import { EmptyState, PageHeader, StatRow } from "./ops-ui";
 
@@ -58,6 +58,7 @@ export function SensorsTab() {
   const { hasPermission } = useAuth();
   const canManage = hasPermission("cameras:manage");
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [keyFor, setKeyFor] = useState<SensorRecord | null>(null);
   const visible = selectedFacility
     ? sensors.filter((s) => s.facilityId === selectedFacility.id)
     : sensors;
@@ -160,6 +161,7 @@ export function SensorsTab() {
               cameraName={cameras.find((c) => c.cameraId === sensor.cameraId)?.name ?? null}
               facilityName={facilities.find((f) => f.id === sensor.facilityId)?.name ?? null}
               canManage={canManage}
+              onConnect={getSupabaseClient() ? () => setKeyFor(sensor) : undefined}
               onRemove={() => {
                 if (window.confirm(`Remove ${sensor.name} and its reading history?`)) {
                   removeSensor(sensor.id);
@@ -175,6 +177,7 @@ export function SensorsTab() {
       )}
 
       <AddSensorDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
+      {keyFor && <SensorKeyDialog sensor={keyFor} onClose={() => setKeyFor(null)} />}
     </div>
   );
 }
@@ -185,6 +188,7 @@ function SensorCard({
   cameraName,
   facilityName,
   canManage,
+  onConnect,
   onRemove,
   onTest,
 }: {
@@ -193,6 +197,7 @@ function SensorCard({
   cameraName: string | null;
   facilityName: string | null;
   canManage: boolean;
+  onConnect?: (() => void) | undefined;
   onRemove: () => void;
   onTest: (value: number) => void;
 }) {
@@ -267,7 +272,7 @@ function SensorCard({
       </p>
 
       {canManage && (
-        <div className="mt-auto flex items-end gap-2 pt-3">
+        <div className="mt-auto flex flex-wrap items-end gap-2 pt-3">
           {def.binary ? (
             <>
               <Button type="button" variant="outline" size="sm" onClick={() => onTest(1)}>
@@ -300,6 +305,12 @@ function SensorCard({
               </Button>
             </form>
           )}
+          {onConnect && (
+            <Button type="button" variant="outline" size="sm" onClick={onConnect}>
+              <KeyRound className="size-4" aria-hidden="true" />
+              Connect
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -313,6 +324,80 @@ function SensorCard({
         </div>
       )}
     </article>
+  );
+}
+
+/** What the technician enters in the sensor or its gateway. The key is shown one time only. */
+export function SensorKeyDialog({
+  sensor,
+  onClose,
+}: {
+  sensor: SensorRecord;
+  onClose: () => void;
+}) {
+  const [key, setKey] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { url, anonKey } = getEnvSupabaseConfig();
+  const details = [
+    `POST ${url.replace(/\/+$/, "")}/rest/v1/rpc/send_sensor_reading`,
+    "Content-Type: application/json",
+    `apikey: ${anonKey}`,
+    "",
+    JSON.stringify({ device: sensor.deviceId, device_key: key, value: 25 }),
+  ].join("\n");
+
+  async function makeKey() {
+    setBusy(true);
+    setError("");
+    const answer = await getSupabaseClient()?.rpc("make_sensor_key", { code: sensor.deviceId });
+    setBusy(false);
+    if (typeof answer?.data === "string") setKey(answer.data);
+    else if (answer?.error?.code === "PGRST202") {
+      setError("The database needs an update first. Run docs/database/update-now.sql in Supabase.");
+    } else setError(answer?.error?.message ?? "The database did not answer. Try again.");
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Connect {sensor.name}</DialogTitle>
+          <DialogDescription>
+            {key
+              ? "Enter this in the sensor or its gateway. The key is shown only now, so copy it first."
+              : "Make a key for this sensor. If it already has a key, the old one stops working."}
+          </DialogDescription>
+        </DialogHeader>
+        {key && (
+          <pre className="max-h-64 overflow-auto rounded-md border border-border bg-muted p-3 text-xs break-all whitespace-pre-wrap">
+            {details}
+          </pre>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {key ? (
+          <Button
+            type="button"
+            onClick={() =>
+              void navigator.clipboard.writeText(details).then(
+                () => toast.success("Copied"),
+                () => toast.error("Could not copy. Select the text and copy it."),
+              )
+            }
+          >
+            Copy
+          </Button>
+        ) : (
+          <Button type="button" disabled={busy} onClick={() => void makeKey()}>
+            {busy ? "Please wait" : "Make a key"}
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

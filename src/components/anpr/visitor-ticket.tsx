@@ -35,8 +35,8 @@ export function VisitorTicket({
       className="overflow-hidden rounded-2xl border-2 border-[#00008c] bg-white text-slate-900 shadow-md"
     >
       <div className="flex items-center gap-3 bg-[#00008c] px-4 py-3 text-white">
-        <span className="rounded-lg bg-white px-2 py-1.5">
-          <img src="/trustgrid-logo.svg" alt="" className="h-6 w-auto" />
+        <span className="rounded-lg bg-white p-1">
+          <img src="/isi-logo.png" alt="" className="h-10 w-auto" />
         </span>
         <div className="min-w-0 leading-tight">
           <p className="font-bold tracking-wide">{BRAND}</p>
@@ -125,7 +125,7 @@ export function TicketActions({
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   const canShare = typeof navigator !== "undefined" && "share" in navigator;
-  const name = `trustgrid-ai-pass-${ticket.pass}.png`;
+  const name = `isi-pass-${ticket.pass}.png`;
 
   const make = async () => {
     const picture = await drawTicket(ticket);

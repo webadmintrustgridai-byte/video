@@ -67,7 +67,7 @@ VITE_MEDIAMTX_WHEP_BASE=https://streams.gatewatch.internal:8889
 VITE_AI_INFERENCE_URL=https://ai.gatewatch.internal/api/v1/detect
 
 # Enterprise Metadata
-VITE_FACILITY_NAME="TRUSTGRID.AI Head Office - Sector 4"
+VITE_FACILITY_NAME="ISI Head Office - Sector 4"
 VITE_ENVIRONMENT="production"
 ```
 

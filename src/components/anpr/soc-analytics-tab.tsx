@@ -9,6 +9,7 @@ import {
   Hourglass,
   LogIn,
   LogOut,
+  Timer,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
@@ -28,9 +29,10 @@ import {
 } from "recharts";
 
 import { Badge } from "@/components/ui/badge";
+import { formatDurationHoursMins } from "@/lib/anpr/analytics-engine";
 import type { HeatmapIntensityLevel } from "@/lib/anpr/analytics-types";
 import type { CommandCenterData, OperationalAnalyticsReportData } from "@/lib/anpr/analytics-types";
-import { movementTable, tableFromData } from "@/lib/anpr/detail-table";
+import { movementTable, tableFromData, tableOf } from "@/lib/anpr/detail-table";
 import { computeTieredOperationalAnalytics } from "@/lib/anpr/enterprise-reports-engine";
 import type { VehicleMovementRecord } from "@/lib/anpr/registry-types";
 import type {
@@ -38,15 +40,19 @@ import type {
   SocIncidentAnalytics,
   SocVideoAnalytics,
 } from "@/lib/anpr/soc-engine";
+import { computeTurnaround } from "@/lib/anpr/turnaround";
 import type { CameraHealthMetrics, CameraRecord } from "@/lib/anpr/types";
 
 import { ChartHeading } from "./ops-details";
 import { StatRow } from "./ops-ui";
+import { TurnaroundPanel } from "./turnaround-panel";
 
-export type SocAnalyticsSubTab = "traffic" | "vehicles" | "incidents" | "video" | "gates";
+export type SocAnalyticsSubTab =
+  "traffic" | "turnaround" | "vehicles" | "incidents" | "video" | "gates";
 
 const SUB_TABS: Array<{ id: SocAnalyticsSubTab; label: string; icon: typeof Activity }> = [
   { id: "traffic", label: "Traffic Analytics", icon: Activity },
+  { id: "turnaround", label: "Turnaround (TAT)", icon: Timer },
   { id: "vehicles", label: "Vehicle Analytics", icon: Car },
   { id: "incidents", label: "Incident Analytics", icon: AlertTriangle },
   { id: "video", label: "Video Analytics", icon: Film },
@@ -107,6 +113,26 @@ export function SocAnalyticsTab({
       timeZone,
     });
   }, [visits, cameras, healthById, timeZone]);
+
+  // The real time from entry to exit, for the gate where the vehicle came in.
+  const gateRows = useMemo(
+    () =>
+      commandData.gatePerformance.gates.map((gate) => {
+        const own = (visits ?? []).filter((v) => v.entryCameraId === gate.cameraId);
+        const { finished, average } = computeTurnaround(own, timeZone);
+        return { ...gate, turnaround: finished.length ? average : null };
+      }),
+    [commandData, visits, timeZone],
+  );
+  const gateTable = () =>
+    tableOf(gateRows, [
+      ["Gate", (g) => g.name],
+      ["Zone", (g) => g.zone],
+      ["In", (g) => g.inCount],
+      ["Out", (g) => g.outCount],
+      ["Waiting now", (g) => g.queueLength],
+      ["Average TAT, minutes", (g) => g.turnaround],
+    ]);
 
   const dayHourMap = new Map(
     incidentAnalytics.heatmapDaysHours.map((c) => [`${c.day}::${c.hour}`, c]),
@@ -333,6 +359,14 @@ export function SocAnalyticsTab({
             </div>
           </article>
         </section>
+      )}
+
+      {subTab === "turnaround" && (
+        <TurnaroundPanel
+          visits={visits ?? []}
+          timeZone={timeZone}
+          heatClasses={HEAT_CELL_CLASSES}
+        />
       )}
 
       {/* 2. VEHICLE ANALYTICS */}
@@ -899,13 +933,10 @@ export function SocAnalyticsTab({
       {subTab === "gates" && (
         <section className="space-y-5" aria-label="Gate Analytics Sub Tab">
           <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-            <ChartHeading
-              title="Gate traffic and waiting time"
-              table={() => tableFromData(commandData.gatePerformance.gates)}
-            />
+            <ChartHeading title="Entries and exits by gate" table={gateTable} />
             <div className="h-64 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={commandData.gatePerformance.gates}>
+                <BarChart data={gateRows}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.45} />
                   <XAxis dataKey="gateCode" tick={{ fontSize: 11 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
@@ -923,22 +954,13 @@ export function SocAnalyticsTab({
                     fill="var(--series-out)"
                     radius={[4, 4, 0, 0]}
                   />
-                  <Bar
-                    dataKey="avgWaitSeconds"
-                    name="Avg Wait (s)"
-                    fill="var(--series-3)"
-                    radius={[4, 4, 0, 0]}
-                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </article>
 
           <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs overflow-x-auto">
-            <ChartHeading
-              title="Gate performance"
-              table={() => tableFromData(commandData.gatePerformance.gates)}
-            />
+            <ChartHeading title="Gate performance" table={gateTable} />
             <table className="w-full min-w-[600px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border/70 font-mono text-[10px] uppercase text-muted-foreground">
@@ -946,12 +968,12 @@ export function SocAnalyticsTab({
                   <th className="px-2 py-2">Zone</th>
                   <th className="px-2 py-2">In / Out</th>
                   <th className="px-2 py-2">Queue</th>
-                  <th className="px-2 py-2">Avg Wait</th>
+                  <th className="px-2 py-2">Average TAT</th>
                   <th className="px-2 py-2">Utilization</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
-                {commandData.gatePerformance.gates.map((g) => (
+                {gateRows.map((g) => (
                   <tr key={g.gateId}>
                     <td className="py-2 pr-3 font-mono font-bold text-primary">
                       {g.gateCode} · {g.name}
@@ -961,7 +983,9 @@ export function SocAnalyticsTab({
                       {g.inCount} / {g.outCount}
                     </td>
                     <td className="px-2 py-2 font-mono">{g.queueLength}</td>
-                    <td className="px-2 py-2 font-mono">{g.avgWaitSeconds}s</td>
+                    <td className="px-2 py-2 font-mono">
+                      {g.turnaround === null ? "–" : formatDurationHoursMins(g.turnaround)}
+                    </td>
                     <td className="px-2 py-2 font-mono">{g.utilizationPercent}%</td>
                   </tr>
                 ))}

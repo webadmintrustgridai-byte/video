@@ -320,7 +320,7 @@ function Screens() {
         className="sticky top-0 z-20 flex items-center gap-2 border-b border-border/80 bg-card/95 px-3 py-2 backdrop-blur-md"
         style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
       >
-        <BrandLogo className="h-6" />
+        <BrandLogo className="h-8" />
         <span className="font-semibold text-primary">Post</span>
         <div className="ml-auto min-w-0">
           <LocationSelector />
