@@ -185,7 +185,7 @@ describe("sign-in", () => {
     expect(stored()).not.toContain("correct horse");
 
     await act(() => auth.logout());
-    await screen.findByText("Sign in to Gatewatch");
+    await screen.findByText("Sign in to TRUSTGRID.AI");
   });
 
   it.each([

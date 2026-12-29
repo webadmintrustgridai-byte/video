@@ -13,7 +13,12 @@ import {
   Timer,
 } from "lucide-react";
 
+import { useState } from "react";
+
 import type { CommandCenterKpiCard, CommandCenterKpiStatus } from "@/lib/anpr/analytics-types";
+import type { DetailTable } from "@/lib/anpr/detail-table";
+
+import { DetailsDialog } from "./ops-details";
 
 const STATUS_STYLE_MAP: Record<
   CommandCenterKpiStatus,
@@ -119,13 +124,31 @@ function MiniSparkline({
 
 export function CommandCenterKpiGrid({
   kpis,
+  tableOf,
   onSelectCard,
 }: {
   kpis: CommandCenterKpiCard[];
+  tableOf?: (id: CommandCenterKpiCard["id"]) => DetailTable;
   onSelectCard?: ((kpi: CommandCenterKpiCard) => void) | undefined;
 }) {
+  const [open, setOpen] = useState<CommandCenterKpiCard | null>(null);
   return (
     <section aria-label="Operations Command Center KPIs">
+      {open && (
+        <DetailsDialog
+          title={open.label}
+          value={open.value}
+          note={open.detail}
+          table={
+            tableOf?.(open.id) ?? {
+              columns: ["Time", "Value"],
+              rows: open.sparkline.map((p) => [p.label, p.value]),
+            }
+          }
+          onClose={() => setOpen(null)}
+          onOpenPage={onSelectCard && (() => onSelectCard(open))}
+        />
+      )}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {kpis.map((kpi) => {
           const style = STATUS_STYLE_MAP[kpi.status];
@@ -141,7 +164,7 @@ export function CommandCenterKpiGrid({
             <button
               key={kpi.id}
               type="button"
-              onClick={() => onSelectCard?.(kpi)}
+              onClick={() => setOpen(kpi)}
               className="ops-glass-card group relative flex h-full flex-col justify-between rounded-xl border border-border/90 p-3 text-left transition-all hover:border-primary/60 hover:shadow-md sm:p-4"
             >
               {/* Top Utility Row: Icon + Status Pill (Never squeezes title) */}

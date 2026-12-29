@@ -91,6 +91,31 @@ export function isRepeatBlockedAlert(next: SecurityAlert, existing: SecurityAler
   );
 }
 
+function dayCheck(timeZone: string, now: Date) {
+  const today = localDayHour(now.toISOString(), timeZone).day;
+  return (iso: string | null) => Boolean(iso) && localDayHour(iso!, timeZone).day === today;
+}
+
+/** The vehicles behind each figure of computeVehicleCounts(). */
+export function vehicleGroups(params: {
+  visits: VehicleMovementRecord[];
+  detections: DetectionRecord[];
+  timeZone: string;
+  now?: Date;
+}) {
+  const { visits, detections, timeZone, now = new Date() } = params;
+  const isToday = dayCheck(timeZone, now);
+  const passed = visits.filter((v) => !isBlockedAttemptVisit(v));
+  return {
+    checkedIn: passed.filter((v) => !v.missingEntry && isToday(v.entryTimestamp)),
+    checkedOut: passed.filter((v) => isToday(v.exitTimestamp)),
+    inside: passed.filter((v) => v.status === "ACTIVE"),
+    rejected: detections.filter(
+      (d) => d.verificationStatus === "rejected" && isToday(d.detectionTimestamp),
+    ),
+  };
+}
+
 export function computeVehicleCounts(params: {
   visits: VehicleMovementRecord[];
   alerts: SecurityAlert[];
@@ -99,26 +124,21 @@ export function computeVehicleCounts(params: {
   now?: Date;
 }): VehicleCounts {
   const { visits, alerts, detections, timeZone, now = new Date() } = params;
-  const today = localDayHour(now.toISOString(), timeZone).day;
-  const isToday = (iso: string | null) =>
-    Boolean(iso) && localDayHour(iso!, timeZone).day === today;
-
-  const passed = visits.filter((v) => !isBlockedAttemptVisit(v));
-  const checkIns = passed.filter((v) => !v.missingEntry && isToday(v.entryTimestamp)).length;
-  const checkOuts = passed.filter((v) => isToday(v.exitTimestamp)).length;
+  const groups = vehicleGroups({ visits, detections, timeZone, now });
+  const isToday = dayCheck(timeZone, now);
+  const checkIns = groups.checkedIn.length;
+  const checkOuts = groups.checkedOut.length;
 
   return {
     checkIns,
     checkOuts,
     totalMovements: checkIns + checkOuts,
-    inside: passed.filter((v) => v.status === "ACTIVE").length,
+    inside: groups.inside.length,
     blockedAttempts: countBlockedAttempts(
       visits.filter((v) => isToday(v.exitTimestamp ?? v.entryTimestamp)),
       alerts.filter((a) => isToday(a.detectionTimestamp)),
     ),
-    unauthorizedAttempts: detections.filter(
-      (d) => d.verificationStatus === "rejected" && isToday(d.detectionTimestamp),
-    ).length,
+    unauthorizedAttempts: groups.rejected.length,
   };
 }
 

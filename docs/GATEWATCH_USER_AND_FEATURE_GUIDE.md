@@ -1,4 +1,4 @@
-# Gatewatch by ISI — Complete Feature & User Guide
+# TRUSTGRID.AI — Complete Feature & User Guide
 
 **Simple guide to every app, feature, live link, and how all your data connects through Supabase.**
 
@@ -42,7 +42,7 @@ Access is controlled automatically by Supabase security rules — each role only
 
 ### How to Add Your Own Team Members
 1. Open your **Supabase Dashboard → Authentication → Users** and click **Add user / Invite user**.
-2. Open **Gatewatch Admin → Staff** (in the left menu).
+2. Open **TRUSTGRID.AI Admin → Staff** (in the left menu).
 3. Pick the person's **Role**, tick their **Locations**, and switch their account **On**.
 
 ---

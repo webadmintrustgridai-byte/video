@@ -15,6 +15,8 @@ import {
   type EmergencyVehicle,
   type Period,
 } from "@/lib/anpr/site-safety";
+import { indiaClock } from "@/lib/anpr/site-rules";
+import { detailTime, tableOf, tripTable } from "@/lib/anpr/detail-table";
 import { useSiteSafety } from "@/lib/anpr/site-safety-context";
 import { useSiteScope } from "@/lib/anpr/use-site-scope";
 import { durationText } from "@/lib/anpr/visit-tracking";
@@ -35,6 +37,8 @@ export function AmbulanceTab() {
   const [isAdding, setIsAdding] = useState(false);
   const trips = all.filter((t) => isHere(t) && (kind === "All" || t.kind === kind));
   const figures = tripFigures(trips, now);
+  const isToday = (iso: string | null) =>
+    iso !== null && indiaClock(iso).day === indiaClock(now).day;
   const bars = tripBars(trips, period, now);
   const active = trips.filter((t) => ["on the way", "inside"].includes(tripState(t)));
   const past = trips.filter((t) => !active.includes(t)).slice(0, 25);
@@ -122,13 +126,34 @@ export function AmbulanceTab() {
         stats={[
           {
             label: "On the way",
+            details: () =>
+              tripTable(
+                trips.filter((t) => tripState(t) === "on the way"),
+                siteName,
+              ),
             value: figures.onTheWay,
             alert: figures.onTheWay > 0,
             icon: Siren,
           },
-          { label: "Inside", value: figures.inside, note: "now", icon: Ambulance, tone: "warning" },
+          {
+            label: "Inside",
+            details: () =>
+              tripTable(
+                trips.filter((t) => tripState(t) === "inside"),
+                siteName,
+              ),
+            value: figures.inside,
+            note: "now",
+            icon: Ambulance,
+            tone: "warning",
+          },
           {
             label: "Arrived",
+            details: () =>
+              tripTable(
+                trips.filter((t) => isToday(t.arrivedAt)),
+                siteName,
+              ),
             value: figures.arrivedToday,
             note: "today",
             icon: LogIn,
@@ -136,6 +161,11 @@ export function AmbulanceTab() {
           },
           {
             label: "Left",
+            details: () =>
+              tripTable(
+                trips.filter((t) => isToday(t.leftAt)),
+                siteName,
+              ),
             value: figures.leftToday,
             note: "today",
             icon: LogOut,
@@ -143,6 +173,18 @@ export function AmbulanceTab() {
           },
           {
             label: "Time inside",
+            details: () =>
+              tableOf(
+                trips.filter((t) => turnaround(t) !== null),
+                [
+                  ["Vehicle", (t) => t.kind],
+                  ["Number", (t) => t.vehicleNumber],
+                  ["Site", (t) => siteName(t.facilityId)],
+                  ["Arrived", (t) => detailTime(t.arrivedAt)],
+                  ["Left", (t) => detailTime(t.leftAt)],
+                  ["Minutes inside", (t) => turnaround(t)],
+                ],
+              ),
             value: figures.averageMinutes === null ? "–" : `${figures.averageMinutes} min`,
             note: "on average",
             icon: Clock,

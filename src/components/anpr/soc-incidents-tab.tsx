@@ -40,6 +40,7 @@ import {
   type IncidentSeverity,
   type IncidentStatus,
 } from "@/lib/anpr/soc-engine";
+import { incidentTable } from "@/lib/anpr/detail-table";
 import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
 
 import { BarList, ChartPanel, ColumnChart, countNames, ShareBar } from "./ops-charts";
@@ -182,6 +183,7 @@ export function SocIncidentsTab({
         stats={[
           {
             label: "Open",
+            details: () => incidentTable(incidents.filter((i) => i.status === "Open")),
             value: stats.open,
             note: "nobody is on it yet",
             icon: AlertTriangle,
@@ -190,6 +192,7 @@ export function SocIncidentsTab({
           },
           {
             label: "Critical",
+            details: () => incidentTable(unresolved.filter((i) => i.severity === "Critical")),
             value: stats.critical,
             note: "not resolved",
             icon: ShieldAlert,
@@ -199,6 +202,7 @@ export function SocIncidentsTab({
           },
           {
             label: "In progress",
+            details: () => incidentTable(incidents.filter((i) => i.status === "In Progress")),
             value: stats.inProgress,
             icon: Clock,
             tone: "info",
@@ -206,6 +210,7 @@ export function SocIncidentsTab({
           },
           {
             label: "Resolved",
+            details: () => incidentTable(incidents.filter((i) => i.status === "Resolved")),
             value: stats.resolved,
             icon: CheckCircle2,
             tone: "success",

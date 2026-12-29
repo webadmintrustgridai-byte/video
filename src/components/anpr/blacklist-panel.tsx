@@ -33,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { blacklistTable } from "@/lib/anpr/detail-table";
 import { normalizeIndianPlateNumber } from "@/lib/anpr/indian-plate-normalizer";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { BlacklistRecord, ThreatLevel } from "@/lib/anpr/registry-types";
@@ -158,9 +159,19 @@ export function BlacklistPanel() {
       <StatRow
         label="Blacklist figures"
         stats={[
-          { label: "Listed", value: stats.total, icon: ShieldOff, tone: "navy" },
+          {
+            label: "Listed",
+            details: () => blacklistTable(blacklist),
+            value: stats.total,
+            icon: ShieldOff,
+            tone: "navy",
+          },
           {
             label: "Critical",
+            details: () =>
+              blacklistTable(
+                blacklist.filter((b) => b.threatLevel === "Critical" && b.status === "ACTIVE"),
+              ),
             value: stats.critical,
             note: "gate stays closed",
             icon: AlertOctagon,
@@ -168,6 +179,10 @@ export function BlacklistPanel() {
           },
           {
             label: "Warnings",
+            details: () =>
+              blacklistTable(
+                blacklist.filter((b) => b.threatLevel === "Warning" && b.status === "ACTIVE"),
+              ),
             value: stats.warning,
             note: "check by hand",
             icon: AlertTriangle,
@@ -175,6 +190,10 @@ export function BlacklistPanel() {
           },
           {
             label: "Informational",
+            details: () =>
+              blacklistTable(
+                blacklist.filter((b) => b.threatLevel === "Informational" && b.status === "ACTIVE"),
+              ),
             value: stats.informational,
             note: "only written down",
             icon: Info,

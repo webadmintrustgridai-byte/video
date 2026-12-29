@@ -13,6 +13,19 @@ Run `npm install` once first. If `.env` has the Google Sheet address, both comma
 Installing and offline use are switched off in `npm run dev`, so saved files never hide your changes.
 After changing code, stop `npm run app` with Ctrl+C and run it again.
 
+## The separate apps
+
+Each folder is an app of its own with its own link. All of them use the same database and the same staff sign-in.
+
+| Folder                                  | App                                          | Who opens it                                    |
+| --------------------------------------- | -------------------------------------------- | ----------------------------------------------- |
+| (this folder)                           | Command Center, on a computer                | Security team                                   |
+| `mobile-app`                            | Command Center, on a phone                   | Guards                                          |
+| `visitor-web-app`, `visitor-mobile-app` | Visitor registration and pass                | Visitors, no sign-in                            |
+| `integration-app`                       | Setup, Integration and the Control Room (TV) | Administrators, and staff who watch the cameras |
+
+To run one, for example: `cd integration-app`, then `npm run dev`.
+
 ## Install it
 
 - **Computer (Chrome or Edge):** open http://localhost:3000, then **System & Tools → Install app**.
@@ -41,19 +54,16 @@ screens: Home, Visitors, Capture, Vehicles and Alerts. It uses the shared parts 
 | `npm run dev`                      | http://localhost:8097 |
 | `npm run build`, `npm run preview` | http://localhost:8098 |
 
-There are six apps, each with its own folder and Vercel project:
+There are four apps, each with its own folder and Vercel project:
 
 | App            | Folder               | For                                   |
 | -------------- | -------------------- | ------------------------------------- |
 | Admin web      | the main folder      | Staff, with the Admin login           |
 | Admin mobile   | `mobile-app`         | Guards and staff on a phone           |
-| Customer web   | `user-web-app`       | Customers: their own locations only   |
-| Customer phone | `user-mobile-app`    | The same on a phone. Can be installed |
 | Visitor web    | `visitor-web-app`    | Visitors, contractors and employees   |
 | Visitor mobile | `visitor-mobile-app` | The same on a phone. Can be installed |
 
-The customer apps are online again since 26 December 2026. On screen they are called "Gatewatch User". Without
-Supabase they show sample data. What is done and what is not: [ENTERPRISE_STATUS.md](./ENTERPRISE_STATUS.md).
+The customer app was removed on 28 December 2026. What is done and what is not: [ENTERPRISE_STATUS.md](./ENTERPRISE_STATUS.md).
 
 When the mobile Vercel project is connected to GitHub, set its **Root Directory** to `mobile-app` and leave
 **Include files outside the root directory** on.

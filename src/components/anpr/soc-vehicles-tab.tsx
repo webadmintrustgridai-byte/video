@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { VEHICLE_TYPE_LABELS } from "@/lib/anpr/anpr-types";
+import { detailTime, tableOf } from "@/lib/anpr/detail-table";
 import type { SocVehicleRow, SocVehicleStatus } from "@/lib/anpr/soc-engine";
 
 import { BarList, ChartPanel, countNames, ShareBar } from "./ops-charts";
@@ -45,6 +46,19 @@ const STATUS_BADGE: Record<SocVehicleStatus, string> = {
   Overstayed: "border-orange-500/35 bg-orange-500/12 text-orange-700 dark:text-orange-300",
   Blocked: "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300",
 };
+
+const rowTable = (rows: SocVehicleRow[]) =>
+  tableOf(rows, [
+    ["Number plate", (r) => r.plateNumber],
+    ["Type", (r) => VEHICLE_TYPE_LABELS[r.vehicleType]],
+    ["Colour", (r) => r.vehicleColor],
+    ["Status", (r) => r.status],
+    ["Gate", (r) => r.gateName],
+    ["In", (r) => detailTime(r.entryTime)],
+    ["Out", (r) => detailTime(r.exitTime)],
+    ["Time inside", (r) => r.dwellLabel],
+    ["Driver", (r) => r.driverName],
+  ]);
 
 export function SocVehiclesTab({
   vehicleRows,
@@ -111,6 +125,7 @@ export function SocVehiclesTab({
         stats={[
           {
             label: "All vehicles",
+            details: () => rowTable(vehicleRows),
             value: vehicleRows.length,
             icon: Car,
             tone: "navy",
@@ -121,6 +136,7 @@ export function SocVehiclesTab({
             icon,
             tone,
             value: vehicleRows.filter((r) => r.status === label).length,
+            details: () => rowTable(vehicleRows.filter((r) => r.status === label)),
             alert: label === "Blocked" && vehicleRows.some((r) => r.status === label),
             onClick: () => setStatusFilter(label),
           })),

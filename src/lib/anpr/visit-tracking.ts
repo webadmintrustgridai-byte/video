@@ -76,37 +76,46 @@ export function parkingText(v: VisitorRecord): string {
   return v.status === "inside" ? "No parking place given" : "Needs parking";
 }
 
-export function visitorCounts(
-  visitors: VisitorRecord[],
-  timeZone: string,
-  now = new Date(),
-  facilities: Array<Pick<ManufacturingFacility, "visitorParking">> = [],
-) {
+/** Who is behind each figure. The figures below count these lists, so the two always agree. */
+export function visitorGroups(visitors: VisitorRecord[], timeZone: string, now = new Date()) {
   const day = (iso: string) => localDayHour(iso, timeZone).day;
   const today = day(now.toISOString());
   const isToday = (iso: string | null | undefined) => Boolean(iso) && day(iso!) === today;
   const inside = visitors.filter((v) => v.status === "inside");
   const state = new Map(visitors.map((v) => [v, visitState(v, now.getTime())]));
   const due = visitors.filter((v) => state.get(v) === "expected");
-  const places = facilities.reduce((sum, f) => sum + (f.visitorParking ?? 0), 0);
-  const parked = inside.filter((v) => v.parkingSlot).length;
   return {
     today: visitors.filter(
       (v) => v.status === "inside" || isToday(v.expectedAt) || isToday(v.checkInAt),
-    ).length,
-    preRegistered: due.filter((v) => v.registeredOnline).length,
-    expected: due.filter((v) => day(v.expectedAt) <= today).length,
-    scheduled: due.filter((v) => day(v.expectedAt) > today).length,
-    waiting: visitors.filter((v) => state.get(v) === "waiting").length,
-    inside: inside.length,
-    checkedInToday: visitors.filter((v) => isToday(v.checkInAt)).length,
-    checkedOutToday: visitors.filter((v) => isToday(v.checkOutAt)).length,
-    denied: visitors.filter((v) => v.status === "denied" && isToday(v.expectedAt)).length,
-    overnight: inside.filter((v) => day(v.checkInAt!) < today).length,
-    overstaying: visitors.filter((v) => state.get(v) === "overstaying").length,
-    withVehicles: inside.filter((v) => v.vehicleNumber).length,
-    parked,
-    parkingFree: Math.max(0, places - parked),
+    ),
+    preRegistered: due.filter((v) => v.registeredOnline),
+    expected: due.filter((v) => day(v.expectedAt) <= today),
+    scheduled: due.filter((v) => day(v.expectedAt) > today),
+    waiting: visitors.filter((v) => state.get(v) === "waiting"),
+    inside,
+    checkedInToday: visitors.filter((v) => isToday(v.checkInAt)),
+    checkedOutToday: visitors.filter((v) => isToday(v.checkOutAt)),
+    denied: visitors.filter((v) => v.status === "denied" && isToday(v.expectedAt)),
+    overnight: inside.filter((v) => day(v.checkInAt!) < today),
+    overstaying: visitors.filter((v) => state.get(v) === "overstaying"),
+    withVehicles: inside.filter((v) => v.vehicleNumber),
+    parked: inside.filter((v) => v.parkingSlot),
+  };
+}
+
+export function visitorCounts(
+  visitors: VisitorRecord[],
+  timeZone: string,
+  now = new Date(),
+  facilities: Array<Pick<ManufacturingFacility, "visitorParking">> = [],
+) {
+  const groups = visitorGroups(visitors, timeZone, now);
+  const places = facilities.reduce((sum, f) => sum + (f.visitorParking ?? 0), 0);
+  return {
+    ...(Object.fromEntries(
+      Object.entries(groups).map(([name, list]) => [name, list.length]),
+    ) as Record<keyof typeof groups, number>),
+    parkingFree: Math.max(0, places - groups.parked.length),
   };
 }
 

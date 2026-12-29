@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useAuth, useWhichApp, type StaffOrUserApp } from "@/lib/anpr/auth-context";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { useLeave } from "@/lib/anpr/login-context";
 import { visitorAppUrl } from "@/lib/anpr/registration";
 
@@ -18,7 +18,6 @@ import { AppLoading } from "./app-loading";
  */
 export function AccountGate({ children }: { children: ReactNode }) {
   const { mode, status, needsPassword, currentUser, demoRole } = useAuth();
-  const app = useWhichApp();
 
   if (mode === "local") {
     return <div key={demoRole}>{children}</div>;
@@ -28,20 +27,16 @@ export function AccountGate({ children }: { children: ReactNode }) {
   if (needsPassword) return <NewPasswordForm />;
   if (status === "unavailable") return <Unavailable />;
   if (status === "no_access" || !currentUser) return <NoAccess />;
-  if ((currentUser.role === "client") !== (app === "user")) return <WrongApp app={app} />;
+  if (currentUser.role === "client") return <NotStaff />;
   return <div key={currentUser.id}>{children}</div>;
 }
 
-/** Staff and clients each have their own app, so neither opens the other's screens. */
-function WrongApp({ app }: { app: StaffOrUserApp }) {
+/** The database can still hold client accounts. They must not open the staff screens. */
+function NotStaff() {
   return (
     <Frame
-      title={app === "user" ? "This is the User app" : "This is the Admin app"}
-      text={
-        app === "user"
-          ? "Your account is a staff account. Open the Admin app instead."
-          : "This account is not a staff account. Ask an administrator to change its role."
-      }
+      title="This is the Admin app"
+      text="This account is not a staff account. Ask an administrator to change its role."
     >
       <SignOutButton />
     </Frame>
@@ -49,13 +44,12 @@ function WrongApp({ app }: { app: StaffOrUserApp }) {
 }
 
 function Frame({ title, text, children }: { title: string; text: string; children: ReactNode }) {
-  const app = useWhichApp();
   const { provider } = useAuth();
   return (
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-background via-background to-muted/40 p-4 text-foreground">
       <div className="w-full max-w-md rounded-2xl border border-border/80 bg-card p-6 shadow-sm sm:p-7">
         <div className="flex items-center justify-between gap-2">
-          <AppBrand app={app} />
+          <AppBrand />
           {provider === "supabase" && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
               <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
@@ -86,7 +80,6 @@ export function VisitorWay() {
 }
 
 function SignInForm() {
-  const app = useWhichApp();
   const { login, requestPasswordReset, linkError } = useAuth();
   const [email, setEmail] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -117,14 +110,7 @@ function SignInForm() {
   }
 
   return (
-    <Frame
-      title={app === "user" ? "Sign in to Gatewatch User" : "Sign in to Gatewatch"}
-      text={
-        app === "user"
-          ? "View live cameras, vehicles, alerts and reports for your locations."
-          : "Use the account your administrator gave you."
-      }
-    >
+    <Frame title="Sign in to TRUSTGRID.AI" text="Use the account your administrator gave you.">
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="sign-in-email">Email</Label>
@@ -189,7 +175,7 @@ function SignInForm() {
           Forgot password
         </Button>
       </form>
-      {app !== "user" && <VisitorWay />}
+      <VisitorWay />
     </Frame>
   );
 }
@@ -198,7 +184,7 @@ type SheetForm = "password" | "code" | "ask";
 
 const SHEET_FORMS: Record<SheetForm, { title: string; text: string; button: string }> = {
   password: {
-    title: "Sign in to Gatewatch",
+    title: "Sign in to TRUSTGRID.AI",
     text: "Use your own email and password.",
     button: "Sign in",
   },

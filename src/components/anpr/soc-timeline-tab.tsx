@@ -10,6 +10,7 @@ import {
   type UnifiedTimelineEvent,
 } from "@/lib/anpr/soc-engine";
 
+import { detailTime, tableOf } from "@/lib/anpr/detail-table";
 import { PageHeader, StatRow } from "./ops-ui";
 
 const SEVERITY_PILL: Record<UnifiedTimelineEvent["severity"], string> = {
@@ -19,6 +20,17 @@ const SEVERITY_PILL: Record<UnifiedTimelineEvent["severity"], string> = {
   Low: "border-sky-500/40 bg-sky-500/12 text-sky-700 dark:text-sky-300",
   Info: "border-border/80 bg-ops-panel text-muted-foreground",
 };
+
+const eventTable = (events: UnifiedTimelineEvent[]) =>
+  tableOf(events, [
+    ["Time", (e) => detailTime(e.timestamp)],
+    ["Event", (e) => e.eventType],
+    ["Vehicle", (e) => e.vehicleNumber],
+    ["Gate", (e) => e.gateName],
+    ["What happened", (e) => e.title],
+    ["Severity", (e) => e.severity],
+    ["By", (e) => e.actor],
+  ]);
 
 export function SocTimelineTab({
   events,
@@ -70,15 +82,29 @@ export function SocTimelineTab({
         stats={[
           {
             label: "Events",
+            details: () => eventTable(filtered),
             value: filtered.length,
             note: `of ${events.length}`,
             icon: History,
             tone: "navy",
           },
-          { label: "Entries", value: kind("Vehicle Entry"), icon: LogIn, tone: "info" },
-          { label: "Exits", value: kind("Vehicle Exit"), icon: LogOut, tone: "success" },
+          {
+            label: "Entries",
+            details: () => eventTable(filtered.filter((e) => e.eventType === "Vehicle Entry")),
+            value: kind("Vehicle Entry"),
+            icon: LogIn,
+            tone: "info",
+          },
+          {
+            label: "Exits",
+            details: () => eventTable(filtered.filter((e) => e.eventType === "Vehicle Exit")),
+            value: kind("Vehicle Exit"),
+            icon: LogOut,
+            tone: "success",
+          },
           {
             label: "Incidents",
+            details: () => eventTable(filtered.filter((e) => e.eventType === "Incident Creation")),
             value: kind("Incident Creation"),
             note: "raised",
             icon: TriangleAlert,

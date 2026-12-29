@@ -22,6 +22,7 @@ import {
   Cpu,
   DoorOpen,
   Download,
+  ExternalLink,
   FileCheck,
   FileSpreadsheet,
   FileVideo2,
@@ -84,19 +85,25 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { INTEGRATION_NEEDS, INTEGRATION_URL } from "@/lib/anpr/app-links";
 import { ANALYZE_VIDEO, MENU_HELP, TAB_NEEDS, TOOLS, type ToolId } from "@/lib/anpr/menu-guide";
 import { recordsMovementOf, useANPR } from "@/lib/anpr/anpr-context";
 import { BY_ID, isShared, useKept, useKeptMap } from "@/lib/anpr/use-shared-list";
 import type { DetectionRecord } from "@/lib/anpr/anpr-types";
 import { computeOperationalAnalyticsSync, normalizePlateKey } from "@/lib/anpr/analytics-engine";
 import type { CommandCenterGateMetric } from "@/lib/anpr/analytics-types";
-import { useAuth, useWhichApp, type StaffOrUserApp } from "@/lib/anpr/auth-context";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { ROLE_DEFINITIONS } from "@/lib/anpr/auth-types";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { formatRelativeHeartbeat } from "@/lib/anpr/camera-health-engine";
 import { computeCommandCenterData } from "@/lib/anpr/command-center-engine";
+import { detailTime, incidentTable, movementTable, tableOf } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
-import { computeHourlyMovements, computeVehicleCounts } from "@/lib/anpr/gate-counts";
+import {
+  computeHourlyMovements,
+  computeVehicleCounts,
+  vehicleGroups,
+} from "@/lib/anpr/gate-counts";
 import {
   facilityCameraScope,
   facilityForCamera,
@@ -115,7 +122,11 @@ import { complianceIncidents, complianceProblems, type Permit } from "@/lib/anpr
 import { tailgatingIncidents } from "@/lib/anpr/tailgating-engine";
 import { isOverstaying, visitorIncidents } from "@/lib/anpr/visitor-engine";
 import { useSensors } from "@/lib/anpr/sensor-context";
-import { sensorConnectivity, sensorEventsToIncidents } from "@/lib/anpr/sensor-engine";
+import {
+  latestReading,
+  sensorConnectivity,
+  sensorEventsToIncidents,
+} from "@/lib/anpr/sensor-engine";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import { useSettings } from "@/lib/anpr/settings-context";
 import {
@@ -144,7 +155,6 @@ import { CameraFormDialog } from "./camera-form-dialog";
 import { CameraHealthPanel } from "./camera-health-panel";
 import { CameraManagementPanel } from "./camera-management-panel";
 import { CCTVPlaybackPanel } from "./cctv-playback-panel";
-import { ClientHome } from "./client-home";
 import { CommandCenterTab } from "./command-center-tab";
 import { CrowdTab } from "./crowd-tab";
 import { DetectionDetailsModal } from "./detection-details-modal";
@@ -181,10 +191,10 @@ import { SocRulesTab } from "./soc-rules-tab";
 import { SocTimelineTab } from "./soc-timeline-tab";
 import { SocVehiclesTab } from "./soc-vehicles-tab";
 import { SystemSettingsPanel } from "./system-settings-panel";
-import { DemoChip, DemoDataByDefault, SampleClientNote, useDemoData } from "./demo-data-bar";
+import { DemoChip, DemoDataByDefault, useDemoData } from "./demo-data-bar";
 import { SubTabs } from "./ops-ui";
 import { AccountDialog } from "./account-dialog";
-import { IsiLogo } from "./app-brand";
+import { BrandLogo } from "./app-brand";
 import { OfflineBar } from "./pwa-bar";
 import { IncidentCasesPanel } from "./incident-cases-panel";
 import { SharedDataNotice } from "./shared-data-notice";
@@ -375,17 +385,6 @@ const GUARD_DAILY: NavItem[] = [
   { sheet: "camera-wall" },
   { sheet: "mobile-capture" },
 ];
-const CLIENT_DAILY: NavItem[] = [
-  { tab: "command" },
-  { sheet: "camera-wall" },
-  { tab: "incidents" },
-  { tab: "locations" },
-  { tab: "vehicles" },
-  { tab: "crowd" },
-  { tab: "sensors" },
-  { sheet: "camera-health" },
-  { tab: "reports" },
-];
 const navId = (item: NavItem) => ("tab" in item ? item.tab : item.sheet);
 
 const NO_PERMITS: Permit[] = [];
@@ -404,13 +403,9 @@ function formatClock(date: Date) {
 
 export function OperationsDashboardContent({
   initialTab = "command",
-  tileHome = false,
 }: {
   initialTab?: SocPrimaryTab;
-  tileHome?: boolean;
 }) {
-  const app = useWhichApp();
-  const isClient = app === "user";
   const {
     cameras,
     healthById,
@@ -530,7 +525,7 @@ export function OperationsDashboardContent({
   })).filter((group) => group.items.length > 0);
   const isGuard = activeRole === "security_operator";
   const canAnalyzeVideo = hasPermission("detections:verify");
-  const dailyItems = (isClient ? CLIENT_DAILY : isGuard ? GUARD_DAILY : DAILY).filter((i) =>
+  const dailyItems = (isGuard ? GUARD_DAILY : DAILY).filter((i) =>
     "tab" in i ? canOpenTab(i.tab) : canUseTool(i.sheet),
   );
   const dailyIds = new Set(dailyItems.map(navId));
@@ -539,11 +534,7 @@ export function OperationsDashboardContent({
     .filter((g) => g.items.length > 0);
   const inMore = moreGroups.some((g) => g.items.some((i) => navId(i) === activeTab));
   const tabLabel = (id: SocPrimaryTab) =>
-    (isGuard || isClient) && id === "command"
-      ? isClient
-        ? "Overview"
-        : "Home"
-      : SOC_PRIMARY_TABS.find((t) => t.id === id)!.label;
+    isGuard && id === "command" ? "Home" : SOC_PRIMARY_TABS.find((t) => t.id === id)!.label;
   const toolEntry = (id: ToolId) => ({ ...TOOLS[id], onOpen: () => setUtilitySheet(id) });
   const inSidebar = new Set(
     NAV_GROUPS.flatMap((g) => g.items.flatMap((i) => ("sheet" in i ? [i.sheet] : []))),
@@ -810,11 +801,11 @@ export function OperationsDashboardContent({
         criticalAlerts: s.criticalAlerts,
         vehiclesInside: s.counts.inside,
         people: peopleOnSite(crowdStatuses.filter((c) => c.zone.facilityId === s.facility.id)),
-        visitorsInside: isClient
-          ? null
-          : visitors.filter((v) => v.facilityId === s.facility.id && v.status === "inside").length,
+        visitorsInside: visitors.filter(
+          (v) => v.facilityId === s.facility.id && v.status === "inside",
+        ).length,
       })),
-    [locationSummaries, crowdStatuses, visitors, isClient],
+    [locationSummaries, crowdStatuses, visitors],
   );
   const localCrowd = crowdStatuses.filter(
     (c) => c.count !== null && (!selectedFacility || c.zone.facilityId === selectedFacility.id),
@@ -945,19 +936,16 @@ export function OperationsDashboardContent({
 
   function handleResolveIncident(id: string, notes: string) {
     const now = new Date().toISOString();
-    // A customer resolves the alert itself; only staff may change the incident's own record.
-    if (!(isClient && isShared())) {
-      setIncidentOverrides((prev) => ({
-        ...prev,
-        [id]: {
-          ...prev[id],
-          ...placeOf(id),
-          status: "Resolved",
-          resolutionNotes: notes,
-          resolvedAt: now,
-        },
-      }));
-    }
+    setIncidentOverrides((prev) => ({
+      ...prev,
+      [id]: {
+        ...prev[id],
+        ...placeOf(id),
+        status: "Resolved",
+        resolutionNotes: notes,
+        resolvedAt: now,
+      },
+    }));
     const target = socData.incidents.find((i) => i.id === id);
     if (target?.sourceKind === "security_alert" && target.sourceId) {
       resolveSecurityAlert(target.sourceId, notes, currentUser?.fullName ?? "SOC Supervisor");
@@ -1125,13 +1113,11 @@ export function OperationsDashboardContent({
       >
         <div className="flex h-14 items-center border-b border-sidebar-border px-4">
           <div className="flex items-center gap-2.5">
-            <IsiLogo className="h-9" />
+            <BrandLogo className="h-6" />
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold tracking-tight text-primary">
-                {isClient ? "Gatewatch User" : "Gatewatch"}
-              </p>
+              <p className="truncate text-sm font-bold tracking-tight text-primary">TRUSTGRID.AI</p>
               <p className="truncate text-[11px] font-medium text-muted-foreground">
-                Enterprise Security Intelligence
+                Command Center
               </p>
             </div>
           </div>
@@ -1139,7 +1125,7 @@ export function OperationsDashboardContent({
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2.5 py-3.5 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]">
           <nav aria-label="Live operations navigation" className="space-y-3">
-            {!isClient && !isGuard ? (
+            {!isGuard ? (
               <div className="space-y-2.5">
                 {ADMIN_DAILY_GROUPS.map((group) => {
                   const allowed = group.items.filter((i) =>
@@ -1186,7 +1172,7 @@ export function OperationsDashboardContent({
           )}
 
           <div
-            className={`rounded-lg border border-sidebar-border bg-sidebar-accent p-3 ${isClient || provider === "supabase" || !["apps_script", "apps_script_error"].includes(syncMode) ? "hidden" : ""}`}
+            className={`rounded-lg border border-sidebar-border bg-sidebar-accent p-3 ${provider === "supabase" || !["apps_script", "apps_script_error"].includes(syncMode) ? "hidden" : ""}`}
           >
             <div className="flex items-center gap-2">
               <span
@@ -1257,13 +1243,11 @@ export function OperationsDashboardContent({
               <div className="flex items-center gap-2.5">
                 {/* On a wide screen the menu beside this already shows it. */}
                 <span className="flex lg:hidden">
-                  <IsiLogo className="h-9" />
+                  <BrandLogo className="h-6" />
                 </span>
                 <div className="hidden sm:block">
-                  <p className="text-sm font-bold text-primary">Gatewatch</p>
-                  <p className="text-xs text-muted-foreground">
-                    {isClient ? "Your locations" : "Gates, vehicles and visitors"}
-                  </p>
+                  <p className="text-sm font-bold text-primary">TRUSTGRID.AI</p>
+                  <p className="text-xs text-muted-foreground">Gates, vehicles and visitors</p>
                 </div>
               </div>
             </div>
@@ -1335,24 +1319,22 @@ export function OperationsDashboardContent({
                       })}
                     </Fragment>
                   ))}
-                  {!isClient && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuLabel className="text-xs text-muted-foreground">
-                        Demo &amp; Testing
-                      </DropdownMenuLabel>
-                      <DropdownMenuItem onClick={demo.toggle}>
-                        <FlaskConical className="mr-2 size-4" />
-                        <span className="flex-1">
-                          {demo.isOn ? "Remove demo data" : "Load demo data"}
-                        </span>
-                        <span
-                          className={`size-2 rounded-full ${demo.isOn ? "bg-amber-500" : "bg-muted-foreground/40"}`}
-                          aria-hidden="true"
-                        />
-                      </DropdownMenuItem>
-                    </>
-                  )}
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">
+                      Demo &amp; Testing
+                    </DropdownMenuLabel>
+                    <DropdownMenuItem onClick={demo.toggle}>
+                      <FlaskConical className="mr-2 size-4" />
+                      <span className="flex-1">
+                        {demo.isOn ? "Remove demo data" : "Load demo data"}
+                      </span>
+                      <span
+                        className={`size-2 rounded-full ${demo.isOn ? "bg-amber-500" : "bg-muted-foreground/40"}`}
+                        aria-hidden="true"
+                      />
+                    </DropdownMenuItem>
+                  </>
                   {canInstall && (
                     <>
                       <DropdownMenuSeparator />
@@ -1517,7 +1499,7 @@ export function OperationsDashboardContent({
                   <CircleHelp className="size-3.5" aria-hidden="true" />
                   <span className="sr-only sm:not-sr-only">What each menu does</span>
                 </button>
-                {!isClient && <DemoChip />}
+                <DemoChip />
               </div>
               <div className="flex w-full items-center gap-2 lg:w-auto">
                 <div className="min-w-0 flex-1">
@@ -1603,7 +1585,7 @@ export function OperationsDashboardContent({
             className="w-[19rem] max-w-[85vw] overflow-y-auto p-3 lg:hidden"
           >
             <SheetHeader className="px-2.5 text-left">
-              <SheetTitle className="text-primary">Gatewatch</SheetTitle>
+              <SheetTitle className="text-primary">TRUSTGRID.AI</SheetTitle>
               <SheetDescription>Choose a screen to open.</SheetDescription>
             </SheetHeader>
             <nav aria-label="Phone menu" className="mt-3 space-y-4">
@@ -1655,7 +1637,6 @@ export function OperationsDashboardContent({
         <main className="mx-auto max-w-[1680px] px-3 pb-24 pt-3 sm:px-6 sm:pt-4 lg:px-8 lg:pb-10">
           <OfflineBar />
           <SharedDataNotice />
-          {isClient && <SampleClientNote />}
           {activeTab === "command" && isGuard && (
             <GuardHome
               onOpen={(screen) => {
@@ -1669,25 +1650,11 @@ export function OperationsDashboardContent({
               }}
             />
           )}
-          {activeTab === "command" && isClient && tileHome && (
-            <ClientHome
-              locations={facilities.length}
-              vehiclesInside={counts.inside}
-              people={localCrowd.length > 0 ? peopleOnSite(localCrowd) : null}
-              devices={devices}
-              openAlerts={openIncidentCount}
-              onOpen={(screen) =>
-                screen === "camera-wall" || screen === "camera-health"
-                  ? setUtilitySheet(screen)
-                  : setActiveTab(screen)
-              }
-            />
-          )}
-          {activeTab === "command" && !isGuard && !(isClient && tileHome) && (
+          {activeTab === "command" && !isGuard && (
             <div className="space-y-4">
-              {!isClient && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/80 bg-card p-2.5 shadow-xs">
-                  <span className="px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/80 bg-card p-2.5 shadow-xs">
+                <div className="flex max-w-full items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] sm:flex-wrap">
+                  <span className="hidden px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:inline">
                     Quick actions
                   </span>
                   <Button
@@ -1734,9 +1701,17 @@ export function OperationsDashboardContent({
                     </Button>
                   )}
                 </div>
-              )}
+                {INTEGRATION_NEEDS.some(hasPermission) && (
+                  <Button size="sm" variant="outline" className="lg:ml-auto" asChild>
+                    <a href={INTEGRATION_URL} target="_blank" rel="noreferrer">
+                      Setup, Integration & Control Room
+                      <ExternalLink className="size-3.5" aria-hidden="true" />
+                    </a>
+                  </Button>
+                )}
+              </div>
               <CommandCenterTab
-                title={isClient ? "Overview" : "Command Center"}
+                title="Command Center"
                 locationName={selectedFacility?.name ?? "All locations"}
                 counts={counts}
                 devices={devices}
@@ -1744,12 +1719,33 @@ export function OperationsDashboardContent({
                 cameras={scoped.cameras}
                 incidents={socData.incidents}
                 detections={scoped.detections}
+                visits={scoped.visits}
+                alerts={scoped.securityAlerts}
+                zones={localCrowd}
+                healthById={healthById}
+                sensorTable={() =>
+                  tableOf(
+                    sensors.filter(
+                      (x) => !selectedFacility || x.facilityId === selectedFacility.id,
+                    ),
+                    [
+                      ["Kind", () => "Sensor"],
+                      ["Device", (x) => x.deviceId],
+                      ["Name", (x) => x.name],
+                      ["Status", (x) => sensorConnectivity(x, sensorReadings).replace(/_/g, " ")],
+                      [
+                        "Last seen",
+                        (x) => detailTime(latestReading(sensorReadings, x.id)?.recordedAt),
+                      ],
+                    ],
+                  )
+                }
                 locations={selectedFacility ? [] : locationSummaries}
                 people={localCrowd.length > 0 ? peopleOnSite(localCrowd) : null}
-                visitorsInside={isClient ? null : visitorsInside}
-                visitorsNote={isClient ? undefined : visitorsNote}
-                visitorsAlert={!isClient && overstayingVisitorsInside > 0}
-                overstayingCount={isClient ? 0 : overstayingVisitorsInside}
+                visitorsInside={visitorsInside}
+                visitorsNote={visitorsNote}
+                visitorsAlert={overstayingVisitorsInside > 0}
+                overstayingCount={overstayingVisitorsInside}
                 mapSites={mapSites}
                 selectedLocationId={selectedFacility?.id ?? null}
                 unassignedCameraCount={
@@ -1757,8 +1753,8 @@ export function OperationsDashboardContent({
                 }
                 onWatchCamera={handleWatchCameraLive}
                 onOpenIncidents={() => setActiveTab("incidents")}
-                onOpenSafety={isClient ? undefined : () => setActiveTab("safety")}
-                onOpenVisitors={isClient ? undefined : () => setActiveTab("visitors")}
+                onOpenSafety={() => setActiveTab("safety")}
+                onOpenVisitors={() => setActiveTab("visitors")}
                 onAcknowledge={(id) =>
                   handleAssignIncident(id, currentUser?.fullName ?? "Duty operator")
                 }
@@ -1778,18 +1774,16 @@ export function OperationsDashboardContent({
 
           {activeTab === "sensors" && (
             <div className="space-y-4">
-              {!isClient && (
-                <SubTabs
-                  label="Sensors view"
-                  tabs={[
-                    ["sensors", "IoT & Sensors"],
-                    ["commandpost", "Handover & Devices"],
-                  ]}
-                  value={sensorsSubView}
-                  onChange={setSensorsSubView}
-                />
-              )}
-              {sensorsSubView === "sensors" || isClient ? (
+              <SubTabs
+                label="Sensors view"
+                tabs={[
+                  ["sensors", "IoT & Sensors"],
+                  ["commandpost", "Handover & Devices"],
+                ]}
+                value={sensorsSubView}
+                onChange={setSensorsSubView}
+              />
+              {sensorsSubView === "sensors" ? (
                 <SensorsTab />
               ) : (
                 <CommandPostAndDevicePanel
@@ -1835,7 +1829,7 @@ export function OperationsDashboardContent({
           )}
           {activeTab === "registrations" && <RegistrationsTab />}
           {activeTab === "kyc" && <KycTab />}
-          {!isClient && <OverstayWatcher />}
+          <OverstayWatcher />
           {activeTab === "all-sites" && (
             <AllSitesTab
               locations={locationSummaries}
@@ -1866,6 +1860,30 @@ export function OperationsDashboardContent({
               dutyName={currentUser?.fullName ?? "On duty"}
               dutyRole={ROLE_DEFINITIONS[activeRole].title}
               kpis={socData.commandData.kpis}
+              kpiTable={(id) => {
+                const groups = vehicleGroups({
+                  visits: scoped.visits,
+                  detections: scoped.detections,
+                  timeZone,
+                });
+                if (id === "rejected_denied" || id === "security_compliance")
+                  return incidentTable(socData.incidents);
+                if (id === "avg_waiting_time")
+                  return tableOf(socData.commandData.gatePerformance.gates, [
+                    ["Gate", (g) => g.name],
+                    ["Zone", (g) => g.zone],
+                    ["Waiting now", (g) => g.queueLength],
+                    ["Usual wait, seconds", (g) => g.avgWaitSeconds],
+                    ["In", (g) => g.inCount],
+                    ["Out", (g) => g.outCount],
+                  ]);
+                if (id === "avg_stay_duration")
+                  return movementTable(scoped.visits.filter((v) => v.durationMinutes !== null));
+                if (id === "gate_entries") return movementTable(groups.checkedIn);
+                if (id === "gate_exits") return movementTable(groups.checkedOut);
+                if (id === "current_onsite") return movementTable(groups.inside);
+                return movementTable([...new Set([...groups.checkedIn, ...groups.checkedOut])]);
+              }}
               vehicleRows={socData.vehicleRows}
               gateMetrics={socData.commandData.gatePerformance.gates}
               rightPanelData={socData.commandData.rightPanel}
@@ -1919,10 +1937,8 @@ export function OperationsDashboardContent({
                   searchTerm={searchTerm}
                   onSearchTermChange={setSearchTerm}
                   onSelectVehicle={(plate) => handleOpenVehicleDetail(plate, "overview")}
-                  {...(!isClient && {
-                    onOpenRegistryDrawer: () => setUtilitySheet("vehicle-registry"),
-                    onOpenBlacklistDrawer: () => setUtilitySheet("blacklist"),
-                  })}
+                  onOpenRegistryDrawer={() => setUtilitySheet("vehicle-registry")}
+                  onOpenBlacklistDrawer={() => setUtilitySheet("blacklist")}
                 />
               ) : (
                 <Vehicle360Profile
@@ -1934,7 +1950,7 @@ export function OperationsDashboardContent({
             </div>
           )}
 
-          {activeTab === "incidents" && !isClient && (
+          {activeTab === "incidents" && (
             <div className="mb-4">
               <SubTabs
                 label="Incident view"
@@ -1947,10 +1963,10 @@ export function OperationsDashboardContent({
               />
             </div>
           )}
-          {activeTab === "incidents" && !isClient && incidentsSubView === "cases" && (
+          {activeTab === "incidents" && incidentsSubView === "cases" && (
             <IncidentCasesPanel incidents={socData.incidents} />
           )}
-          {activeTab === "incidents" && (isClient || incidentsSubView === "list") && (
+          {activeTab === "incidents" && incidentsSubView === "list" && (
             <SocIncidentsTab
               incidents={socData.incidents}
               onAssignIncident={handleAssignIncident}
@@ -1983,18 +1999,16 @@ export function OperationsDashboardContent({
 
           {activeTab === "timeline" && (
             <div className="space-y-4">
-              {!isClient && (
-                <SubTabs
-                  label="Timeline view"
-                  tabs={[
-                    ["timeline", "Event Timeline"],
-                    ["investigation", "Investigations"],
-                  ]}
-                  value={timelineSubView}
-                  onChange={setTimelineSubView}
-                />
-              )}
-              {timelineSubView === "timeline" || isClient ? (
+              <SubTabs
+                label="Timeline view"
+                tabs={[
+                  ["timeline", "Event Timeline"],
+                  ["investigation", "Investigations"],
+                ]}
+                value={timelineSubView}
+                onChange={setTimelineSubView}
+              />
+              {timelineSubView === "timeline" ? (
                 <SocTimelineTab
                   events={socData.timelineEvents}
                   initialVehicleFilter={timelineVehicleFilter}
@@ -2103,7 +2117,7 @@ export function OperationsDashboardContent({
           <div className="grid grid-cols-5 gap-1 px-2 py-1.5">
             {[
               {
-                label: isGuard || isClient ? "Home" : "Command",
+                label: isGuard ? "Home" : "Command",
                 icon: LayoutDashboard,
                 tab: "command" as const,
               },
@@ -2159,17 +2173,15 @@ export function OperationsDashboardContent({
               <div className="[&_[data-page-help]]:sr-only [&_h1]:sr-only">
                 {utilitySheet === "camera-wall" && (
                   <>
-                    {!isClient && <PhoneStreamsPanel />}
+                    <PhoneStreamsPanel />
                     <MultiCameraWall
                       clock={clock}
                       cameraScope={cameraScope}
-                      {...(!isClient && {
-                        onAddCamera: () => {
-                          setEditingCamera(null);
-                          setIsQuickAddCameraOpen(true);
-                        },
-                        onOpenMobileCapture: () => setUtilitySheet("mobile-capture"),
-                      })}
+                      onAddCamera={() => {
+                        setEditingCamera(null);
+                        setIsQuickAddCameraOpen(true);
+                      }}
+                      onOpenMobileCapture={() => setUtilitySheet("mobile-capture")}
                       onInspectCamera={(cam) => setInspectCameraId(cam.id)}
                       onSelectGate={(cam) => setSelectedGateCameraId(cam.cameraId)}
                     />
@@ -2290,7 +2302,6 @@ export function OperationsDashboardContent({
       />
 
       <CameraDetailsDialog
-        readOnly={isClient}
         camera={inspectCamera}
         open={Boolean(inspectCamera)}
         onOpenChange={(open) => {
@@ -2329,25 +2340,20 @@ export function OperationsDashboardContent({
 }
 
 export function OperationsDashboard({
-  app = "admin",
   initialTab,
-  tileHome = false,
   demoByDefault = false,
   withLogins = false,
 }: {
-  app?: StaffOrUserApp;
   initialTab?: SocPrimaryTab;
-  /** The User app opens with large buttons instead of charts. */
-  tileHome?: boolean;
   /** Fills the screens with labelled sample data until someone removes it. */
   demoByDefault?: boolean;
   /** Asks for the Admin login first. */
   withLogins?: boolean;
 }) {
   return (
-    <PlatformProviders app={app} withLogins={withLogins}>
+    <PlatformProviders withLogins={withLogins}>
       {demoByDefault && <DemoDataByDefault />}
-      <OperationsDashboardContent tileHome={tileHome} {...(initialTab ? { initialTab } : {})} />
+      <OperationsDashboardContent {...(initialTab ? { initialTab } : {})} />
     </PlatformProviders>
   );
 }

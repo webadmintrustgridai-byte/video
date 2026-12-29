@@ -6,7 +6,6 @@ import {
   Clock,
   DoorOpen,
   Film,
-  Flame,
   Hourglass,
   LogIn,
   LogOut,
@@ -31,11 +30,17 @@ import {
 import { Badge } from "@/components/ui/badge";
 import type { HeatmapIntensityLevel } from "@/lib/anpr/analytics-types";
 import type { CommandCenterData, OperationalAnalyticsReportData } from "@/lib/anpr/analytics-types";
+import { movementTable, tableFromData } from "@/lib/anpr/detail-table";
 import { computeTieredOperationalAnalytics } from "@/lib/anpr/enterprise-reports-engine";
 import type { VehicleMovementRecord } from "@/lib/anpr/registry-types";
-import type { SocIncidentAnalytics, SocVideoAnalytics } from "@/lib/anpr/soc-engine";
+import type {
+  IncidentHeatmapMatrixRow,
+  SocIncidentAnalytics,
+  SocVideoAnalytics,
+} from "@/lib/anpr/soc-engine";
 import type { CameraHealthMetrics, CameraRecord } from "@/lib/anpr/types";
 
+import { ChartHeading } from "./ops-details";
 import { StatRow } from "./ops-ui";
 
 export type SocAnalyticsSubTab = "traffic" | "vehicles" | "incidents" | "video" | "gates";
@@ -63,6 +68,11 @@ const HEAT_CELL_CLASSES: Record<HeatmapIntensityLevel, string> = {
   3: "bg-rose-400 text-white font-semibold border-rose-500/80 dark:bg-rose-500/75 dark:text-slate-950 dark:border-rose-300/60",
   4: "bg-rose-600 text-white font-bold border-rose-700 dark:bg-rose-400 dark:text-slate-950 dark:border-rose-200",
 };
+
+const matrixTable = (columns: string[], rows: IncidentHeatmapMatrixRow[]) => ({
+  columns: ["", ...columns, "Total"],
+  rows: rows.map((r) => [r.rowLabel, ...r.counts, r.total]),
+});
 
 export function SocAnalyticsTab({
   analytics,
@@ -176,6 +186,7 @@ export function SocAnalyticsTab({
             stats={[
               {
                 label: "Busiest hour",
+                details: () => tableFromData(analytics.hourlyTraffic),
                 value: commandData.trafficAnalytics.peakHourSummary.hour,
                 note: `${commandData.trafficAnalytics.peakHourSummary.volume} vehicles, ${commandData.trafficAnalytics.peakHourSummary.sharePercent}% of all`,
                 icon: Clock,
@@ -183,6 +194,7 @@ export function SocAnalyticsTab({
               },
               {
                 label: "Usual stay",
+                details: () => tableFromData(analytics.stayDuration.buckets),
                 value: analytics.stayDuration.averageFormatted,
                 note: `${analytics.stayDuration.minFormatted} to ${analytics.stayDuration.maxFormatted}`,
                 icon: Hourglass,
@@ -190,21 +202,41 @@ export function SocAnalyticsTab({
               },
               {
                 label: "Busiest day",
+                details: () => tableFromData(analytics.dailyTraffic),
                 value: commandData.trafficAnalytics.peakDaySummary.day,
                 note: `${commandData.trafficAnalytics.peakDaySummary.volume} in and out`,
                 icon: CalendarDays,
                 tone: "navy",
               },
-              { label: "In", value: analytics.kpis.totalEntries, icon: LogIn, tone: "info" },
-              { label: "Out", value: analytics.kpis.totalExits, icon: LogOut, tone: "success" },
+              {
+                label: "In",
+                details: () =>
+                  visits
+                    ? movementTable(visits.filter((v) => !v.missingEntry))
+                    : tableFromData(analytics.dailyTraffic),
+                value: analytics.kpis.totalEntries,
+                icon: LogIn,
+                tone: "info",
+              },
+              {
+                label: "Out",
+                details: () =>
+                  visits
+                    ? movementTable(visits.filter((v) => v.exitTimestamp))
+                    : tableFromData(analytics.dailyTraffic),
+                value: analytics.kpis.totalExits,
+                icon: LogOut,
+                tone: "success",
+              },
             ]}
           />
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">
-                Hourly Entry Trend &amp; Hourly Exit Trend
-              </h2>
+              <ChartHeading
+                title="Entries and exits by hour"
+                table={() => tableFromData(analytics.hourlyTraffic)}
+              />
               <div className="h-64 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={analytics.hourlyTraffic}>
@@ -241,7 +273,10 @@ export function SocAnalyticsTab({
             </article>
 
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">Daily Traffic Trend</h2>
+              <ChartHeading
+                title="Daily traffic"
+                table={() => tableFromData(analytics.dailyTraffic)}
+              />
               <div className="h-64 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={analytics.dailyTraffic}>
@@ -272,10 +307,10 @@ export function SocAnalyticsTab({
           </div>
 
           <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-            <h2 className="mb-3 text-sm font-semibold text-foreground">
-              Vehicle Stay Duration Distribution ({analytics.stayDuration.sampleCount} Completed
-              Visits)
-            </h2>
+            <ChartHeading
+              title="How long vehicles stay"
+              table={() => tableFromData(analytics.stayDuration.buckets)}
+            />
             <div className="h-56 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={analytics.stayDuration.buckets}>
@@ -402,9 +437,10 @@ export function SocAnalyticsTab({
               </div>
 
               <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-                <h2 className="mb-3 text-sm font-semibold text-foreground">
-                  Passenger, Commercial, Heavy &amp; Two Wheeler Volume Comparison
-                </h2>
+                <ChartHeading
+                  title="Vehicles by kind"
+                  table={() => tableFromData(comparisonData)}
+                />
                 <div className="h-72 w-full min-w-0">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={comparisonData}>
@@ -469,7 +505,10 @@ export function SocAnalyticsTab({
           {/* Incidents by Type, Severity, Gate & Location */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">Incidents by Type</h2>
+              <ChartHeading
+                title="Incidents by type"
+                table={() => tableFromData(incidentAnalytics.byType)}
+              />
               <div className="h-60 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={incidentAnalytics.byType.slice(0, 8)} layout="vertical">
@@ -489,7 +528,10 @@ export function SocAnalyticsTab({
             </article>
 
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">Incidents by Severity</h2>
+              <ChartHeading
+                title="Incidents by severity"
+                table={() => tableFromData(incidentAnalytics.bySeverity)}
+              />
               <div className="h-60 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={incidentAnalytics.bySeverity}>
@@ -508,7 +550,10 @@ export function SocAnalyticsTab({
             </article>
 
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">Incidents by Gate</h2>
+              <ChartHeading
+                title="Incidents by gate"
+                table={() => tableFromData(incidentAnalytics.byGate)}
+              />
               <div className="h-60 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={incidentAnalytics.byGate.slice(0, 8)}>
@@ -535,7 +580,10 @@ export function SocAnalyticsTab({
             </article>
 
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">Incidents by Location</h2>
+              <ChartHeading
+                title="Incidents by location"
+                table={() => tableFromData(incidentAnalytics.byLocation)}
+              />
               <div className="h-60 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={incidentAnalytics.byLocation.slice(0, 8)}>
@@ -559,15 +607,18 @@ export function SocAnalyticsTab({
           <div className="space-y-5" aria-label="Incident Heatmaps">
             {/* HEATMAP 1: Days vs Hours (Mon..Sun x 00..23) */}
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <Flame className="size-4 text-rose-700 dark:text-rose-400" aria-hidden="true" />
-                  Incident Heatmap 1: Days vs Hours (00 – 23)
-                </h2>
-                <span className="font-mono text-[10px] text-muted-foreground">
-                  Mon · Tue · Wed · Thu · Fri · Sat · Sun
-                </span>
-              </div>
+              <ChartHeading
+                title="Incidents by day and hour"
+                table={() => ({
+                  columns: ["Hour", ...incidentAnalytics.days],
+                  rows: Array.from({ length: 24 }, (_, hour) => [
+                    `${String(hour).padStart(2, "0")}:00`,
+                    ...incidentAnalytics.days.map(
+                      (day) => dayHourMap.get(`${day}::${hour}`)?.count ?? 0,
+                    ),
+                  ]),
+                })}
+              />
               <div className="overflow-x-auto">
                 <div className="min-w-[480px]">
                   <div className="mb-1 grid grid-cols-[54px_repeat(7,minmax(0,1fr))] gap-1 text-center font-mono text-[10px] font-semibold text-muted-foreground">
@@ -610,9 +661,16 @@ export function SocAnalyticsTab({
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
               {/* HEATMAP 2: Gate vs Incident Count */}
               <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-foreground">
-                  Heatmap 2: Gate vs Incident Count
-                </h3>
+                <ChartHeading
+                  title="Incidents by gate and kind"
+                  table={() =>
+                    matrixTable(
+                      incidentAnalytics.heatmapGateColumns,
+                      incidentAnalytics.heatmapGateVsIncident,
+                    )
+                  }
+                  className="text-xs uppercase tracking-wider text-foreground"
+                />
                 <div className="overflow-x-auto">
                   <div className="min-w-[360px] space-y-1.5 text-[10px]">
                     <div className="grid grid-cols-[120px_repeat(5,minmax(0,1fr))] gap-1 font-mono text-muted-foreground">
@@ -645,9 +703,16 @@ export function SocAnalyticsTab({
 
               {/* HEATMAP 3: Zone vs Incident Count */}
               <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-foreground">
-                  Heatmap 3: Zone vs Incident Count
-                </h3>
+                <ChartHeading
+                  title="Incidents by zone and kind"
+                  table={() =>
+                    matrixTable(
+                      incidentAnalytics.heatmapZoneColumns,
+                      incidentAnalytics.heatmapZoneVsIncident,
+                    )
+                  }
+                  className="text-xs uppercase tracking-wider text-foreground"
+                />
                 <div className="overflow-x-auto">
                   <div className="min-w-[360px] space-y-1.5 text-[10px]">
                     <div className="grid grid-cols-[120px_repeat(5,minmax(0,1fr))] gap-1 font-mono text-muted-foreground">
@@ -680,9 +745,16 @@ export function SocAnalyticsTab({
 
               {/* HEATMAP 4: Incident Severity Heatmap */}
               <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-foreground">
-                  Heatmap 4: Incident Severity Heatmap
-                </h3>
+                <ChartHeading
+                  title="Incidents by severity and kind"
+                  table={() =>
+                    matrixTable(
+                      incidentAnalytics.heatmapSeverityColumns,
+                      incidentAnalytics.heatmapSeverityMatrix,
+                    )
+                  }
+                  className="text-xs uppercase tracking-wider text-foreground"
+                />
                 <div className="overflow-x-auto">
                   <div className="min-w-[340px] space-y-1.5 text-[10px]">
                     <div className="grid grid-cols-[120px_repeat(4,minmax(0,1fr))] gap-1 font-mono text-muted-foreground">
@@ -749,7 +821,10 @@ export function SocAnalyticsTab({
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">Videos By Camera</h2>
+              <ChartHeading
+                title="Videos by camera"
+                table={() => tableFromData(videoAnalytics.byCamera)}
+              />
               <div className="h-64 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={videoAnalytics.byCamera}>
@@ -775,9 +850,10 @@ export function SocAnalyticsTab({
             </article>
 
             <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">
-                Videos By Incident &amp; Vehicle Breakdown
-              </h2>
+              <ChartHeading
+                title="Videos by incident and vehicle"
+                table={() => tableFromData(videoAnalytics.byVehicle)}
+              />
               <div className="space-y-3 text-xs">
                 <div>
                   <p className="mb-1.5 font-mono text-[10px] uppercase text-muted-foreground">
@@ -823,9 +899,10 @@ export function SocAnalyticsTab({
       {subTab === "gates" && (
         <section className="space-y-5" aria-label="Gate Analytics Sub Tab">
           <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-            <h2 className="mb-3 text-sm font-semibold text-foreground">
-              Gate Throughput &amp; Average Waiting Time
-            </h2>
+            <ChartHeading
+              title="Gate traffic and waiting time"
+              table={() => tableFromData(commandData.gatePerformance.gates)}
+            />
             <div className="h-64 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={commandData.gatePerformance.gates}>
@@ -858,7 +935,10 @@ export function SocAnalyticsTab({
           </article>
 
           <article className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs overflow-x-auto">
-            <h2 className="mb-3 text-sm font-semibold text-foreground">Gate Performance Matrix</h2>
+            <ChartHeading
+              title="Gate performance"
+              table={() => tableFromData(commandData.gatePerformance.gates)}
+            />
             <table className="w-full min-w-[600px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border/70 font-mono text-[10px] uppercase text-muted-foreground">

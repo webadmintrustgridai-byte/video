@@ -61,7 +61,7 @@ export function BadgeScanner({
             const { data, width, height } = draw.getImageData(0, 0, canvas.width, canvas.height);
             const text = jsQR(data, width, height)?.data;
             if (text && isBadgeCode(text)) return found.current(text);
-            if (text) setMessage("This QR code is not a Gatewatch pass or badge.");
+            if (text) setMessage("This QR code is not a pass or badge from here.");
           }
           timer = setTimeout(look, LOOK_EVERY_MS);
         };

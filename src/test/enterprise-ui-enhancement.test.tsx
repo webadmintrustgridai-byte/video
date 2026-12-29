@@ -20,8 +20,8 @@ function seedConnectedVisitors() {
     {
       id: "site-chn",
       facilityId: "TG-CHN-01",
-      name: "ISI Chennai Plant",
-      companyName: "ISI",
+      name: "TRUSTGRID.AI Chennai Plant",
+      companyName: "TRUSTGRID.AI",
       category: "Manufacturing Facility",
       description: "",
       status: "ACTIVE",
@@ -60,8 +60,8 @@ function seedConnectedVisitors() {
     {
       id: "site-blr",
       facilityId: "TG-BLR-02",
-      name: "ISI Bengaluru Tech Campus",
-      companyName: "ISI",
+      name: "TRUSTGRID.AI Bengaluru Tech Campus",
+      companyName: "TRUSTGRID.AI",
       category: "Tech Campus",
       description: "",
       status: "ACTIVE",
@@ -237,7 +237,7 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("Gatewatch Admin Enterprise UI/UX Enhancement", () => {
+describe("Command Center UI/UX Enhancement", () => {
   it("renders collapsible sidebar groups, grouped intelligence KPIs, overstay alerts, all 8 charts, filters, table, and Visitor 360 side drawer", async () => {
     render(<OperationsDashboard initialTab="visitors" />);
 

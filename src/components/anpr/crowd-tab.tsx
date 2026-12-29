@@ -32,10 +32,12 @@ import {
   type CrowdLevel,
   type ZoneStatus,
 } from "@/lib/anpr/crowd-engine";
+import { detailTime, tableFromData, tableOf } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useSettings } from "@/lib/anpr/settings-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import { HeatmapGrid } from "./heatmap-grid";
+import { ChartHeading } from "./ops-details";
 import { opsPanel, opsSelect, opsTime, PageHeader, StatRow } from "./ops-ui";
 
 const LEVEL: Record<CrowdLevel, { label: string; bar: string }> = {
@@ -102,6 +104,15 @@ export function CrowdTab() {
   const known = statuses.filter((s) => s.count !== null);
   const capacity = known.reduce((sum, s) => sum + s.zone.capacity, 0);
   const people = peopleOnSite(statuses);
+  const zoneTable = (list: typeof statuses) =>
+    tableOf(list, [
+      ["Zone", (s) => s.zone.name],
+      ["Site", (s) => siteName(s.zone.facilityId)],
+      ["People", (s) => s.count ?? "No recent count"],
+      ["Limit", (s) => s.zone.capacity],
+      ["Level", (s) => s.level],
+      ["Counted", (s) => detailTime(s.latest?.at)],
+    ]);
 
   // The full list is long with many sites; the zones that need action come first.
   const ordered = [...statuses].sort(
@@ -143,6 +154,7 @@ export function CrowdTab() {
             stats={[
               {
                 label: "People now",
+                details: () => zoneTable(statuses),
                 value: known.length ? people : "–",
                 note: "in counted zones",
                 icon: Users,
@@ -150,6 +162,7 @@ export function CrowdTab() {
               },
               {
                 label: "Space used",
+                details: () => zoneTable(known),
                 value: capacity ? `${Math.round((people / capacity) * 100)}%` : "–",
                 note: `limit ${capacity || "–"}`,
                 icon: Gauge,
@@ -157,12 +170,18 @@ export function CrowdTab() {
               },
               {
                 label: "Busiest hour today",
+                details: () =>
+                  tableOf(hourly, [
+                    ["Hour", (h) => h.hour],
+                    ["People", (h) => h.people ?? "No count"],
+                  ]),
                 value: peak.people === null ? "–" : peak.hour,
                 note: peak.people === null ? "no counts today" : `${peak.people} people`,
                 icon: Clock,
               },
               {
                 label: "Zones over limit",
+                details: () => zoneTable(statuses.filter((s) => s.level === "over")),
                 value: statuses.filter((s) => s.level === "over").length,
                 note: `of ${zones.length}`,
                 icon: TriangleAlert,
@@ -203,7 +222,13 @@ export function CrowdTab() {
           </section>
 
           <section aria-label="People by hour" className={opsPanel}>
-            <h2 className="text-base font-semibold">People by hour, today</h2>
+            <ChartHeading
+              title="People by hour, today"
+              className="text-base"
+              table={() =>
+                tableFromData(hourly.map((h) => ({ hour: h.hour, people: h.people ?? "No count" })))
+              }
+            />
             <div className="mt-3 h-56" role="img" aria-label="Line chart of people by hour today">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={hourly} margin={{ left: -16, right: 12, top: 6 }}>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { detailTime, tableOf } from "@/lib/anpr/detail-table";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import { openOverstayAlerts, useSiteSafety } from "@/lib/anpr/site-safety-context";
 import { rulesOf } from "@/lib/anpr/site-rules";
@@ -60,6 +61,17 @@ export function OccupancyTab() {
     .filter((v) => !department || v.extra?.department === department)
     .sort((a, b) => stayEnds(a) - stayEnds(b));
   const placeOf = (v: VisitorRecord) => where.get(v.id)?.zoneName ?? NO_PLACE;
+  const stayTable = (list: VisitorRecord[]) =>
+    tableOf(list, [
+      ["Name", (v) => v.name],
+      ["Company", (v) => v.company],
+      ["Meeting", (v) => v.host],
+      ["Site", (v) => siteName(v.facilityId)],
+      ["Area", placeOf],
+      ["Checked in", (v) => detailTime(v.checkInAt)],
+      ["Stay ends", (v) => detailTime(new Date(stayEnds(v)).toISOString())],
+      ["Vehicle", (v) => v.vehicleNumber],
+    ]);
   const over = inside.map((v) => -left(v) / HOUR).filter((hours) => hours > 0);
   const between = (from: number, to: number) => over.filter((h) => h > from && h <= to).length;
   const answered = answers
@@ -80,6 +92,7 @@ export function OccupancyTab() {
         stats={[
           {
             label: "Inside",
+            details: () => stayTable(inside),
             value: inside.length,
             note: limit === null ? "now" : `of ${limit} allowed`,
             icon: UserCheck,
@@ -87,6 +100,7 @@ export function OccupancyTab() {
           },
           {
             label: "Contractors",
+            details: () => stayTable(inside.filter((v) => v.extra?.category === "contractor")),
             value: inside.filter((v) => v.extra?.category === "contractor").length,
             icon: HardHat,
             tone: "info",
@@ -95,6 +109,7 @@ export function OccupancyTab() {
             ? [
                 {
                   label: "Female",
+                  details: () => stayTable(inside.filter((v) => v.extra?.gender === "Female")),
                   value: gender("Female"),
                   note: "where the site asks",
                   icon: UserRound,
@@ -102,6 +117,7 @@ export function OccupancyTab() {
                 },
                 {
                   label: "Male",
+                  details: () => stayTable(inside.filter((v) => v.extra?.gender === "Male")),
                   value: gender("Male"),
                   note: "where the site asks",
                   icon: UserRound,
@@ -111,6 +127,7 @@ export function OccupancyTab() {
             : []),
           {
             label: "Leaving soon",
+            details: () => stayTable(inside.filter((v) => left(v) >= 0 && left(v) <= HOUR)),
             value: inside.filter((v) => left(v) >= 0 && left(v) <= HOUR).length,
             note: "within 1 hour",
             icon: Clock,
@@ -118,6 +135,7 @@ export function OccupancyTab() {
           },
           {
             label: "Overstaying",
+            details: () => stayTable(inside.filter((v) => left(v) < 0)),
             value: inside.filter((v) => left(v) < 0).length,
             note: "past their time",
             alert: inside.some((v) => left(v) < 0),
@@ -126,6 +144,8 @@ export function OccupancyTab() {
           },
           {
             label: "Alerts",
+            details: () =>
+              stayTable(inside.filter((v) => alerts.some((a) => a.visitor.id === v.id))),
             value: alerts.length,
             note: "nobody answered yet",
             alert: alerts.length > 0,

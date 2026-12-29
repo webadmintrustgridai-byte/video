@@ -427,7 +427,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       event: "test_ping",
       payload: {
         test: true,
-        source: "Gatewatch Platform",
+        source: "TRUSTGRID.AI",
         timestamp: now,
       },
       status: "NOT_SENT",

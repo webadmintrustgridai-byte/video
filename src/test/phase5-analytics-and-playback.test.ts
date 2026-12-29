@@ -539,7 +539,7 @@ describe("Phase 5: Operational Analytics, CCTV Playback, Reports & Notifications
       });
 
       const csv = exportReportToCsv(report);
-      expect(csv).toContain("GATEWATCH OPERATIONAL INTELLIGENCE REPORT");
+      expect(csv).toContain("TRUSTGRID.AI OPERATIONAL INTELLIGENCE REPORT");
       expect(csv).toContain("Daily Vehicle Movement Report");
       expect(csv).toContain("MH 12 AB 1234");
       expect(csv).toContain("HR 26 DA 3322");

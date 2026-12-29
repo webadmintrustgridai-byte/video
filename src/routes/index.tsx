@@ -6,17 +6,15 @@ import { OperationsDashboard } from "@/components/anpr/operations-dashboard";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Gatewatch Admin" },
+      { title: "TRUSTGRID.AI Command Center" },
       {
         name: "description",
-        content:
-          "Monitor simulated camera feeds and review local video samples in the Gatewatch ANPR demo.",
+        content: "Visitors, vehicles, cameras and alerts of all sites on one screen.",
       },
-      { property: "og:title", content: "Operations Overview | Gatewatch" },
+      { property: "og:title", content: "TRUSTGRID.AI Command Center" },
       {
         property: "og:description",
-        content:
-          "An ISI vehicle intelligence operations dashboard with simulated feeds and browser-local video review.",
+        content: "Visitors, vehicles, cameras and alerts of all sites on one screen.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

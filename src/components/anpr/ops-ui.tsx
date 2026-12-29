@@ -1,7 +1,10 @@
 import { AlertCircle, RefreshCw, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import type { DetailTable } from "@/lib/anpr/detail-table";
+
+import { DetailsDialog } from "./ops-details";
 
 export const opsPanel =
   "rounded-xl border border-border/80 bg-card p-4 sm:p-5 shadow-[0_1px_3px_rgba(23,32,51,0.06),0_1px_2px_rgba(23,32,51,0.04)]";
@@ -68,7 +71,10 @@ export interface StatItem {
   alert?: boolean;
   tone?: StatTone;
   icon?: LucideIcon;
+  /** Goes to the page or the list behind the figure. */
   onClick?: () => void;
+  /** The records behind the figure. Without it the figure itself is shown. */
+  details?: () => DetailTable;
 }
 
 export function PageHeader({
@@ -98,8 +104,9 @@ export function PageHeader({
   );
 }
 
-/** Single KPI tile with semantic tone, optional icon, and preserved label -> value sibling order. */
+/** One figure. Pressing it opens the records behind it, which can be downloaded. */
 export function KpiCard({ stat, compact = false }: { stat: StatItem; compact?: boolean }) {
+  const [isOpen, setIsOpen] = useState(false);
   const tone: StatTone = stat.alert ? "critical" : (stat.tone ?? "default");
   const Icon = stat.icon;
   const content = (
@@ -121,7 +128,7 @@ export function KpiCard({ stat, compact = false }: { stat: StatItem; compact?: b
         </div>
         {Icon && (
           <span
-            className={`${compact ? "hidden 2xl:flex" : "flex"} size-8 shrink-0 items-center justify-center rounded-lg ${TONE_ICON_STYLES[tone]}`}
+            className={`flex shrink-0 ${compact ? "size-7" : "size-8"} items-center justify-center rounded-lg ${TONE_ICON_STYLES[tone]}`}
             aria-hidden="true"
           >
             <Icon className="size-4" />
@@ -140,18 +147,32 @@ export function KpiCard({ stat, compact = false }: { stat: StatItem; compact?: b
     </div>
   );
 
-  if (stat.onClick) {
-    return (
+  return (
+    <>
       <button
         type="button"
-        onClick={stat.onClick}
-        className="block h-full w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xl"
+        onClick={() => setIsOpen(true)}
+        className="group block h-full w-full rounded-xl text-left transition-transform hover:-translate-y-0.5 motion-reduce:transform-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {content}
       </button>
-    );
-  }
-  return content;
+      {isOpen && (
+        <DetailsDialog
+          title={stat.label}
+          value={stat.value}
+          note={stat.note}
+          table={
+            stat.details?.() ?? {
+              columns: ["Figure", "Value", "Note"],
+              rows: [[stat.label, stat.value, stat.note ?? ""]],
+            }
+          }
+          onClose={() => setIsOpen(false)}
+          onOpenPage={stat.onClick}
+        />
+      )}
+    </>
+  );
 }
 
 /** Switches between the parts of one page. */

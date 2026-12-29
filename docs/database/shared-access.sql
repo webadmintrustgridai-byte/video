@@ -434,7 +434,7 @@ begin
     raise exception 'Only a supervisor can change the areas on a pass';
   end if;
   end if;
-  if pg_column_size(new.extra) > 20000 then raise exception 'Too many details for one visit'; end if;
+  if pg_column_size(new.extra) > 64000 then raise exception 'Too many details for one visit'; end if;
   -- The first press of Arrived counts, with the time of this database.
   new.arrived_at := coalesce(old.arrived_at,
     case when new.arrived_at is not null and old.status = 'expected' then now() end);
@@ -772,6 +772,8 @@ declare
   meal text;
   how_many integer;
   field text;
+  photos integer := 0;
+  shot text;
 begin
   if e is null or jsonb_typeof(e) <> 'object' then e := '{}'; end if;
   foreach field in array array['department', 'gender', 'bornOn', 'emergencyName', 'emergencyPhone', 'institution', 'mealAt'] loop
@@ -806,7 +808,15 @@ begin
         raise exception 'Choose the kind of equipment';
       end if;
       if coalesce(item ->> 'quantity', '') !~ '^[1-9]\d{0,2}$' then raise exception 'Enter how many items'; end if;
-      items := items || jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'kind', item ->> 'kind',
+      -- A small picture of the item, for example of a laptop. At most three for one visit.
+      shot := coalesce(item ->> 'photo', '');
+      if shot <> '' then
+        photos := photos + 1;
+        if shot !~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$' or length(shot) > 14000 or photos > 3 then
+          raise exception 'This picture of the item cannot be used';
+        end if;
+      end if;
+      items := items || jsonb_build_array(case when shot = '' then '{}' else jsonb_build_object('photo', shot) end || jsonb_build_object('id', gen_random_uuid(), 'kind', item ->> 'kind',
         'detail', left(trim(coalesce(item ->> 'detail', '')), 120), 'serial', left(trim(coalesce(item ->> 'serial', '')), 60),
         'quantity', (item ->> 'quantity')::integer, 'reason', left(trim(coalesce(item ->> 'reason', '')), 120),
         'clearance', case when coalesce(rules -> 'equipmentApproval', '[]') ? (item ->> 'kind') then 'waiting' else 'not_needed' end,
@@ -1111,7 +1121,7 @@ begin
     if site.id is null then raise exception 'This link no longer works. Ask the company for a new one'; end if;
     if action = 'registrationSite' then
       return jsonb_build_object('site', site.name, 'id', site.id, 'organization', site.company_name,
-        'form', gatewatch.form_of(site),
+        'form', gatewatch.form_of(site), 'itemPhoto', true,
         -- Other sites of the same organization that chose to be on the list.
         'sites', (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'site', f.name,
             'organization', f.company_name, 'form', gatewatch.form_of(f)) order by f.name), '[]')

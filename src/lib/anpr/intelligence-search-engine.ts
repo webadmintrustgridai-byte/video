@@ -532,7 +532,7 @@ export function buildRelationshipCorrelationGraph(
       kind: "Gate Event",
       label: `${m.plateNumber} at ${m.entryCameraName}`,
       detail: `${m.status} · ${m.durationFormatted ?? "Active"}`,
-      source: "GateWatch ANPR",
+      source: "TRUSTGRID.AI ANPR",
       verificationStatus: "System Recorded",
       timestamp: m.entryTimestamp,
     });

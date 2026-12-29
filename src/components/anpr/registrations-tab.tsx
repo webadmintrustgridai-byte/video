@@ -3,6 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { detailTime, tableOf, visitorTable } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import {
   PERSON_LABEL,
@@ -66,6 +67,21 @@ export function RegistrationsTab() {
     return !error;
   };
 
+  const peopleTable = (f: Filter) =>
+    tableOf(
+      here.filter((r) => inFilter(r, f)),
+      [
+        ["Name", (r) => r.name],
+        ["Company", (r) => r.company],
+        ["Pass", (r) => r.pass_number],
+        ["Site", (r) => siteName(r.facility_id)],
+        ["Kind", (r) => r.person_type],
+        ["Status", (r) => r.status],
+        ["Sent", (r) => detailTime(r.created_at)],
+        ["Answered by", (r) => r.reviewed_by],
+      ],
+    );
+
   return (
     <div className="space-y-5" aria-label="Pre-registrations">
       <PageHeader
@@ -90,6 +106,7 @@ export function RegistrationsTab() {
         stats={[
           {
             label: "Waiting",
+            details: () => peopleTable("waiting"),
             value: count("waiting"),
             note: "need your answer",
             icon: ClipboardCheck,
@@ -98,6 +115,7 @@ export function RegistrationsTab() {
           },
           {
             label: "Approved",
+            details: () => peopleTable("approved"),
             value: count("approved"),
             icon: CircleCheck,
             tone: "success",
@@ -105,12 +123,14 @@ export function RegistrationsTab() {
           },
           {
             label: "Not approved",
+            details: () => peopleTable("refused"),
             value: count("refused"),
             icon: CircleX,
             onClick: () => setFilter("refused"),
           },
           {
             label: "Visits planned",
+            details: () => visitorTable(nextWeek, siteName),
             value: nextWeek.length,
             note: "next 7 days",
             icon: CalendarClock,

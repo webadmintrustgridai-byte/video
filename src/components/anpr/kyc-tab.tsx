@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { detailTime, tableOf } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import {
@@ -95,6 +96,17 @@ export function KycTab() {
         stats={ORDER.map((status) => ({
           label: KYC_LABEL[status],
           value: count(status),
+          details: () =>
+            tableOf(
+              open.filter((v) => v.kyc.status === status),
+              [
+                ["Name", (v) => v.name],
+                ["Company", (v) => v.company],
+                ["Meeting", (v) => v.host],
+                ["Expected", (v) => detailTime(v.expectedAt)],
+                ["ID check", (v) => KYC_LABEL[v.kyc.status]],
+              ],
+            ),
           ...LOOK[status],
           alert: status === "rejected" && count(status) > 0,
         }))}

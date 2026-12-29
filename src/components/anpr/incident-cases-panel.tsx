@@ -13,6 +13,7 @@ import {
   type CmsMediaRecord,
   type CmsMediaType,
 } from "@/lib/anpr/cms-media-service";
+import { detailTime, tableOf } from "@/lib/anpr/detail-table";
 import { isUnchanged, isWaiting, openEvidence, uploadEvidence } from "@/lib/anpr/evidence-files";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import {
@@ -97,6 +98,19 @@ export function IncidentCasesPanel({ incidents }: { incidents: EnterpriseInciden
     return true;
   }
 
+  const caseTable = (list: ManagedIncidentRecord[]) =>
+    tableOf(list, [
+      ["Case", (c) => c.incidentCode],
+      ["What", (c) => c.title],
+      ["Kind", (c) => c.category],
+      ["Site", (c) => c.locationName],
+      ["Severity", (c) => c.severity],
+      ["Stage", (c) => c.stage.replace(/_/g, " ")],
+      ["Officer", (c) => c.assignedOfficer],
+      ["Opened", (c) => detailTime(c.createdAt)],
+      ["Solve before", (c) => detailTime(c.slaResolveDueAt)],
+    ]);
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -111,13 +125,23 @@ export function IncidentCasesPanel({ incidents }: { incidents: EnterpriseInciden
       <StatRow
         label="Cases"
         stats={[
-          { label: "Open", value: active.length },
-          { label: "Past the time limit", value: late.length, alert: late.length > 0 },
+          { label: "Open", details: () => caseTable(active), value: active.length },
+          {
+            label: "Past the time limit",
+            details: () => caseTable(late),
+            value: late.length,
+            alert: late.length > 0,
+          },
           {
             label: "Waiting for closure",
+            details: () => caseTable(shown.filter((c) => c.stage === "resolved")),
             value: shown.filter((c) => c.stage === "resolved").length,
           },
-          { label: "Closed", value: shown.length - active.length },
+          {
+            label: "Closed",
+            details: () => caseTable(shown.filter((c) => !active.includes(c))),
+            value: shown.length - active.length,
+          },
         ]}
       />
       {adding && (

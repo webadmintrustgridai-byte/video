@@ -36,9 +36,9 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     expect(JSON.parse(window.localStorage.getItem("gatewatch_users_v6") || "[]")).toHaveLength(1);
     expect(screen.queryByText(/single operator|full access/i)).not.toBeInTheDocument();
 
-    const logoImages = screen.getAllByAltText("ISI");
+    const logoImages = screen.getAllByAltText("TRUSTGRID.AI");
     expect(logoImages.length).toBeGreaterThanOrEqual(1);
-    expect(logoImages[0]).toHaveAttribute("src", "/isi-logo.png");
+    expect(logoImages[0]).toHaveAttribute("src", "/trustgrid-logo.svg");
 
     // Light is the default
     expect(document.documentElement.classList.contains("light")).toBe(true);
@@ -192,8 +192,8 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     // Tab 4: Analytics -> 5 Sub Tabs + 4 Incident Heatmaps
     fireEvent.click(within(primaryNav).getByRole("tab", { name: /^Analytics/i }));
     const analyticsNav = await screen.findByRole("tablist", { name: "Analytics Sub Tabs" });
-    expect(screen.getByText(/Hourly Entry Trend & Hourly Exit Trend/i)).toBeInTheDocument();
-    expect(screen.getByText(/Vehicle Stay Duration Distribution/i)).toBeInTheDocument();
+    expect(screen.getByText("Entries and exits by hour")).toBeInTheDocument();
+    expect(screen.getByText("How long vehicles stay")).toBeInTheDocument();
 
     fireEvent.click(within(analyticsNav).getByRole("tab", { name: /Vehicle Analytics/i }));
     expect(screen.getByText("Passenger Analytics")).toBeInTheDocument();
@@ -202,19 +202,19 @@ describe("Enterprise SOC 7-Tab Command Center UI Integration", () => {
     expect(screen.getByText("Two Wheeler Analytics")).toBeInTheDocument();
 
     fireEvent.click(within(analyticsNav).getByRole("tab", { name: /Incident Analytics/i }));
-    expect(screen.getByText(/Incident Heatmap 1: Days vs Hours/i)).toBeInTheDocument();
-    expect(screen.getByText(/Heatmap 2: Gate vs Incident Count/i)).toBeInTheDocument();
-    expect(screen.getByText(/Heatmap 3: Zone vs Incident Count/i)).toBeInTheDocument();
-    expect(screen.getByText(/Heatmap 4: Incident Severity Heatmap/i)).toBeInTheDocument();
-    expect(screen.getByText("Incidents by Gate")).toBeInTheDocument();
-    expect(screen.getByText("Incidents by Location")).toBeInTheDocument();
+    expect(screen.getByText(/Incidents by day and hour/i)).toBeInTheDocument();
+    expect(screen.getByText("Incidents by gate and kind")).toBeInTheDocument();
+    expect(screen.getByText("Incidents by zone and kind")).toBeInTheDocument();
+    expect(screen.getByText("Incidents by severity and kind")).toBeInTheDocument();
+    expect(screen.getByText("Incidents by gate")).toBeInTheDocument();
+    expect(screen.getByText("Incidents by location")).toBeInTheDocument();
 
     fireEvent.click(within(analyticsNav).getByRole("tab", { name: /Video Analytics/i }));
     expect(screen.getByText("Videos Captured")).toBeInTheDocument();
-    expect(screen.getByText("Videos By Camera")).toBeInTheDocument();
+    expect(screen.getByText("Videos by camera")).toBeInTheDocument();
 
     fireEvent.click(within(analyticsNav).getByRole("tab", { name: /Gate Analytics/i }));
-    expect(screen.getByText("Gate Performance Matrix")).toBeInTheDocument();
+    expect(screen.getByText("Gate performance")).toBeInTheDocument();
 
     // Tab 5: Timeline -> 5 filter inputs
     fireEvent.click(within(primaryNav).getByRole("tab", { name: /Timeline/i }));

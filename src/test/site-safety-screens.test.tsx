@@ -135,6 +135,9 @@ describe("site safety screens with sample records", () => {
     const sites = region("Each site");
     expect(within(sites).getAllByRole("row").length).toBeGreaterThan(2);
     fireEvent.click(within(region("Totals")).getByRole("button", { name: /^Items inside/ }));
+    const details = await screen.findByRole("dialog", { name: /^Items inside/ });
+    expect(within(details).getAllByRole("row").length).toBeGreaterThan(2);
+    fireEvent.click(within(details).getByRole("button", { name: "Go to the list" }));
     expect(await screen.findByRole("heading", { name: "Equipment", level: 1 })).toBeInTheDocument();
     expect(region("Equipment list")).toBeInTheDocument();
   });

@@ -20,14 +20,32 @@ import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { countOpenByCategory, rankCameraActivity, SEVERITY_RANK } from "@/lib/anpr/activity-engine";
 import type { DetectionRecord } from "@/lib/anpr/anpr-types";
-import { localDayHour, type HourlyMovement, type VehicleCounts } from "@/lib/anpr/gate-counts";
+import type { ZoneStatus } from "@/lib/anpr/crowd-engine";
+import {
+  cameraTable,
+  detailTime,
+  incidentTable,
+  movementTable,
+  tableOf,
+  visitorTable,
+  type DetailTable,
+} from "@/lib/anpr/detail-table";
+import {
+  isBlockedAttemptVisit,
+  localDayHour,
+  vehicleGroups,
+  type HourlyMovement,
+  type VehicleCounts,
+} from "@/lib/anpr/gate-counts";
 import type { LocationSummary } from "@/lib/anpr/location-summary";
+import type { SecurityAlert, VehicleMovementRecord } from "@/lib/anpr/registry-types";
 import { useSettings } from "@/lib/anpr/settings-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import type { EnterpriseIncidentRecord } from "@/lib/anpr/soc-engine";
-import type { CameraRecord } from "@/lib/anpr/types";
+import type { CameraHealthMetrics, CameraRecord } from "@/lib/anpr/types";
 import { IndiaMap, type MapSite } from "./india-map";
 import { BarList, ChartPanel, ColumnChart, ShareBar } from "./ops-charts";
+import { ChartHeading } from "./ops-details";
 import { KpiCard, opsPanel, PageHeader, type StatItem } from "./ops-ui";
 import { SeverityBadge } from "./severity-badge";
 
@@ -45,6 +63,14 @@ const time = (iso: string) =>
     hour12: false,
   });
 
+const readTable = (reads: DetectionRecord[]) =>
+  tableOf(reads, [
+    ["Number plate", (d) => d.plateNumber],
+    ["Time", (d) => detailTime(d.detectionTimestamp)],
+    ["Camera", (d) => d.cameraName],
+    ["Sure %", (d) => Math.round(d.confidence)],
+  ]);
+
 export function CommandCenterTab({
   locationName,
   counts,
@@ -53,6 +79,11 @@ export function CommandCenterTab({
   cameras,
   incidents,
   detections,
+  visits = [],
+  alerts = [],
+  zones = [],
+  healthById,
+  sensorTable,
   locations,
   people,
   visitorsInside,
@@ -78,6 +109,12 @@ export function CommandCenterTab({
   cameras: CameraRecord[];
   incidents: EnterpriseIncidentRecord[];
   detections: DetectionRecord[];
+  /** What is behind the figures, for the details. */
+  visits?: VehicleMovementRecord[];
+  alerts?: SecurityAlert[];
+  zones?: ZoneStatus[];
+  healthById?: Record<string, CameraHealthMetrics>;
+  sensorTable?: () => DetailTable;
   /** Empty when a single location is selected, since there is nothing to compare. */
   locations: LocationSummary[];
   /** Null when no zone has a recent count. */
@@ -138,9 +175,18 @@ export function CommandCenterTab({
     return hours;
   }, [visitors, selectedLocationId, timeZone]);
 
+  const siteOf = (id: string) => mapSites.find((s) => s.facility.id === id)?.facility.name ?? "";
+  const vehicles = () => vehicleGroups({ visits, detections, timeZone });
+  const today = (iso: string | null) =>
+    iso !== null &&
+    localDayHour(iso, timeZone).day === localDayHour(new Date().toISOString(), timeZone).day;
   const kpis: StatItem[] = [
     {
       label: "Vehicle movements",
+      details: () => {
+        const { checkedIn, checkedOut } = vehicles();
+        return movementTable([...new Set([...checkedIn, ...checkedOut])]);
+      },
       value: String(counts.totalMovements),
       note: "in and out, today",
       icon: Activity as LucideIcon,
@@ -148,6 +194,7 @@ export function CommandCenterTab({
     },
     {
       label: "Checked in",
+      details: () => movementTable(vehicles().checkedIn),
       value: String(counts.checkIns),
       note: "today",
       icon: LogIn as LucideIcon,
@@ -155,6 +202,7 @@ export function CommandCenterTab({
     },
     {
       label: "Checked out",
+      details: () => movementTable(vehicles().checkedOut),
       value: String(counts.checkOuts),
       note: "today",
       icon: LogOut as LucideIcon,
@@ -162,6 +210,7 @@ export function CommandCenterTab({
     },
     {
       label: "Inside now",
+      details: () => movementTable(vehicles().inside),
       value: String(counts.inside),
       note: "includes earlier days",
       icon: Car as LucideIcon,
@@ -169,6 +218,14 @@ export function CommandCenterTab({
     },
     {
       label: "People",
+      details: () =>
+        tableOf(zones, [
+          ["Zone", (z) => z.zone.name],
+          ["Site", (z) => siteOf(z.zone.facilityId)],
+          ["People", (z) => z.count],
+          ["Limit", (z) => z.zone.capacity],
+          ["Counted", (z) => detailTime(z.latest?.at)],
+        ]),
       value: people === null ? "–" : String(people),
       note: "in counted zones",
       icon: Users as LucideIcon,
@@ -179,6 +236,15 @@ export function CommandCenterTab({
       : [
           {
             label: "Visitors",
+            details: () =>
+              visitorTable(
+                visitors.filter(
+                  (v) =>
+                    v.status === "inside" &&
+                    (!selectedLocationId || v.facilityId === selectedLocationId),
+                ),
+                siteOf,
+              ),
             value: String(visitorsInside),
             note: visitorsNote || "inside now",
             alert: Boolean(visitorsAlert),
@@ -189,6 +255,33 @@ export function CommandCenterTab({
         ]),
     {
       label: "Blocked attempts",
+      details: () =>
+        tableOf(
+          [
+            ...alerts
+              .filter((a) => a.barrierActionTaken === "HELD_CLOSED" && today(a.detectionTimestamp))
+              .map((a) => ({
+                plate: a.vehicleNumber,
+                at: a.detectionTimestamp,
+                gate: a.cameraName,
+                why: a.reason,
+              })),
+            ...visits
+              .filter((v) => isBlockedAttemptVisit(v) && today(v.exitTimestamp ?? v.entryTimestamp))
+              .map((v) => ({
+                plate: v.plateNumber,
+                at: v.exitTimestamp ?? v.entryTimestamp,
+                gate: v.exitCameraName ?? v.entryCameraName,
+                why: v.notes,
+              })),
+          ],
+          [
+            ["Number plate", (b) => b.plate],
+            ["Time", (b) => detailTime(b.at)],
+            ["Gate", (b) => b.gate],
+            ["Reason", (b) => b.why],
+          ],
+        ),
       value: String(counts.blockedAttempts),
       note: "not counted as entries",
       alert: counts.blockedAttempts > 0,
@@ -197,6 +290,7 @@ export function CommandCenterTab({
     },
     {
       label: "Rejected reads",
+      details: () => readTable(vehicles().rejected),
       value: String(counts.unauthorizedAttempts),
       note: "by an officer, today",
       alert: counts.unauthorizedAttempts > 0,
@@ -205,6 +299,17 @@ export function CommandCenterTab({
     },
     {
       label: "Devices online",
+      details: () => {
+        const cams = cameraTable(cameras, healthById);
+        const others = sensorTable?.();
+        return {
+          columns: ["Kind", "Device", "Name", "Status", "Last seen"],
+          rows: [
+            ...cams.rows.map((r) => ["Camera", r[0]!, r[1]!, r[4]!, r[7]!]),
+            ...(others?.rows ?? []),
+          ],
+        };
+      },
       value: `${devices.online}/${devices.total}`,
       note: "cameras and sensors",
       alert: devices.online < devices.total,
@@ -213,6 +318,7 @@ export function CommandCenterTab({
     },
     {
       label: "Open alerts",
+      details: () => incidentTable(openIncidents),
       value: String(openIncidents.length),
       note: `${openIncidents.filter((i) => i.severity === "Critical").length} critical`,
       alert: openIncidents.length > 0,
@@ -319,8 +425,14 @@ export function CommandCenterTab({
           </ChartPanel>
         )}
         <section aria-label="Open alerts by type" className={opsPanel}>
-          <h2 className="text-base font-semibold">Open alerts</h2>
-          <p className="mb-3 text-xs text-muted-foreground">How serious, and what they are about</p>
+          <ChartHeading
+            title="Open alerts"
+            table={() => incidentTable(openIncidents)}
+            className="text-base text-foreground"
+          />
+          <p className="-mt-3 mb-3 text-xs text-muted-foreground">
+            How serious, and what they are about
+          </p>
           <ShareBar
             empty="No open alerts."
             parts={(

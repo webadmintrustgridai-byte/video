@@ -5,7 +5,7 @@ export function AppLoading() {
       role="status"
       className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground"
     >
-      Loading Gatewatch…
+      Loading TRUSTGRID.AI…
     </div>
   );
 }

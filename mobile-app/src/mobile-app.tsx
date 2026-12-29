@@ -27,8 +27,9 @@ import { AreasTab } from "@/components/anpr/areas-tab";
 import { EmergencyTab } from "@/components/anpr/emergency-tab";
 import { EquipmentTab } from "@/components/anpr/equipment-tab";
 import { OccupancyTab } from "@/components/anpr/occupancy-tab";
+import { DetailsDialog } from "@/components/anpr/ops-details";
 import { OverstayWatcher } from "@/components/anpr/overstay-watcher";
-import { IsiLogo } from "@/components/anpr/app-brand";
+import { BrandLogo } from "@/components/anpr/app-brand";
 import { CommandPostAndDevicePanel } from "@/components/anpr/command-post-handover";
 import { DemoChip, DemoDataByDefault } from "@/components/anpr/demo-data-bar";
 import { GatewaySettingsPanel } from "@/components/anpr/gateway-settings-panel";
@@ -50,6 +51,7 @@ import { useFacilities } from "@/lib/anpr/facility-context";
 import { promptPwaInstall, usePwaStatus } from "@/lib/anpr/pwa-service";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
+import { detailTime, movementTable, tableOf, visitorTable } from "@/lib/anpr/detail-table";
 import { useOpenAlerts, type OpenAlert } from "@/lib/anpr/use-open-alerts";
 import { isOverstaying } from "@/lib/anpr/visitor-engine";
 
@@ -87,10 +89,12 @@ const NAV: { id: Screen; label: string; icon: LucideIcon }[] = [
   { id: "alerts", label: "Alerts", icon: AlertTriangle },
 ];
 
-function Home({ open, alertCount }: { open: (screen: Screen) => void; alertCount: number }) {
+function Home({ open, alerts }: { open: (screen: Screen) => void; alerts: OpenAlert[] }) {
+  const alertCount = alerts.length;
+  const [shown, setShown] = useState<"visitors" | "vehicles" | "alerts" | null>(null);
   const { visitors } = useSiteOps();
   const { activeVisits } = useRegistry();
-  const { selectedFacility } = useFacilities();
+  const { selectedFacility, facilities } = useFacilities();
   const { canInstall } = usePwaStatus();
   const { hasPermission, provider } = useAuth();
   const here = visitors.filter((v) => !selectedFacility || v.facilityId === selectedFacility.id);
@@ -175,7 +179,7 @@ function Home({ open, alertCount }: { open: (screen: Screen) => void; alertCount
       <div className="grid grid-cols-3 gap-2">
         <button
           type="button"
-          onClick={() => open("visitors")}
+          onClick={() => setShown("visitors")}
           className="rounded-xl border border-border/80 bg-card p-3 text-center shadow-xs transition-colors hover:border-primary/60"
         >
           <p className="text-xs text-muted-foreground">Visitors in</p>
@@ -191,7 +195,7 @@ function Home({ open, alertCount }: { open: (screen: Screen) => void; alertCount
         </button>
         <button
           type="button"
-          onClick={() => open("vehicles")}
+          onClick={() => setShown("vehicles")}
           className="rounded-xl border border-border/80 bg-card p-3 text-center shadow-xs transition-colors hover:border-primary/60"
         >
           <p className="text-xs text-muted-foreground">Vehicles in</p>
@@ -199,7 +203,7 @@ function Home({ open, alertCount }: { open: (screen: Screen) => void; alertCount
         </button>
         <button
           type="button"
-          onClick={() => open("alerts")}
+          onClick={() => setShown("alerts")}
           className="rounded-xl border border-border/80 bg-card p-3 text-center shadow-xs transition-colors hover:border-primary/60"
         >
           <p className="text-xs text-muted-foreground">Open alerts</p>
@@ -212,6 +216,29 @@ function Home({ open, alertCount }: { open: (screen: Screen) => void; alertCount
           </p>
         </button>
       </div>
+
+      {shown && (
+        <DetailsDialog
+          title={{ visitors: "Visitors in", vehicles: "Vehicles in", alerts: "Open alerts" }[shown]}
+          value={
+            { visitors: visitorsInside, vehicles: activeVisits.length, alerts: alertCount }[shown]
+          }
+          table={
+            shown === "visitors"
+              ? visitorTable(insideHere, (id) => facilities.find((f) => f.id === id)?.name ?? "")
+              : shown === "vehicles"
+                ? movementTable(activeVisits)
+                : tableOf(alerts, [
+                    ["Alert", (a) => a.title],
+                    ["What to do", (a) => a.text],
+                    ["Place", (a) => a.place],
+                    ["Time", (a) => detailTime(a.at)],
+                  ])
+          }
+          onClose={() => setShown(null)}
+          onOpenPage={() => open(shown)}
+        />
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <VisitorQrButton />
@@ -293,7 +320,7 @@ function Screens() {
         className="sticky top-0 z-20 flex items-center gap-2 border-b border-border/80 bg-card/95 px-3 py-2 backdrop-blur-md"
         style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
       >
-        <IsiLogo className="h-9" />
+        <BrandLogo className="h-6" />
         <span className="font-semibold text-primary">Post</span>
         <div className="ml-auto min-w-0">
           <LocationSelector />
@@ -344,7 +371,7 @@ function Screens() {
             <span className="truncate text-sm font-medium">{subTitle}</span>
           </div>
         )}
-        {screen === "home" && <Home open={open} alertCount={alerts.length} />}
+        {screen === "home" && <Home open={open} alerts={alerts} />}
         {screen === "visitors" && <VisitorsTab searchTerm="" onOpenKyc={() => open("ids")} />}
         {screen === "ids" && <KycTab />}
         {screen === "safety" && <OccupancyTab />}

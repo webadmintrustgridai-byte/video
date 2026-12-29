@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { dayKey } from "@/components/anpr/facility-monitoring-platform";
 import { OperationsDashboard } from "@/components/anpr/operations-dashboard";
 import {
   BarList,
@@ -90,15 +91,21 @@ describe("Shared parts of the admin pages", () => {
   }, 60_000);
 
   it("puts a recording on the day it was made, also just after midnight", () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 28, 1, 0) });
-    try {
-      render(<OperationsDashboard demoByDefault />);
-      const nav = screen.getByRole("complementary", { name: "Main navigation sidebar" });
-      fireEvent.click(within(nav).getByRole("button", { name: "Yearly Heatmap" }));
-      const days = [...document.body.textContent!.matchAll(/(Dec \d+|\d+ Dec)/g)].map((m) => m[0]);
-      expect(days.some((d) => /29/.test(d))).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    // In UTC, one hour after midnight in India is still the day before.
+    expect(dayKey(new Date(2026, 11, 28, 1, 0))).toBe("2026-12-28");
+    expect(dayKey(new Date(2026, 11, 28, 0, 0))).toBe("2026-12-28");
+    expect(dayKey(new Date(2026, 11, 28, 23, 59))).toBe("2026-12-28");
+  });
+
+  it("opens the recordings behind the heatmap", async () => {
+    render(<OperationsDashboard demoByDefault />);
+    const nav = screen.getByRole("complementary", { name: "Main navigation sidebar" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Yearly Heatmap" }));
+    const cells = await screen.findAllByRole("button", { name: /:00, [1-9]\d* recordings/ });
+    const count = Number(/, (\d+) recordings/.exec(cells[0]!.getAttribute("aria-label")!)![1]);
+    fireEvent.click(cells[0]!);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getAllByRole("row")).toHaveLength(count + 1);
+    expect(dialog).toHaveTextContent("Download CSV");
   }, 60_000);
 });

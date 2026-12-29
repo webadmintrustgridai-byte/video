@@ -25,6 +25,7 @@ import {
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 
+import { cameraTable } from "@/lib/anpr/detail-table";
 import { countOnlineCameras } from "@/lib/anpr/location-summary";
 
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useOptionalANPR } from "@/lib/anpr/anpr-context";
-import { useWhichApp } from "@/lib/anpr/auth-context";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { formatRelativeHeartbeat } from "@/lib/anpr/camera-health-engine";
 import { inScope, type CameraScope } from "@/lib/anpr/location-scope";
@@ -155,7 +155,6 @@ function CameraMonitorTile({
   const playerRef = useRef<CameraStreamPlayerHandle | null>(null);
   const anpr = useOptionalANPR();
   const videoEvidence = useOptionalVideoEvidence();
-  const canRecord = useWhichApp() === "admin";
 
   const [muted, setMuted] = useState(true);
   const [localRecordingOverride, setLocalRecordingOverride] = useState<boolean | null>(null);
@@ -577,23 +576,21 @@ function CameraMonitorTile({
               <Volume2 className="size-3.5 text-primary" aria-hidden="true" />
             )}
           </Button>
-          {canRecord && (
-            <Button
-              type="button"
-              variant={isRecording ? "secondary" : "ghost"}
-              size="icon"
-              className="size-7"
-              title={isRecording ? "Stop recording" : "Start recording"}
-              aria-label={`Toggle recording for ${camera.cameraId}`}
-              aria-pressed={isRecording}
-              onClick={handleToggleRecording}
-            >
-              <Circle
-                className={`size-3 ${isRecording ? "fill-rose-500 text-rose-700 dark:text-rose-400" : "text-muted-foreground"}`}
-                aria-hidden="true"
-              />
-            </Button>
-          )}
+          <Button
+            type="button"
+            variant={isRecording ? "secondary" : "ghost"}
+            size="icon"
+            className="size-7"
+            title={isRecording ? "Stop recording" : "Start recording"}
+            aria-label={`Toggle recording for ${camera.cameraId}`}
+            aria-pressed={isRecording}
+            onClick={handleToggleRecording}
+          >
+            <Circle
+              className={`size-3 ${isRecording ? "fill-rose-500 text-rose-700 dark:text-rose-400" : "text-muted-foreground"}`}
+              aria-hidden="true"
+            />
+          </Button>
           <Button
             type="button"
             variant="ghost"
@@ -715,6 +712,7 @@ export function MultiCameraWall({
   const activeMobileStreams = listActiveMobileStreamIds();
   const enabled = cameras.filter((c) => c.enabled);
   const { online } = countOnlineCameras(enabled, healthById);
+  const isOnline = (c: CameraRecord) => countOnlineCameras([c], healthById).online > 0;
 
   const filteredCameras = useMemo(() => {
     return cameras.filter((c) => {
@@ -766,10 +764,27 @@ export function MultiCameraWall({
         <StatRow
           label="Camera figures"
           stats={[
-            { label: "Cameras", value: cameras.length, icon: Camera, tone: "navy" },
-            { label: "Online", value: online, icon: Wifi, tone: "success" },
+            {
+              label: "Cameras",
+              details: () => cameraTable(cameras, healthById),
+              value: cameras.length,
+              icon: Camera,
+              tone: "navy",
+            },
+            {
+              label: "Online",
+              details: () => cameraTable(enabled.filter(isOnline), healthById),
+              value: online,
+              icon: Wifi,
+              tone: "success",
+            },
             {
               label: "Offline",
+              details: () =>
+                cameraTable(
+                  enabled.filter((c) => !isOnline(c)),
+                  healthById,
+                ),
               value: enabled.length - online,
               note: "or with a fault",
               icon: WifiOff,
@@ -777,6 +792,11 @@ export function MultiCameraWall({
             },
             {
               label: "Phones sending",
+              details: () =>
+                cameraTable(
+                  cameras.filter((c) => activeMobileStreams.includes(c.id)),
+                  healthById,
+                ),
               value: activeMobileStreams.length,
               note: "live video now",
               icon: Smartphone,

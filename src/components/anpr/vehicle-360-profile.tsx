@@ -43,6 +43,7 @@ import { Input } from "@/components/ui/input";
 import { useANPR } from "@/lib/anpr/anpr-context";
 import type { DetectionRecord } from "@/lib/anpr/anpr-types";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
+import { tableFromData, type DetailTable } from "@/lib/anpr/detail-table";
 import { useMasterData } from "@/lib/anpr/master-data-context";
 import { compactPlateKey } from "@/lib/anpr/master-data-engine";
 import { useRegistry } from "@/lib/anpr/registry-context";
@@ -56,7 +57,8 @@ import {
   type MonitoringOutageWindow,
   type PresenceCalendarDayKind,
 } from "@/lib/anpr/vehicle-intelligence-engine";
-import { opsPanel, opsSelect, PageHeader } from "./ops-ui";
+import { ChartHeading } from "./ops-details";
+import { KpiCard, opsPanel, opsSelect, PageHeader } from "./ops-ui";
 
 type SubTab = "overview" | "history" | "calendar" | "charts" | "attributes";
 
@@ -303,18 +305,18 @@ export function Vehicle360Profile({
   return (
     <div className="space-y-5" aria-label="Vehicle 360 Intelligence Profile">
       <PageHeader
-        title="Vehicle 360° Intelligence Profile"
-        description="Complete longitudinal analytics, summed daily dwell time, camera-coverage-aware monthly presence calendar, and 12 drill-down charts."
+        title="Vehicle 360°"
+        description="Every visit, the time inside and the alerts of one vehicle."
         action={
-          <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <form onSubmit={handleSearchSubmit} className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
               <Input
                 list="vehicle-360-plates"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search any plate (e.g. TN 09 CK 1482)"
-                className="h-9 w-64 pl-8 font-mono text-xs uppercase"
+                className="h-9 w-full pl-8 sm:w-64 font-mono text-xs uppercase"
               />
               <datalist id="vehicle-360-plates">
                 {knownPlates.map((p) => (
@@ -323,7 +325,7 @@ export function Vehicle360Profile({
               </datalist>
             </div>
             <Button type="submit" size="sm" className="h-9">
-              Open Vehicle 360°
+              Open
             </Button>
           </form>
         }
@@ -396,26 +398,31 @@ export function Vehicle360Profile({
             {/* Required Vehicle 360 KPI Grid */}
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
               <KpiTile
+                table={() => tableFromData(profile.movementHistory)}
                 label="Total Visits"
                 value={profile.totalVisits}
                 note={`In ${profile.totalCheckIns} / Out ${profile.totalCheckOuts}`}
               />
               <KpiTile
+                table={() => tableFromData(profile.movementHistory)}
                 label="Today / 7d"
                 value={`${profile.visitsToday} / ${profile.visitsLast7Days}`}
                 note={`30d: ${profile.visitsLast30Days} · 90d: ${profile.visitsLast90Days}`}
               />
               <KpiTile
+                table={() => tableFromData(profile.movementHistory)}
                 label="Avg Daily Dwell"
                 value={profile.avgDailyDwellFormatted}
                 note={`Min ${profile.minDailyDwellFormatted} · Max ${profile.maxDailyDwellFormatted}`}
               />
               <KpiTile
+                table={() => tableFromData(profile.movementHistory)}
                 label="Total On Premises"
                 value={profile.totalTimeOnPremisesFormatted}
                 note="Summed valid intervals"
               />
               <KpiTile
+                table={() => tableFromData(profile.movementHistory)}
                 label={`${rangeDays}d Trend`}
                 value={
                   profile.comparison.visitsDeltaPercent === null
@@ -425,6 +432,7 @@ export function Vehicle360Profile({
                 note={`Prev ${rangeDays}d: ${profile.comparison.previousRangeVisits} visits`}
               />
               <KpiTile
+                table={() => tableFromData(profile.movementHistory)}
                 label="Alerts / Unresolved"
                 value={`${profile.alerts.length} / ${profile.unresolvedCount}`}
                 note={`${profile.incidents.length} linked incidents`}
@@ -1089,33 +1097,31 @@ export function Vehicle360Profile({
 }
 
 function KpiTile({
-  label,
-  value,
-  note,
-  alert = false,
+  table,
+  ...stat
 }: {
   label: string;
   value: string | number;
   note: string;
   alert?: boolean;
+  table: () => DetailTable;
 }) {
-  return (
-    <article
-      className={`rounded-lg border p-2.5 ${
-        alert ? "border-amber-500/50 bg-amber-500/5" : "border-border/80 bg-ops-panel/60"
-      }`}
-    >
-      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-lg font-bold text-foreground">{value}</p>
-      <p className="truncate text-[10px] text-muted-foreground">{note}</p>
-    </article>
-  );
+  return <KpiCard stat={{ ...stat, details: table }} compact />;
 }
 
-function ChartCard({ title, children }: { title: string; children: React.ReactElement }) {
+function ChartCard({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactElement<{ data?: unknown }>;
+}) {
   return (
     <article className={`${opsPanel} space-y-2`}>
-      <h3 className="text-sm font-semibold">{title}</h3>
+      <ChartHeading
+        title={title}
+        table={() => tableFromData((children.props.data ?? []) as object[])}
+      />
       <div className="h-56 w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%">
           {children}

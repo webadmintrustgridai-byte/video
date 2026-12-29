@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/anpr/auth-context";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
+import { detailTime, tableOf } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useSensors } from "@/lib/anpr/sensor-context";
 import {
@@ -66,6 +67,18 @@ export function SensorsTab() {
     (s) => (latestReading(readings, s.id)?.level ?? "normal") !== "normal",
   ).length;
 
+  const sensorTable = (list: SensorRecord[]) =>
+    tableOf(list, [
+      ["Sensor", (s) => s.name],
+      ["Device", (s) => s.deviceId],
+      ["Kind", (s) => s.type.replace(/_/g, " ")],
+      ["Site", (s) => facilities.find((f) => f.id === s.facilityId)?.name],
+      ["Connection", (s) => CONNECTIVITY[sensorConnectivity(s, readings)].label],
+      ["Last reading", (s) => latestReading(readings, s.id)?.value],
+      ["Level", (s) => latestReading(readings, s.id)?.level],
+      ["Time", (s) => detailTime(latestReading(readings, s.id)?.recordedAt)],
+    ]);
+
   return (
     <div className="space-y-5" aria-label="IoT and Sensors">
       <PageHeader
@@ -92,16 +105,37 @@ export function SensorsTab() {
         <StatRow
           label="Sensor figures"
           stats={[
-            { label: "Sensors", value: visible.length, icon: RadioTower, tone: "navy" },
-            { label: "Online", value: countState("online"), icon: Wifi, tone: "success" },
+            {
+              label: "Sensors",
+              details: () => sensorTable(visible),
+              value: visible.length,
+              icon: RadioTower,
+              tone: "navy",
+            },
+            {
+              label: "Online",
+              details: () =>
+                sensorTable(visible.filter((s) => sensorConnectivity(s, readings) === "online")),
+              value: countState("online"),
+              icon: Wifi,
+              tone: "success",
+            },
             {
               label: "Offline",
+              details: () =>
+                sensorTable(visible.filter((s) => sensorConnectivity(s, readings) === "offline")),
               value: countState("offline"),
               icon: WifiOff,
               alert: countState("offline") > 0,
             },
             {
               label: "Over a limit",
+              details: () =>
+                sensorTable(
+                  visible.filter(
+                    (s) => (latestReading(readings, s.id)?.level ?? "normal") !== "normal",
+                  ),
+                ),
               value: overLimit,
               note: "last reading",
               icon: TriangleAlert,

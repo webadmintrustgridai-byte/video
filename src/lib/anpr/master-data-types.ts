@@ -55,10 +55,34 @@ export type SubjectType = "employee" | "visitor" | "contractor" | "company" | "t
 export type AssociationRole =
   "owner" | "primary_driver" | "authorized_driver" | "fleet_custodian" | "temporary_user";
 
+/** Something marked on a floor plan. Its place is a percentage, so it fits any screen. */
+export interface PlanMark {
+  id: string;
+  kind: "gate" | "area" | "camera" | "parking" | "device";
+  name: string;
+  x: number;
+  y: number;
+}
+
+/** A floor plan or site map someone uploaded. */
+export interface SitePlan {
+  id: string;
+  facilityId: string;
+  name: string;
+  building: string;
+  floor: string;
+  picture: string;
+  marks: PlanMark[];
+  addedAt: string;
+}
+
 export interface OrganizationRecord {
   id: string;
   slug: string;
   name: string;
+  /** Set in the Setup part of the Integration app. */
+  industry?: string;
+  plans?: SitePlan[];
   status: "ACTIVE" | "SUSPENDED" | "ARCHIVED";
   timezone: string;
   retentionDaysDetections: number;

@@ -698,6 +698,12 @@ export function SocReportsTab({
             label: m.label,
             value: m.value,
             icon: FIGURE_ICONS[i]!,
+            details: () => ({
+              columns: generatedReport.columns.map((c) => c.label),
+              rows: generatedReport.records.map((r) =>
+                generatedReport.columns.map((c) => String(r[c.key] ?? "")),
+              ),
+            }),
             tone: "navy",
           }))}
         />
@@ -920,6 +926,12 @@ export function SocReportsTab({
           stats={Object.entries(enterpriseReport.summary).map(([label, value]) => ({
             label,
             value,
+            details: () => ({
+              columns: enterpriseAsGeneratedReport.columns.map((c) => c.label),
+              rows: enterpriseAsGeneratedReport.records.map((r) =>
+                enterpriseAsGeneratedReport.columns.map((c) => String(r[c.key] ?? "")),
+              ),
+            }),
           }))}
         />
 

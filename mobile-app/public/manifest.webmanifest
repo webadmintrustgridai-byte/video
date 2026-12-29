@@ -1,7 +1,7 @@
 {
-  "name": "Gatewatch Admin",
+  "name": "TRUSTGRID.AI Command Center",
   "short_name": "Admin",
-  "description": "Gatewatch for guards: visitors, vehicles, photos and alerts.",
+  "description": "For guards: visitors, vehicles, photos and alerts.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

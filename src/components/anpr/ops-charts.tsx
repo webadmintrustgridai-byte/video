@@ -10,6 +10,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { useChartDetails, useChartTable } from "./ops-details";
 import { opsPanel, TONE_BAR, type StatTone } from "./ops-ui";
 
 /** Chart colours in their fixed order. The values are in styles.css, for light and dark. */
@@ -22,7 +23,7 @@ export const SERIES = [
 
 const tick = { fill: "var(--muted-foreground)", fontSize: 12 };
 
-/** A titled card for one chart. */
+/** A titled card for one chart. Pressing the chart shows the numbers behind it. */
 export function ChartPanel({
   title,
   note,
@@ -34,6 +35,7 @@ export function ChartPanel({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const { button, body } = useChartDetails(title, note);
   return (
     <section aria-label={title} className={`${opsPanel} flex min-w-0 flex-col`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -41,9 +43,12 @@ export function ChartPanel({
           <h2 className="text-base font-semibold">{title}</h2>
           {note && <p className="text-xs text-muted-foreground">{note}</p>}
         </div>
-        {action}
+        <div className="flex items-center gap-2">
+          {action}
+          {button}
+        </div>
       </div>
-      <div className="mt-3 flex-1">{children}</div>
+      {body(children, "mt-3 flex-1")}
     </section>
   );
 }
@@ -75,6 +80,10 @@ export function ColumnChart({
   stacked?: boolean;
 }) {
   const value = (row: Record<string, string | number>, key: string) => Number(row[key] ?? 0);
+  useChartTable(() => ({
+    columns: [labelTitle, ...series.map((s) => s.name)],
+    rows: data.map((row) => [row.label, ...series.map((s) => value(row, s.key))]),
+  }));
   if (!data.some((row) => series.some((s) => value(row, s.key) > 0))) return <NoData />;
   return (
     <>
@@ -162,6 +171,13 @@ export interface BarItem {
 
 /** Names with their number and a bar. Every value is written out, so it needs no legend. */
 export function BarList({ items, empty }: { items: BarItem[]; empty?: string }) {
+  useChartTable(() => {
+    const hasLimit = items.some((i) => i.limit);
+    return {
+      columns: ["Name", "Number", ...(hasLimit ? ["Limit"] : [])],
+      rows: items.map((i) => [i.name, i.count, ...(hasLimit ? [i.limit ?? ""] : [])]),
+    };
+  });
   if (items.length === 0) return <NoData>{empty}</NoData>;
   const most = Math.max(1, ...items.map((i) => i.count));
   return (
@@ -197,6 +213,10 @@ export function ShareBar({
   parts: Array<{ label: string; count: number; tone: StatTone }>;
   empty?: string;
 }) {
+  useChartTable(() => ({
+    columns: ["Name", "Number"],
+    rows: parts.map((p) => [p.label, p.count]),
+  }));
   const shown = parts.filter((p) => p.count > 0);
   if (shown.length === 0) return <NoData>{empty}</NoData>;
   return (

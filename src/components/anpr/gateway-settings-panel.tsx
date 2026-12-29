@@ -21,7 +21,12 @@ import {
   type GatewayHealthResult,
 } from "@/lib/anpr/gateway";
 
-export function GatewaySettingsPanel() {
+export function GatewaySettingsPanel({
+  videoOnly = false,
+}: {
+  /** Leaves out the Google Sheets part. */
+  videoOnly?: boolean;
+}) {
   const {
     appsScriptConfig,
     gatewayConfig,
@@ -127,17 +132,21 @@ export function GatewaySettingsPanel() {
     <section className="space-y-5" aria-label="Video gateway and backend settings">
       <div>
         <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">
-          Google Sheets & Video
+          {videoOnly ? "Video server" : "Google Sheets & Video"}
         </h1>
         <p className="mt-1.5 text-xs text-muted-foreground sm:text-sm">
-          Connect your Google Apps Script Web App database and configure the MediaMTX
-          RTSP-to-HLS/WebRTC bridge.
+          {videoOnly
+            ? "CCTV cameras send a signal a browser cannot show. The video server turns it into a picture. The camera logins stay on that server."
+            : "Connect your Google Apps Script Web App database and configure the MediaMTX RTSP-to-HLS/WebRTC bridge."}
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {/* Google Apps Script Backend */}
-        <div className="space-y-4 rounded-lg border border-border/80 bg-card p-5">
+        <div
+          hidden={videoOnly}
+          className="space-y-4 rounded-lg border border-border/80 bg-card p-5"
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">

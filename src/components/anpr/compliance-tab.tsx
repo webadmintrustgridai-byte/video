@@ -2,6 +2,7 @@ import { BadgeCheck, CalendarClock, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { permitTable, tableOf } from "@/lib/anpr/detail-table";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import { useSiteSafety } from "@/lib/anpr/site-safety-context";
 import { indiaClock, rulesOf, type SiteRules } from "@/lib/anpr/site-rules";
@@ -48,6 +49,14 @@ export function ComplianceTab({ onOpenRules }: { onOpenRules?: (() => void) | un
         stats={[
           {
             label: "Problems",
+            details: () =>
+              tableOf(problems, [
+                ["Name", (p) => p.visitor.name],
+                ["Problem", (p) => p.what],
+                ["Site", (p) => siteName(p.visitor.facilityId)],
+                ["Company", (p) => p.visitor.company],
+                ["Meeting", (p) => p.visitor.host],
+              ]),
             value: problems.length,
             note: "people inside now",
             alert: problems.length > 0,
@@ -56,6 +65,7 @@ export function ComplianceTab({ onOpenRules }: { onOpenRules?: (() => void) | un
           },
           {
             label: "Permits ending",
+            details: () => permitTable(endsSoon, siteName),
             value: endsSoon.length,
             note: "within 7 days",
             icon: CalendarClock,
@@ -63,6 +73,12 @@ export function ComplianceTab({ onOpenRules }: { onOpenRules?: (() => void) | un
           },
           {
             label: "Sites confirmed",
+            details: () =>
+              tableOf(facilities, [
+                ["Site", (f) => f.name],
+                ["City", (f) => f.city],
+                ["Rules confirmed", (f) => (confirmed.includes(f) ? "Yes" : "No")],
+              ]),
             value: `${confirmed.length} of ${facilities.length}`,
             note: "rules are in force",
             icon: BadgeCheck,

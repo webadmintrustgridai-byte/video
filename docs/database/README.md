@@ -11,7 +11,7 @@ app keeps working as before.
    deletes no records, and is safe to run again. If Lovable manages the project, ask Lovable to apply it.
 2. Under **Authentication**, turn off public sign-up.
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the anon or publishable key) before building
-   the admin, user and visitor apps. Never use the service role key.
+   the admin, visitor, integration, setup and control room apps. Never use the service role key.
 
 The script replaces every older access rule, because those let anyone read and change most tables.
 After it, nothing can be read without signing in. If another program uses the public key, it will
@@ -22,6 +22,13 @@ or opens one with its pass number and mobile number.
 
 If you ran an older `setup-all.sql` before, run the new one again. It adds the site safety records (script `007`) and
 the site rules, and keeps everything already saved.
+
+Two small optional files, for a project that is already set up:
+
+| File                                                       | What it does                                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [laptop-photo.sql](./laptop-photo.sql)                     | Lets visitors add a photo of their laptop. Until it is run, the photo button stays hidden. |
+| [rename-to-trustgrid-ai.sql](./rename-to-trustgrid-ai.sql) | Writes the company name in full, TRUSTGRID.AI, in the names of locations.                  |
 
 ## 2. Create the first administrator
 

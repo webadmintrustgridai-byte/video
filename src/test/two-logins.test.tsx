@@ -63,7 +63,7 @@ it("lets a visitor register, log out and log in again with the pass", async () =
   // Noon, because the sample location is closed at night.
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today()}T12:00:00`) });
   render(<RegisterPage view="mobile" />);
-  expect(screen.getByText("Gatewatch Visitor")).toBeVisible();
+  expect(within(screen.getByRole("banner")).getByText("Visitor")).toBeVisible();
   type("Your name", "Asha Sample");
   type("Mobile number", "9876543210");
   type("Who are you meeting?", "Ravi");
@@ -139,7 +139,7 @@ it("remembers the location's link, but nothing about the visitor", async () => {
 it("opens sample data from Admin login, stays open, and logs out", async () => {
   open();
   expect(staffShown()).toBe(false);
-  expect(screen.getByText("Gatewatch Admin")).toBeVisible();
+  expect(screen.getByText("Command Center")).toBeVisible();
   // Visitors go from here to their own page; it never opens the staff screens.
   expect(screen.getByRole("link", { name: "Visitor login" })).toHaveAttribute(
     "href",

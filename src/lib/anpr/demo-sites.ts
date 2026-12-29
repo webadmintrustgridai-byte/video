@@ -5,7 +5,7 @@ import { NEW_SITE_RULES, ZONE_PRESETS, type SiteRules } from "./site-rules";
 import type { CameraRecord } from "./types";
 
 /** The sample client whose sites the User app shows. The other sites belong to someone else. */
-export const DEMO_CLIENT = "Demo Client A";
+const DEMO_CLIENT = "Demo Client A";
 
 const SITES = [
   ["Madurai Plant", "DEMO-MDU", "Madurai", "Tamil Nadu", DEMO_CLIENT],

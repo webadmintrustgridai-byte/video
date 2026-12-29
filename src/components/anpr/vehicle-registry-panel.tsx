@@ -41,6 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { VehicleColor, VehicleType } from "@/lib/anpr/anpr-types";
+import { movementTable, vehicleTable } from "@/lib/anpr/detail-table";
 import { normalizeIndianPlateNumber } from "@/lib/anpr/indian-plate-normalizer";
 import { useAuth } from "@/lib/anpr/auth-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
@@ -285,10 +286,24 @@ export function VehicleRegistryPanel({
       <StatRow
         label="Registry figures"
         stats={[
-          { label: "Registered", value: summary.total, icon: Car, tone: "navy" },
-          { label: "Inside now", value: insideNow.length, icon: LogIn, tone: "success" },
+          {
+            label: "Registered",
+            details: () => vehicleTable(vehicles),
+            value: summary.total,
+            icon: Car,
+            tone: "navy",
+          },
+          {
+            label: "Inside now",
+            details: () => movementTable(insideNow),
+            value: insideNow.length,
+            icon: LogIn,
+            tone: "success",
+          },
           {
             label: "Not registered",
+            details: () =>
+              movementTable(insideNow.filter((v) => v.vehicleCategory === "Unregistered")),
             value: insideNow.filter((v) => v.vehicleCategory === "Unregistered").length,
             note: "inside now",
             icon: CircleHelp,
@@ -296,12 +311,19 @@ export function VehicleRegistryPanel({
           },
           {
             label: "Usual stay",
+            details: () => movementTable(visits.filter((v) => v.durationMinutes !== null)),
             value: usualStay === null ? "–" : usualStay,
             note: "average of finished visits",
             icon: Clock,
           },
           {
             label: "Blocked",
+            details: () =>
+              vehicleTable(
+                vehicles.filter(
+                  (v) => v.vehicleCategory === "Blacklisted" || v.status === "Blacklisted",
+                ),
+              ),
             value: summary.blacklisted,
             note: "the gate stays closed",
             icon: ShieldOff,

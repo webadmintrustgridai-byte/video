@@ -27,12 +27,25 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { detailTime, tableOf } from "@/lib/anpr/detail-table";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import type { CommandCenterGateMetric } from "@/lib/anpr/analytics-types";
 import type { BarrierGateState, GateMode, GateStatus } from "@/lib/anpr/registry-types";
 
 import { ChartPanel, ColumnChart, NoData } from "./ops-charts";
 import { opsTime, PageHeader, StatRow } from "./ops-ui";
+
+const gateTable = (gates: BarrierGateState[]) =>
+  tableOf(gates, [
+    ["Gate", (g) => g.name],
+    ["Way", (g) => g.direction],
+    ["Status", (g) => g.status.replace(/_/g, " ").toLowerCase()],
+    ["Mode", (g) => g.mode.replace(/_/g, " ").toLowerCase()],
+    ["Controller", (g) => (g.isRealHardware ? "Connected" : "Not connected")],
+    ["Last action", (g) => g.lastAction],
+    ["By", (g) => g.lastActionBy],
+    ["Time", (g) => detailTime(g.lastActionAt)],
+  ]);
 
 export function BarrierGatePanel({
   gateMetrics = [],
@@ -126,11 +139,36 @@ export function BarrierGatePanel({
       <StatRow
         label="Gate figures"
         stats={[
-          { label: "Gates", value: barrierGates.length, icon: DoorOpen, tone: "navy" },
-          { label: "Open", value: gatesIn("OPEN"), note: "now", icon: Unlock, tone: "success" },
-          { label: "Closed", value: gatesIn("CLOSED"), note: "now", icon: Lock },
+          {
+            label: "Gates",
+            details: () => gateTable(barrierGates),
+            value: barrierGates.length,
+            icon: DoorOpen,
+            tone: "navy",
+          },
+          {
+            label: "Open",
+            details: () => gateTable(barrierGates.filter((g) => g.status === "OPEN")),
+            value: gatesIn("OPEN"),
+            note: "now",
+            icon: Unlock,
+            tone: "success",
+          },
+          {
+            label: "Closed",
+            details: () => gateTable(barrierGates.filter((g) => g.status === "CLOSED")),
+            value: gatesIn("CLOSED"),
+            note: "now",
+            icon: Lock,
+          },
           {
             label: "Held or locked",
+            details: () =>
+              gateTable(
+                barrierGates.filter(
+                  (g) => g.status === "HOLD_CLOSED" || g.status === "EMERGENCY_LOCKED",
+                ),
+              ),
             value: gatesIn("HOLD_CLOSED") + gatesIn("EMERGENCY_LOCKED"),
             icon: AlertOctagon,
             alert: gatesIn("EMERGENCY_LOCKED") > 0,
@@ -138,6 +176,15 @@ export function BarrierGatePanel({
           },
           {
             label: "Vehicles waiting",
+            details: () =>
+              tableOf(gateMetrics, [
+                ["Gate", (g) => g.name],
+                ["Zone", (g) => g.zone],
+                ["Waiting", (g) => g.queueLength],
+                ["In", (g) => g.inCount],
+                ["Out", (g) => g.outCount],
+                ["Busiest hour", (g) => g.peakHour],
+              ]),
             value: gateMetrics.reduce((n, g) => n + g.queueLength, 0),
             note: "at all gates",
             icon: Hourglass,

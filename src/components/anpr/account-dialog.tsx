@@ -6,7 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useAuth, useWhichApp } from "@/lib/anpr/auth-context";
+import { useAuth } from "@/lib/anpr/auth-context";
 import { ROLE_DEFINITIONS, STAFF_ROLES } from "@/lib/anpr/auth-types";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useLeave } from "@/lib/anpr/login-context";
@@ -23,8 +23,7 @@ export function AccountDialog({
   const { mode, currentUser, activeRole, demoRole, chooseDemoRole } = useAuth();
   const { facilities } = useFacilities();
   const leave = useLeave();
-  const app = useWhichApp();
-  const canTryRoles = mode === "local" && app === "admin";
+  const canTryRoles = mode === "local";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

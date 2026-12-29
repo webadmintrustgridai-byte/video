@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { rollCallTable, tableOf, visitorTable } from "@/lib/anpr/detail-table";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import { isSafe, type RollCall } from "@/lib/anpr/site-safety";
 import { useSiteSafety } from "@/lib/anpr/site-safety-context";
@@ -51,6 +52,7 @@ export function EmergencyTab() {
         stats={[
           {
             label: "Open roll calls",
+            details: () => rollCallTable(open, siteName),
             value: open.length,
             icon: Siren,
             tone: "success",
@@ -58,6 +60,11 @@ export function EmergencyTab() {
           },
           {
             label: "People to count",
+            details: () =>
+              visitorTable(
+                visitors.filter((v) => isHere(v) && v.status === "inside"),
+                siteName,
+              ),
             value: facilities.reduce((n, f) => n + insideAt(f.id), 0),
             note: "visitors and contractors inside",
             icon: UserCheck,
@@ -65,6 +72,11 @@ export function EmergencyTab() {
           },
           {
             label: "Assembly points",
+            details: () =>
+              tableOf(facilities, [
+                ["Site", (f) => f.name],
+                ["Assembly point", (f) => rulesOf(f).assembly.point || "Not set"],
+              ]),
             value: `${facilities.filter((f) => rulesOf(f).assembly.point).length} of ${facilities.length}`,
             note: "sites that set one",
             icon: MapPin,
@@ -72,6 +84,11 @@ export function EmergencyTab() {
           },
           {
             label: "Drills",
+            details: () =>
+              rollCallTable(
+                calls.filter((c) => c.isDrill && c.closedAt),
+                siteName,
+              ),
             value: calls.filter((c) => c.isDrill && c.closedAt).length,
             note: "finished",
             icon: Timer,

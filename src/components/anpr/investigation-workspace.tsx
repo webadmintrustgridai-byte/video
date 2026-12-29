@@ -66,8 +66,8 @@ export function InvestigationWorkspace({
   return (
     <div className="space-y-5" aria-label="Investigation and Relationship Correlation Workspace">
       <PageHeader
-        title="Investigation & Event Correlation Workspace"
-        description="Reconstruct verified event timelines and entity links (Person → Company → Visitor Appointment → Vehicle → Gate Event → Location → Evidence → Alert → Incident)."
+        title="Investigations"
+        description="Joins the visits, people, cameras and incidents of one vehicle."
         action={
           <form
             onSubmit={(e) => {

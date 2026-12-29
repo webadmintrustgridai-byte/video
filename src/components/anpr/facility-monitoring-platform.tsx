@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { detailTime, tableOf } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import type {
   FacilityCategory,
@@ -28,6 +29,8 @@ import { TAB_NEEDS } from "@/lib/anpr/menu-guide";
 import { newUuid } from "@/lib/anpr/uuid";
 import { IndiaMap, type MapSite } from "./india-map";
 import { useVideoEvidence } from "@/lib/anpr/video-evidence-context";
+import type { VideoEvidenceRecord } from "@/lib/anpr/video-evidence-types";
+import { ChartHeading, DetailsDialog } from "./ops-details";
 import { PageHeader } from "./ops-ui";
 
 const SUB_TAB_HELP: Record<PlatformSubTab, string> = {
@@ -68,7 +71,7 @@ function makeId(prefix: string) {
 }
 
 /** The day on this computer's own calendar. In UTC, midnight in India is still the day before. */
-function dayKey(date: Date): string {
+export function dayKey(date: Date): string {
   const two = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
@@ -80,6 +83,21 @@ function startOfWeek(date: Date) {
   value.setHours(0, 0, 0, 0);
   return value;
 }
+
+const dayTitle = (day: Date) =>
+  day.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+
+const recordingTable = (records: readonly VideoEvidenceRecord[]) =>
+  tableOf(records, [
+    ["Time", (r) => detailTime(r.capturedAt)],
+    ["Kind", (r) => r.mediaType.toLowerCase()],
+    ["Camera", (r) => r.cameraName],
+    ["Gate", (r) => r.gateName],
+    ["Number plate", (r) => r.vehicleNumber],
+    ["Reason", (r) => r.incidentCategory],
+    ["Officer", (r) => r.operatorName],
+    ["Notes", (r) => r.notes],
+  ]);
 
 function sameDay(a: Date, b: Date) {
   return (
@@ -102,6 +120,9 @@ export function FacilityMonitoringPlatform({
   const [subTab, setSubTab] = useState<PlatformSubTab>(initialSubTab);
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [year, setYear] = useState(() => new Date().getFullYear());
+  const [opened, setOpened] = useState<{ title: string; records: VideoEvidenceRecord[] } | null>(
+    null,
+  );
   const [search, setSearch] = useState("");
   const [selectedFacilityId, setSelectedFacilityId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ManufacturingFacility>(EMPTY_FACILITY);
@@ -276,6 +297,16 @@ export function FacilityMonitoringPlatform({
         </nav>
       </div>
 
+      {opened && (
+        <DetailsDialog
+          title={opened.title}
+          value={opened.records.length}
+          note="videos and photos"
+          table={recordingTable(opened.records)}
+          onClose={() => setOpened(null)}
+        />
+      )}
+
       {subTab === "calendar" && (
         <section className="space-y-4">
           <div className="flex items-center justify-between rounded-xl border border-border/80 bg-card p-3">
@@ -310,26 +341,34 @@ export function FacilityMonitoringPlatform({
               return (
                 <article
                   key={key}
-                  className={`min-h-44 rounded-xl border p-3 ${
+                  className={`min-h-44 rounded-xl border p-3 transition-shadow hover:shadow-md ${
                     sameDay(day, new Date())
                       ? "border-primary bg-primary/5"
                       : "border-border/80 bg-card"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold">
-                      {day.toLocaleDateString(undefined, { weekday: "short" })}
+                  <button
+                    type="button"
+                    aria-label={`Open ${day.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}, ${records.length} recordings`}
+                    onClick={() => setOpened({ title: dayTitle(day), records })}
+                    className="block w-full text-left"
+                  >
+                    <span className="flex items-center justify-between">
+                      <span className="text-xs font-semibold">
+                        {day.toLocaleDateString(undefined, { weekday: "short" })}
+                      </span>
+                      <Badge variant="outline" className="font-mono text-[9px]">
+                        {records.length}
+                      </Badge>
                     </span>
-                    <Badge variant="outline" className="font-mono text-[9px]">
-                      {records.length}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 font-mono text-lg font-bold">{day.getDate()}</p>
+                    <span className="mt-1 block font-mono text-lg font-bold">{day.getDate()}</span>
+                  </button>
                   <div className="mt-3 space-y-2">
                     {records.slice(0, 4).map((record) => (
                       <button
                         key={record.id}
                         type="button"
+                        onClick={() => setOpened({ title: dayTitle(day), records: [record] })}
                         className="block w-full rounded-md border border-border/60 bg-muted/40 px-2 py-1.5 text-left"
                       >
                         <span className="block truncate text-[10px] font-semibold">
@@ -356,11 +395,18 @@ export function FacilityMonitoringPlatform({
 
       {subTab === "heatmap" && (
         <section className="space-y-4 rounded-xl border border-border/80 bg-card p-4">
+          <ChartHeading
+            title="Activity by day and hour"
+            table={() =>
+              recordingTable(
+                evidenceList.filter((r) => new Date(r.capturedAt).getFullYear() === year),
+              )
+            }
+          />
           <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold">Activity by day and hour</h2>
-              <p className="text-xs text-muted-foreground">One row per day, 24 hourly cells</p>
-            </div>
+            <p className="text-xs text-muted-foreground">
+              One row per day, 24 hourly cells. Press a cell to see its recordings
+            </p>
             <div className="flex items-center gap-1">
               <Button variant="outline" size="sm" onClick={() => setYear((value) => value - 1)}>
                 −
@@ -410,6 +456,15 @@ export function FacilityMonitoringPlatform({
                             key={hour}
                             type="button"
                             title={`${dateKey} ${String(hour).padStart(2, "0")}:00 · ${count} sessions`}
+                            aria-label={`${dateKey} ${String(hour).padStart(2, "0")}:00, ${count} recordings`}
+                            onClick={() =>
+                              setOpened({
+                                title: `${dayTitle(date)}, ${String(hour).padStart(2, "0")}:00`,
+                                records: (evidenceByDay.get(dateKey) ?? []).filter(
+                                  (r) => new Date(r.capturedAt).getHours() === hour,
+                                ),
+                              })
+                            }
                             className={`h-4 rounded-sm ${level}`}
                           />
                         );

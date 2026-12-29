@@ -35,6 +35,7 @@ import {
   type SocVehicleRow,
 } from "@/lib/anpr/soc-engine";
 import type { InsideOutsideFilterMode } from "@/lib/anpr/video-evidence-types";
+import type { DetailTable } from "@/lib/anpr/detail-table";
 import { CommandCenterKpiGrid } from "./command-center-kpis";
 import { QuickActionCommandStrip } from "./vehicle-tracking-board";
 
@@ -75,6 +76,7 @@ export function SocOperationsTab({
   dutyName = "On duty",
   dutyRole = "Security Operator",
   kpis,
+  kpiTable,
   vehicleRows,
   gateMetrics,
   rightPanelData,
@@ -100,6 +102,8 @@ export function SocOperationsTab({
   dutyName?: string;
   dutyRole?: string;
   kpis: CommandCenterKpiCard[];
+  /** The records behind one of them. */
+  kpiTable: (id: CommandCenterKpiCard["id"]) => DetailTable;
   vehicleRows: SocVehicleRow[];
   gateMetrics: CommandCenterGateMetric[];
   rightPanelData: CommandCenterRightPanelData;
@@ -183,7 +187,7 @@ export function SocOperationsTab({
 
   async function copyShiftBrief() {
     const lines = [
-      "Gatewatch shift brief",
+      "TRUSTGRID.AI shift brief",
       `${dutyName} · ${dutyRole}`,
       `Inside ${kpiCounts.inside} · Outside ${kpiCounts.outside} · Waiting ${kpiCounts.waiting}`,
       `Open incidents ${kpiCounts.openIncidents} (${kpiCounts.criticalAlerts} critical)`,
@@ -439,7 +443,7 @@ export function SocOperationsTab({
           </section>
         </div>
 
-        <CommandCenterKpiGrid kpis={kpis} onSelectCard={onSelectKpi} />
+        <CommandCenterKpiGrid kpis={kpis} tableOf={kpiTable} onSelectCard={onSelectKpi} />
 
         <QuickActionCommandStrip
           activeFilter={quickActionFilter}

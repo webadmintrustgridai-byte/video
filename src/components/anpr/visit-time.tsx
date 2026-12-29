@@ -52,9 +52,17 @@ export function VisitTime({
     return localTime(next.toISOString());
   });
   const [isNow, setIsNow] = useState(false);
+  const [days] = useState(() =>
+    [0, 1].map((n) => {
+      const at = new Date(opened);
+      at.setDate(at.getDate() + n);
+      return localTime(at.toISOString()).slice(0, 10);
+    }),
+  );
   const [day, setDay] = useState(() =>
     from ? start.slice(0, 10) : firstOpenDay(start, hours, opened),
   );
+  const [showsCalendar, setShowsCalendar] = useState(() => !days.includes(day));
   const [typedTime, setTime] = useState(start.slice(11));
   const [stay, setStay] = useState<Stay>(until ? "custom" : "2");
   const [leave, setLeave] = useState(localTime(until));
@@ -68,6 +76,30 @@ export function VisitTime({
     stay,
     leave,
   });
+  const pick = (label: string, date: string) => ({
+    label,
+    isOn: !isNow && !showsCalendar && day === date,
+    isClosed: slotsOn(date, hours, opened)?.length === 0,
+    choose: () => {
+      setIsNow(false);
+      setShowsCalendar(false);
+      setDay(date);
+    },
+  });
+  const choices = [
+    { label: "I am coming now", isOn: isNow, isClosed: false, choose: () => setIsNow(true) },
+    pick("Today", days[0]!),
+    pick("Tomorrow", days[1]!),
+    {
+      label: "Another day",
+      isOn: !isNow && showsCalendar,
+      isClosed: false,
+      choose: () => {
+        setIsNow(false);
+        setShowsCalendar(true);
+      },
+    },
+  ];
   const length = visitAt && leaveAt ? Date.parse(leaveAt) - Date.parse(visitAt) : 0;
 
   return (
@@ -78,24 +110,25 @@ export function VisitTime({
           Visits are possible from {hours.from} to {hours.to}, {dayNames(hours.days)}.
         </p>
       )}
-      <div className="grid grid-cols-2 gap-2">
-        {[true, false].map((now) => (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {choices.map(({ label, isOn, isClosed, choose }) => (
           <Button
-            key={String(now)}
+            key={label}
             type="button"
-            variant={now === isNow ? "default" : "outline"}
-            aria-pressed={now === isNow}
+            variant={isOn ? "default" : "outline"}
+            aria-pressed={isOn}
+            disabled={isClosed}
             className="h-11 px-2"
-            onClick={() => setIsNow(now)}
+            onClick={choose}
           >
-            {now ? "I am coming now" : "Choose a day"}
+            {label}
           </Button>
         ))}
       </div>
       <input type="hidden" name="when" value={isNow ? "now" : "later"} />
       <input type="hidden" name="day" value={day} />
       <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
-        {!isNow && (
+        {!isNow && showsCalendar && (
           <Calendar
             mode="single"
             required

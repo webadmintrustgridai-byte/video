@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { equipmentTable } from "@/lib/anpr/detail-table";
 import { downloadCsvFile } from "@/lib/anpr/export-service";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import { useSiteSafety } from "@/lib/anpr/site-safety-context";
@@ -95,6 +96,11 @@ export function EquipmentTab() {
         stats={[
           {
             label: "Inside",
+            details: () =>
+              equipmentTable(
+                lines.filter((l) => isIn(l, "inside")),
+                siteName,
+              ),
             value: count("inside"),
             note: "kinds of item",
             icon: Package,
@@ -102,18 +108,33 @@ export function EquipmentTab() {
           },
           {
             label: "Needs approval",
+            details: () =>
+              equipmentTable(
+                lines.filter((l) => isIn(l, "approval")),
+                siteName,
+              ),
             value: count("approval"),
             icon: ClipboardCheck,
             tone: "warning",
           },
           {
             label: "Missing",
+            details: () =>
+              equipmentTable(
+                lines.filter((l) => isIn(l, "missing")),
+                siteName,
+              ),
             value: count("missing"),
             alert: count("missing") > 0,
             icon: PackageX,
           },
           {
             label: "Not declared",
+            details: () =>
+              equipmentTable(
+                lines.filter((l) => isIn(l, "undeclared")),
+                siteName,
+              ),
             value: count("undeclared"),
             note: "found at the gate",
             icon: PackageSearch,
@@ -171,7 +192,14 @@ export function EquipmentTab() {
               const isLate = e.status === "inside" && v.status === "left";
               return (
                 <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                  <div className="min-w-0">
+                  {e.photo && (
+                    <img
+                      src={e.photo}
+                      alt={`Photo of the ${e.kind.toLowerCase()} of ${v.name}`}
+                      className="h-14 w-20 shrink-0 rounded-md border border-border bg-white object-contain"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
                     <p className="font-medium">
                       {itemText(e)}
                       {v.demo && (

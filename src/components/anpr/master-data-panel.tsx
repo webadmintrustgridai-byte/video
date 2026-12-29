@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { detailTime, tableOf, vehicleTable } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useMasterData } from "@/lib/anpr/master-data-context";
 import {
@@ -377,12 +378,67 @@ export function MasterDataPanel({
       <StatRow
         label="Master data overview"
         stats={[
-          { label: "Companies", value: companies.length, icon: Building2, tone: "navy" },
-          { label: "Employees", value: employees.length, icon: Users, tone: "info" },
-          { label: "Contractors", value: contractors.length, icon: HardHat, tone: "info" },
-          { label: "Vehicles", value: vehicles.length, icon: Car, tone: "navy" },
+          {
+            label: "Companies",
+            details: () =>
+              tableOf(companies, [
+                ["Company", (c) => c.name],
+                ["Kind", (c) => c.companyType.replace(/_/g, " ")],
+                ["Code", (c) => c.registrationCode],
+                ["Contact", (c) => c.contactName],
+                ["Status", (c) => c.status],
+              ]),
+            value: companies.length,
+            icon: Building2,
+            tone: "navy",
+          },
+          {
+            label: "Employees",
+            details: () =>
+              tableOf(employees, [
+                ["Name", (e) => e.fullName],
+                ["Code", (e) => e.employeeCode],
+                ["Department", (e) => e.department],
+                ["Job", (e) => e.designation],
+                ["Approves visitors", (e) => (e.canApproveVisitors ? "Yes" : "No")],
+                ["Status", (e) => e.status],
+              ]),
+            value: employees.length,
+            icon: Users,
+            tone: "info",
+          },
+          {
+            label: "Contractors",
+            details: () =>
+              tableOf(contractors, [
+                ["Name", (c) => c.fullName],
+                ["Company", (c) => c.companyName],
+                ["Kind", (c) => c.contractorType.replace(/_/g, " ")],
+                ["From", (c) => detailTime(c.validFrom)],
+                ["Until", (c) => detailTime(c.validUntil)],
+              ]),
+            value: contractors.length,
+            icon: HardHat,
+            tone: "info",
+          },
+          {
+            label: "Vehicles",
+            details: () => vehicleTable(vehicles),
+            value: vehicles.length,
+            icon: Car,
+            tone: "navy",
+          },
           {
             label: "Linked vehicles",
+            details: () =>
+              tableOf(vehicleAssociations, [
+                ["Number plate", (a) => a.normalizedPlate],
+                ["Linked to", (a) => a.subjectName],
+                ["As", (a) => a.associationRole.replace(/_/g, " ").toLowerCase()],
+                ["From", (a) => detailTime(a.validFrom)],
+                ["Until", (a) => detailTime(a.validUntil)],
+                ["Now", (a) => (a.isActive ? "Yes" : "No")],
+              ]),
             icon: Link2,
             tone: "success",
             value: vehicleAssociations.filter((a) => a.isActive).length,
@@ -390,6 +446,13 @@ export function MasterDataPanel({
           },
           {
             label: "Permissions",
+            details: () =>
+              tableOf(vehiclePermissions, [
+                ["Number plate", (p) => p.normalizedPlate],
+                ["Status", (p) => p.status],
+                ["From", (p) => detailTime(p.validFrom)],
+                ["Until", (p) => detailTime(p.validUntil)],
+              ]),
             value: vehiclePermissions.length,
             note: "vehicles at a site",
             icon: KeyRound,

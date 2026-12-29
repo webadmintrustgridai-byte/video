@@ -17,8 +17,14 @@ import { useAuth } from "@/lib/anpr/auth-context";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
-import { useSensors } from "@/lib/anpr/sensor-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
+import {
+  DEVICE_STATUS,
+  DEVICE_TYPES,
+  useAllDevices,
+  useOwnDevices,
+  type UnifiedDeviceRecord,
+} from "@/lib/anpr/use-devices";
 import { BY_ID, useKept } from "@/lib/anpr/use-shared-list";
 import { opsPanel, opsSelect, PageHeader } from "./ops-ui";
 
@@ -36,83 +42,7 @@ export interface ShiftHandoverRecord {
   acknowledgedAt: string | null;
 }
 
-export interface UnifiedDeviceRecord {
-  id: string;
-  deviceCode: string;
-  name: string;
-  deviceType:
-    | "cctv_camera"
-    | "anpr_camera"
-    | "mobile_camera"
-    | "drone_feed"
-    | "rfid_reader"
-    | "qr_scanner"
-    | "access_control"
-    | "parking_system"
-    | "iot_sensor"
-    | "vibration_sensor"
-    | "barrier_controller"
-    | "visitor_system"
-    | "directory_sync"
-    | "cms_connector"
-    | "third_party_api";
-  location: string;
-  protocol: string;
-  connectivityStatus: "online" | "degraded" | "offline" | "unconfigured" | "simulated_test";
-  lastHeartbeat: string | null;
-  eventType: string;
-}
-
 const HANDOVER_KEY = "gatewatch_ent_shift_handovers_v1";
-const DEVICES_KEY = "gatewatch_ent_devices_v1";
-
-const DEFAULT_ADAPTER_DEVICES: UnifiedDeviceRecord[] = [
-  {
-    id: "DEV-RFID-01",
-    deviceCode: "RFID-G1",
-    name: "Main Gate UHF RFID Reader",
-    deviceType: "rfid_reader",
-    location: "Main Gate",
-    protocol: "REST Webhook / Edge Bridge",
-    connectivityStatus: "unconfigured",
-    lastHeartbeat: null,
-    eventType: "tag_read",
-  },
-  {
-    id: "DEV-QR-01",
-    deviceCode: "QR-GATE-PWA",
-    name: "Guard PWA Camera QR Scanner",
-    deviceType: "qr_scanner",
-    location: "All Gates",
-    protocol: "Browser MediaStream (jsQR)",
-    connectivityStatus: "online",
-    lastHeartbeat: new Date().toISOString(),
-    eventType: "visitor_pass_scan",
-  },
-  {
-    id: "DEV-CMS-01",
-    deviceCode: "CMS-BRIDGE",
-    name: "CMS & Private Media Storage Adapter",
-    deviceType: "cms_connector",
-    location: "Central Server",
-    protocol: "Server-Side REST / Signed URL",
-    connectivityStatus: "unconfigured",
-    lastHeartbeat: null,
-    eventType: "media_ingest_and_playback",
-  },
-  {
-    id: "DEV-DRONE-01",
-    deviceCode: "DRONE-RTMP",
-    name: "Authorized Perimeter Drone Ingest",
-    deviceType: "drone_feed",
-    location: "Perimeter",
-    protocol: "RTMP/RTSP via MediaMTX",
-    connectivityStatus: "unconfigured",
-    lastHeartbeat: null,
-    eventType: "live_aerial_video",
-  },
-];
-
 export function CommandPostAndDevicePanel({
   onEmergencyEscalate,
 }: {
@@ -121,9 +51,8 @@ export function CommandPostAndDevicePanel({
   const { currentUser, activeRole } = useAuth();
   const { cameras, healthById } = useCameraPlatform();
   const { selectedFacility } = useFacilities();
-  const { activeVisits, securityAlerts, barrierGates } = useRegistry();
+  const { activeVisits, securityAlerts } = useRegistry();
   const { visitors } = useSiteOps();
-  const { sensors } = useSensors();
 
   const [handovers, setHandovers] = useKept<ShiftHandoverRecord>(
     "handovers",
@@ -131,12 +60,8 @@ export function CommandPostAndDevicePanel({
     () => [],
     BY_ID,
   );
-  const [extraDevices, setExtraDevices] = useKept<UnifiedDeviceRecord>(
-    "devices",
-    DEVICES_KEY,
-    () => DEFAULT_ADAPTER_DEVICES,
-    { ...BY_ID, defaults: DEFAULT_ADAPTER_DEVICES },
-  );
+  const [extraDevices, setExtraDevices] = useOwnDevices();
+  const unifiedDevices = useAllDevices(extraDevices);
 
   const [incomingOfficer, setIncomingOfficer] = useState("");
   const [handoverNotes, setHandoverNotes] = useState("");
@@ -155,56 +80,6 @@ export function CommandPostAndDevicePanel({
   ).length;
   const openAlerts = securityAlerts.filter((a) => a.status !== "RESOLVED").length;
   const visitorsInside = visitors.filter((v) => v.status === "inside").length;
-
-  // Combine live cameras, sensors, barriers, and registered adapters into unified 15-source inventory
-  const unifiedDevices: UnifiedDeviceRecord[] = [
-    ...cameras.map((c) => ({
-      id: c.id,
-      deviceCode: c.cameraId,
-      name: c.name,
-      deviceType: (c.streamType === "mobile_stream"
-        ? "mobile_camera"
-        : c.sourceCategory === "Drone Cameras"
-          ? "drone_feed"
-          : "anpr_camera") as UnifiedDeviceRecord["deviceType"],
-      location: c.location,
-      protocol: c.streamType.toUpperCase(),
-      connectivityStatus: (c.streamType === "simulated"
-        ? "simulated_test"
-        : (healthById[c.id]?.status ?? c.status) === "ONLINE"
-          ? "online"
-          : "offline") as UnifiedDeviceRecord["connectivityStatus"],
-      lastHeartbeat: healthById[c.id]?.lastHeartbeat ?? c.lastHeartbeat,
-      eventType: "video_stream_and_anpr",
-    })),
-    ...sensors.map((s) => ({
-      id: s.id,
-      deviceCode: s.deviceId,
-      name: s.name,
-      deviceType: (s.type === "vibration"
-        ? "vibration_sensor"
-        : "iot_sensor") as UnifiedDeviceRecord["deviceType"],
-      location: s.facilityId,
-      protocol: "MQTT -> Supabase Bridge",
-      connectivityStatus: "unconfigured" as const,
-      lastHeartbeat: null,
-      eventType: `sensor_${s.type}`,
-    })),
-    ...barrierGates.map((g) => ({
-      id: g.gateId,
-      deviceCode: g.gateId,
-      name: g.name,
-      deviceType: "barrier_controller" as const,
-      location: g.cameraId,
-      protocol: g.isRealHardware ? "Relay Controller (Auth PIN)" : "Software Simulation",
-      connectivityStatus: (g.isRealHardware
-        ? "unconfigured"
-        : "simulated_test") as UnifiedDeviceRecord["connectivityStatus"],
-      lastHeartbeat: g.lastActionAt,
-      eventType: "gate_actuation",
-    })),
-    ...extraDevices,
-  ];
 
   async function handleSubmitHandover(e: React.FormEvent) {
     e.preventDefault();
@@ -287,8 +162,8 @@ export function CommandPostAndDevicePanel({
   return (
     <div className="space-y-5" aria-label="Command Post Operations and Unified Device Registry">
       <PageHeader
-        title="Command Post Operations & Unified Multi-Source Device Registry"
-        description="Gate shift handovers, emergency escalation, officer activity logs, and truthful health tracking across all 15 hardware/software source types."
+        title="Handover & Devices"
+        description="Notes for the next shift, and the state of every device."
       />
 
       {/* Emergency Escalation Strip */}
@@ -382,11 +257,11 @@ export function CommandPostAndDevicePanel({
         <form onSubmit={handleRegisterDevice} className={`${opsPanel} space-y-3`}>
           <h2 className="flex items-center gap-1.5 text-base font-semibold">
             <Cpu className="size-4 text-primary" />
-            Register Integration Source / Device (15 Supported Types)
+            Add a device
           </h2>
           <p className="text-xs text-muted-foreground">
-            Unconnected devices always display as <strong>Unconfigured</strong> or{" "}
-            <strong>Simulated Test</strong> — hardware is never misrepresented as live production.
+            A device that is not connected always says <strong>Not connected yet</strong> or{" "}
+            <strong>Sample only</strong>, so nobody mistakes it for a real one.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -419,21 +294,11 @@ export function CommandPostAndDevicePanel({
                 value={devType}
                 onChange={(e) => setDevType(e.target.value as UnifiedDeviceRecord["deviceType"])}
               >
-                <option value="cctv_camera">CCTV Camera</option>
-                <option value="anpr_camera">ANPR Camera</option>
-                <option value="mobile_camera">Mobile Camera</option>
-                <option value="drone_feed">Authorized Drone Feed</option>
-                <option value="rfid_reader">RFID Reader</option>
-                <option value="qr_scanner">QR Scanner</option>
-                <option value="access_control">Access Control (PACS)</option>
-                <option value="parking_system">Parking System</option>
-                <option value="iot_sensor">IoT Sensor</option>
-                <option value="vibration_sensor">Vibration Sensor</option>
-                <option value="barrier_controller">Barrier System</option>
-                <option value="visitor_system">Visitor Management</option>
-                <option value="directory_sync">Employee / Company DB</option>
-                <option value="cms_connector">CMS Connector</option>
-                <option value="third_party_api">Authorized Third-Party API</option>
+                {Object.entries(DEVICE_TYPES).map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -476,8 +341,8 @@ export function CommandPostAndDevicePanel({
                 <tr key={d.id}>
                   <td className="px-3 py-2 font-mono font-bold">{d.deviceCode}</td>
                   <td className="px-3 py-2 font-medium">{d.name}</td>
-                  <td className="px-3 py-2 font-mono text-[11px]">{d.deviceType}</td>
-                  <td className="px-3 py-2">{d.location}</td>
+                  <td className="px-3 py-2">{DEVICE_TYPES[d.deviceType]}</td>
+                  <td className="px-3 py-2">{d.site || d.location}</td>
                   <td className="px-3 py-2 text-muted-foreground">{d.protocol}</td>
                   <td className="px-3 py-2">
                     <Badge
@@ -490,7 +355,7 @@ export function CommandPostAndDevicePanel({
                       }
                       className="text-[10px] uppercase"
                     >
-                      {d.connectivityStatus.replace(/_/g, " ")}
+                      {DEVICE_STATUS[d.connectivityStatus]}
                     </Badge>
                   </td>
                   <td className="px-3 py-2 font-mono text-[10px] text-muted-foreground">

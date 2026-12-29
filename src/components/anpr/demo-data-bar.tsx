@@ -75,17 +75,3 @@ export function DemoChip() {
     </span>
   );
 }
-
-/** Clients read it in full, and cannot remove it. */
-export function SampleClientNote() {
-  if (!useDemoData().isOn) return null;
-  return (
-    <p
-      role="note"
-      className="flex items-center gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
-    >
-      <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
-      This is sample data for a sample client. No real camera, sensor or site is connected yet.
-    </p>
-  );
-}

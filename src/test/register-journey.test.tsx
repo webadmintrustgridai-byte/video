@@ -207,6 +207,8 @@ describe("from the link to the gate", () => {
     type("Emergency contact: mobile number", "9876500002");
     fireEvent.click(screen.getByRole("checkbox", { name: /safety rules/ }));
     expect(screen.queryByRole("checkbox", { name: /parking/ })).toBeNull();
+    expect(screen.queryByRole("grid")).toBeNull();
+    press("Another day");
     fireEvent.click(screen.getByRole("button", { name: /next month/i }));
     const day = screen.getAllByRole("button", { name: /15th/ }).at(-1)!;
     fireEvent.click(day);
@@ -246,6 +248,9 @@ describe("from the link to the gate", () => {
     answer(/need a meal/, "Yes");
     type("Lunch", "2");
     answer(/bringing a laptop/, "Yes");
+    type("Laptop make and model", "Dell Latitude");
+    type("Laptop serial number", "SN-77");
+    answer(/camera, tools or other/, "Yes");
     type("What is item 1?", "Maintenance tools");
     fireEvent.click(screen.getByRole("checkbox", { name: /safety rules/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
@@ -254,7 +259,9 @@ describe("from the link to the gate", () => {
     expect(screen.getByRole("heading", { name: "Sample pass" })).toBeInTheDocument();
     expect(screen.getByText("Not sent")).toBeInTheDocument();
     expect(screen.getByText("Lunch: 2 at 13:00")).toBeInTheDocument();
-    expect(screen.getByText("1 Maintenance tools")).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 Laptop, Dell Latitude, serial SN-77; 1 Maintenance tools/),
+    ).toBeInTheDocument();
     expect(server.urls).toHaveLength(0);
   });
 

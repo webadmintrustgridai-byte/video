@@ -9,15 +9,8 @@ import {
 } from "react";
 import { toast } from "sonner";
 
-import { useWhichApp } from "./auth-context";
 import { CameraPlatformContext } from "./camera-context";
-import {
-  DEMO_CLIENT,
-  isDemoSite,
-  withDemoRules,
-  withDemoSites,
-  withoutClaimedCameras,
-} from "./demo-sites";
+import { isDemoSite, withDemoRules, withDemoSites, withoutClaimedCameras } from "./demo-sites";
 import { ALL_LOCATIONS, assignCamera } from "./location-scope";
 import { useRecordsDb, type RecordsDb } from "./records-db";
 import { useSharedRefresh } from "./use-shared-refresh";
@@ -133,8 +126,6 @@ const NO_CAMERAS: CameraRecord[] = [];
 
 export function FacilityProvider({ children }: { children: ReactNode }) {
   const db = useRecordsDb();
-  const isUserApp = useWhichApp() === "user";
-  // Every camera, not only a client's own: sample sites are made before the client has any.
   const cameras = useContext(CameraPlatformContext)?.cameras ?? NO_CAMERAS;
   const [facilities, setFacilities] = useState<ManufacturingFacility[]>(() =>
     // With a database, nothing about a site is kept in the browser.
@@ -188,9 +179,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   };
 
   const addDemoSites = () => {
-    const next = withDemoSites(facilities, cameras).filter(
-      (f) => !isUserApp || !isDemoSite(f) || f.companyName === DEMO_CLIENT,
-    );
+    const next = withDemoSites(facilities, cameras);
     setFacilities(next);
     return next.filter(isDemoSite).map((f) => f.id);
   };

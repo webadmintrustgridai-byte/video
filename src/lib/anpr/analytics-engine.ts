@@ -625,7 +625,7 @@ export async function computeOperationalAnalytics(params: {
           id: String(d.id),
           cameraId: String(d.camera_id),
           cameraName: String(d.camera_id),
-          cameraLocation: "ISI Campus",
+          cameraLocation: "Main campus",
           zone: "Perimeter",
           plateNumber: String(d.plate_number),
           rawOcrText: String(d.raw_ocr_text || d.plate_number),

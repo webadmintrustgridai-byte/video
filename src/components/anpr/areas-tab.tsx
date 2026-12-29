@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { areaEventTable, permitTable, tableOf } from "@/lib/anpr/detail-table";
 import { passKey } from "@/lib/anpr/registration";
 import { useRegistrations } from "@/lib/anpr/registrations-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
@@ -87,10 +88,34 @@ export function AreasTab() {
       <StatRow
         label="Area figures"
         stats={[
-          { label: "Areas", value: areas.length, icon: LayoutGrid, tone: "navy" },
-          { label: "In an area", value: where.size, note: "now", icon: UserCheck, tone: "info" },
+          {
+            label: "Areas",
+            details: () =>
+              tableOf(areas, [
+                ["Area", ({ zone }) => zone.name],
+                ["Site", ({ facility }) => facility.name],
+              ]),
+            value: areas.length,
+            icon: LayoutGrid,
+            tone: "navy",
+          },
+          {
+            label: "In an area",
+            details: () => areaEventTable([...where.values()], siteName),
+            value: where.size,
+            note: "now",
+            icon: UserCheck,
+            tone: "info",
+          },
           {
             label: "Refused",
+            details: () =>
+              areaEventTable(
+                events.filter(
+                  (e) => isHere(e) && e.kind === "refused" && indiaClock(e.at).day === day,
+                ),
+                siteName,
+              ),
             value: refusedToday,
             note: "today",
             alert: refusedToday > 0,
@@ -98,6 +123,11 @@ export function AreasTab() {
           },
           {
             label: "Valid permits",
+            details: () =>
+              permitTable(
+                permits.filter((p) => isHere(p) && isValidPermit(p, day)),
+                siteName,
+              ),
             value: permits.filter((p) => isHere(p) && isValidPermit(p, day)).length,
             icon: FileCheck,
             tone: "success",

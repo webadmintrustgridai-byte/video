@@ -34,7 +34,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
       <div className="w-full max-w-md space-y-5 rounded-lg border border-border bg-card p-6">
-        <AppBrand app="admin" />
+        <AppBrand />
         {sheetNeedsSignIn ? <SheetSignIn onPage /> : <PasswordForm onEnter={enter} />}
         <VisitorWay />
       </div>

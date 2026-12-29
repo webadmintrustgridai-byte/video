@@ -31,6 +31,7 @@ import { Label } from "@/components/ui/label";
 import { normalizePlateKey } from "@/lib/anpr/analytics-engine";
 import { WEEKDAYS } from "@/lib/anpr/crowd-engine";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { tableOf, visitorTable } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { ALL_LOCATIONS } from "@/lib/anpr/location-scope";
 import type { BadgeDetails } from "@/lib/anpr/badge";
@@ -69,6 +70,7 @@ import {
   parkingText,
   STATE_LABEL,
   visitorCounts,
+  visitorGroups,
   visitMs,
   visitState,
   waitingMs,
@@ -378,14 +380,41 @@ export function VisitorsTab({
   }
 
   // 4 Intelligence Groups (business-purpose hierarchy)
+  const groups = visitorGroups(visitors, timeZone, new Date(effectiveNow));
+  const nameOfSite = (id: string) => facilities.find((f) => f.id === id)?.name ?? "";
+  const parkingTable = () =>
+    tableOf(
+      scopedFacilities.filter((f) => f.visitorParking),
+      [
+        ["Site", (f) => f.name],
+        ["Visitor places", (f) => f.visitorParking],
+        ["Used", (f) => groups.parked.filter((v) => v.facilityId === f.id).length],
+        [
+          "Free",
+          (f) =>
+            Math.max(
+              0,
+              (f.visitorParking ?? 0) - groups.parked.filter((v) => v.facilityId === f.id).length,
+            ),
+        ],
+      ],
+    );
   const kpiGroups: Array<{ title: string; subtitle: string; items: StatItem[] }> = [
     {
       title: "Visitor Intelligence",
       subtitle: "Arrivals & pre-registrations",
       items: [
-        { label: "Total", value: counts.today, note: "today", icon: Users, tone: "navy" },
+        {
+          label: "Total",
+          details: () => visitorTable(groups.today, nameOfSite),
+          value: counts.today,
+          note: "today",
+          icon: Users,
+          tone: "navy",
+        },
         {
           label: "Expected",
+          details: () => visitorTable(groups.expected, nameOfSite),
           value: counts.expected,
           note: "today",
           icon: CalendarClock,
@@ -394,6 +423,7 @@ export function VisitorsTab({
         },
         {
           label: "Pre-registered",
+          details: () => visitorTable(groups.preRegistered, nameOfSite),
           value: counts.preRegistered,
           note: "online, still to come",
           icon: ClipboardCheck,
@@ -401,6 +431,7 @@ export function VisitorsTab({
         },
         {
           label: "Scheduled",
+          details: () => visitorTable(groups.scheduled, nameOfSite),
           value: counts.scheduled,
           note: "later days",
           icon: CalendarDays,
@@ -408,6 +439,7 @@ export function VisitorsTab({
         },
         {
           label: "Waiting",
+          details: () => visitorTable(groups.waiting, nameOfSite),
           value: counts.waiting,
           note: "at the gate",
           icon: Clock,
@@ -422,6 +454,7 @@ export function VisitorsTab({
       items: [
         {
           label: "Inside",
+          details: () => visitorTable(groups.inside, nameOfSite),
           value: counts.inside,
           note: "live occupancy",
           icon: UserCheck,
@@ -432,6 +465,11 @@ export function VisitorsTab({
           ? [
               {
                 label: "Female",
+                details: () =>
+                  visitorTable(
+                    visitors.filter((v) => v.extra?.gender === "Female"),
+                    nameOfSite,
+                  ),
                 value: femaleInside,
                 note: `inside · ${femaleTotal} total`,
                 icon: UserRound,
@@ -439,6 +477,11 @@ export function VisitorsTab({
               },
               {
                 label: "Male",
+                details: () =>
+                  visitorTable(
+                    visitors.filter((v) => v.extra?.gender === "Male"),
+                    nameOfSite,
+                  ),
                 value: maleInside,
                 note: `inside · ${maleTotal} total`,
                 icon: UserRound,
@@ -448,6 +491,7 @@ export function VisitorsTab({
           : []),
         {
           label: "Overnight",
+          details: () => visitorTable(groups.overnight, nameOfSite),
           value: counts.overnight,
           note: "inside since earlier day",
           icon: Moon,
@@ -461,6 +505,7 @@ export function VisitorsTab({
       items: [
         {
           label: "Overstaying",
+          details: () => visitorTable(groups.overstaying, nameOfSite),
           value: counts.overstaying,
           note: counts.overstaying > 0 ? "requires attention" : "all on schedule",
           alert: counts.overstaying > 0,
@@ -470,6 +515,7 @@ export function VisitorsTab({
         },
         {
           label: "Denied",
+          details: () => visitorTable(groups.denied, nameOfSite),
           value: counts.denied,
           note: "today",
           alert: counts.denied > 0,
@@ -479,6 +525,7 @@ export function VisitorsTab({
         },
         {
           label: "Checked in",
+          details: () => visitorTable(groups.checkedInToday, nameOfSite),
           value: counts.checkedInToday,
           note: "today",
           icon: LogIn,
@@ -486,6 +533,7 @@ export function VisitorsTab({
         },
         {
           label: "Checked out",
+          details: () => visitorTable(groups.checkedOutToday, nameOfSite),
           value: counts.checkedOutToday,
           note: "today",
           icon: LogOut,
@@ -500,6 +548,7 @@ export function VisitorsTab({
       items: [
         {
           label: "With vehicles",
+          details: () => visitorTable(groups.withVehicles, nameOfSite),
           value: counts.withVehicles,
           note: "inside now",
           icon: Car,
@@ -507,6 +556,7 @@ export function VisitorsTab({
         },
         {
           label: "Parking used",
+          details: () => visitorTable(groups.parked, nameOfSite),
           value: counts.parked,
           note: "occupied slots",
           icon: ParkingSquare,
@@ -514,6 +564,7 @@ export function VisitorsTab({
         },
         {
           label: "Parking free",
+          details: parkingTable,
           value: counts.parkingFree,
           note: "available slots",
           icon: ParkingCircle,
@@ -521,6 +572,7 @@ export function VisitorsTab({
         },
         {
           label: "Parking utilization",
+          details: parkingTable,
           value: `${parkingPct}%`,
           note:
             totalParkingPlaces > 0

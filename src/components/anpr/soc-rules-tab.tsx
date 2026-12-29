@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { detailTime, tableOf } from "@/lib/anpr/detail-table";
 import type { GovernancePolicyRule, IncidentSeverity, PolicySection } from "@/lib/anpr/soc-engine";
 
 import { PageHeader, StatRow } from "./ops-ui";
@@ -39,6 +40,17 @@ const PRIORITY_BADGE: Record<IncidentSeverity, string> = {
   Medium: "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300",
   Low: "border-sky-500/40 bg-sky-500/12 text-sky-700 dark:text-sky-300",
 };
+
+const ruleTable = (rules: GovernancePolicyRule[]) =>
+  tableOf(rules, [
+    ["Rule", (p) => p.name],
+    ["Section", (p) => p.section],
+    ["What it says", (p) => p.description],
+    ["Priority", (p) => p.priority],
+    ["Owner", (p) => p.owner],
+    ["Status", (p) => p.status],
+    ["Changed", (p) => detailTime(p.lastUpdated)],
+  ]);
 
 export function SocRulesTab({
   policies,
@@ -79,20 +91,29 @@ export function SocRulesTab({
       <StatRow
         label="Rule figures"
         stats={[
-          { label: "Rules", value: policies.length, icon: ScrollText, tone: "navy" },
+          {
+            label: "Rules",
+            details: () => ruleTable(policies),
+            value: policies.length,
+            icon: ScrollText,
+            tone: "navy",
+          },
           {
             label: "Active",
+            details: () => ruleTable(policies.filter((p) => p.status === "Active")),
             value: policies.filter((p) => p.status === "Active").length,
             icon: ToggleRight,
             tone: "success",
           },
           {
             label: "Not active",
+            details: () => ruleTable(policies.filter((p) => p.status !== "Active")),
             value: policies.filter((p) => p.status !== "Active").length,
             icon: ToggleLeft,
           },
           {
             label: "Critical",
+            details: () => ruleTable(policies.filter((p) => p.priority === "Critical")),
             value: policies.filter((p) => p.priority === "Critical").length,
             note: "highest priority",
             icon: Shield,
@@ -199,7 +220,7 @@ export function SocRulesTab({
           <DialogHeader>
             <DialogTitle className="text-base">Add Governance Rule or Policy</DialogTitle>
             <DialogDescription className="text-xs">
-              Define a new enforcement policy for Gatewatch SOC operations.
+              Write a new rule for your sites.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-xs">

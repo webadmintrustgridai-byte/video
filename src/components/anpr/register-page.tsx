@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Copy, Download, LogOut, Moon, Pencil, Sun } from "lucide-react";
+import { AlertTriangle, Download, LogOut, Moon, Pencil, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import {
   today,
   type OwnRegistration,
 } from "@/lib/anpr/registration";
-import { saveBadge } from "@/lib/anpr/badge";
+import type { TicketDetails } from "@/lib/anpr/badge";
 import { formRules, NEW_SITE_RULES } from "@/lib/anpr/site-rules";
 import { getDefaultVisitorLinkCode } from "@/lib/anpr/supabase-config";
 import { MEAL_LABEL, MEALS } from "@/lib/anpr/visit-extra";
@@ -25,8 +25,8 @@ import { visitorRequests } from "@/lib/anpr/visitor-requests";
 import { AppBrand } from "./app-brand";
 import { Field, Problem } from "./form-field";
 import { opsPanel } from "./ops-ui";
-import { QrImage } from "./qr-image";
 import { RegisterForm, type Send, type SiteChoice } from "./register-form";
+import { TicketActions, VisitorTicket } from "./visitor-ticket";
 
 type Screen = "form" | "find" | "pass";
 /** The location's link only. Nothing about the person is kept on the phone. */
@@ -88,21 +88,34 @@ const typeName = (own: OwnRegistration) => own.visitor_type || PERSON_LABEL[own.
 const departmentOf = (own: OwnRegistration) => own.extra?.department || own.department;
 const areasOf = (own: OwnRegistration) => (own.extra?.zones ?? []).map((z) => z.name).join(", ");
 
-/** Lines shown in the saved picture of the pass. */
-function passLines(own: OwnRegistration): string[] {
-  const areas = areasOf(own);
-  return [
-    own.company || own.department,
-    own.host && `Meeting ${own.host}`,
-    own.extra?.department ? `Department ${own.extra.department}` : "",
-    areas && `Areas: ${areas}`,
-    own.vehicle_number ? `Vehicle ${own.vehicle_number}` : "No vehicle",
-    own.site,
-    own.visit_at && showVisit(own.visit_at, own.leave_at),
-    own.parking && "Parking asked for",
-    own.id_type && `Bring your ${own.id_type}`,
-    own.work_from && `${showDay(own.work_from)} to ${showDay(own.work_until)}`,
-  ].filter(Boolean);
+/** What is written on the pass, on the screen and in the saved picture. */
+function ticketOf(own: OwnRegistration, status: string): TicketDetails {
+  const isVisitor = own.person_type === "visitor";
+  const parking = own.parking_slot
+    ? `Place ${own.parking_slot}`
+    : own.parking
+      ? "Asked for"
+      : "Not needed";
+  const rows: [string, string][] = [
+    ["Location", own.site],
+    ["Meeting", own.host],
+    ["Visit date", own.visit_at ? showDay(today(Date.parse(own.visit_at))) : ""],
+    ["Valid until", own.leave_at ? showTime(own.leave_at) : ""],
+    ["Work dates", own.work_from && `${showDay(own.work_from)} to ${showDay(own.work_until)}`],
+    ["Vehicle", own.vehicle_number || "No vehicle"],
+    ["Parking", own.vehicle_number ? parking : ""],
+    ["Areas", areasOf(own)],
+    ["Bring your ID", own.id_type],
+  ];
+  return {
+    title: isVisitor ? "Visitor pass" : `${PERSON_LABEL[own.person_type]} pass`,
+    name: own.name,
+    company: own.company || own.department,
+    pass: own.pass_number,
+    status,
+    photo: own.photo ?? "",
+    rows: rows.filter(([, value]) => value),
+  };
 }
 
 /**
@@ -134,6 +147,7 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
   };
   const [sites, setSites] = useState<SiteChoice[] | null>(isSample ? SAMPLE_SITES : null);
   const [isOldServer, setIsOldServer] = useState(false);
+  const [canSendItemPhoto, setCanSendItemPhoto] = useState(isSample);
   const [problem, setProblem] = useState<string | null>(
     link || isSample ? null : "This link is not complete. Ask the company to send it again.",
   );
@@ -171,6 +185,7 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
         localStorage.setItem(LINK_KEY, hash);
         const others = (data["sites"] ?? []) as SiteChoice[];
         setIsOldServer(!("form" in data));
+        setCanSendItemPhoto(data["itemPhoto"] === true);
         setSites([
           {
             id: String(data["id"] ?? ""),
@@ -208,7 +223,7 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
           <AppBrand app="visitor" />
           <div className="flex items-center gap-2">
             {!isSample && sites && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+              <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 sm:inline-flex text-xs font-medium text-emerald-700 dark:text-emerald-300">
                 <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                 Live
               </span>
@@ -228,8 +243,15 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
               )}
             </Button>
             {view === "mobile" && canInstall && (
-              <Button type="button" variant="outline" onClick={() => void promptPwaInstall()}>
-                Install app
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 px-3"
+                aria-label="Install app"
+                onClick={() => void promptPwaInstall()}
+              >
+                <Download className="size-4" aria-hidden="true" />
+                <span className="hidden min-[380px]:inline">Install</span>
               </Button>
             )}
           </div>
@@ -303,6 +325,7 @@ export function RegisterPage({ view = "web" }: { view?: "web" | "mobile" }) {
               own={isChanging ? own : null}
               isSample={isSample}
               canSendPhoto={isSample || link?.sheetUrl === SUPABASE_LINK}
+              canSendItemPhoto={canSendItemPhoto}
               isOldServer={isOldServer}
               send={send}
               onDone={showPass}
@@ -399,7 +422,7 @@ function Details({ title, rows }: { title: string; rows: [string, string][] }) {
         {rows
           .filter(([, value]) => value)
           .map(([label, value]) => (
-            <div key={label} className="grid grid-cols-[8rem_1fr] gap-3 py-2">
+            <div key={label} className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2">
               <dt className="text-sm text-muted-foreground">{label}</dt>
               <dd className="break-words font-medium">{value}</dd>
             </div>
@@ -424,7 +447,6 @@ function Profile({
   onChange: () => void;
   onLogOut: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -465,7 +487,8 @@ function Profile({
         }
       : (STATUS[own.status] ?? STATUS["waiting"]!);
   const canChange = ["expected", "waiting", "approved", "refused"].includes(own.status);
-  const lines = passLines(own);
+  const made = ticketOf(own, status.label);
+  const ticket = isSample ? { ...made, title: "Sample pass" } : made;
   // Keep QR scannable for exit check-out when someone is currently inside and overstaying.
   const problem = isSample || isOverstaying ? null : passProblem(own, now);
   const { extra = {} } = own;
@@ -473,21 +496,14 @@ function Profile({
     (m) => `${MEAL_LABEL[m]}: ${extra.meals![m]}`,
   );
   const statusTone = isSample
-    ? "bg-muted text-foreground"
+    ? "bg-slate-200 text-slate-900"
     : isOverstaying
-      ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+      ? "bg-rose-500/15 text-rose-700"
       : ["expected", "approved", "inside"].includes(own.status)
-        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+        ? "bg-emerald-500/15 text-emerald-700"
         : own.status === "waiting"
-          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
-          : "bg-rose-500/15 text-rose-700 dark:text-rose-300";
-
-  const copyPass = () => {
-    void navigator.clipboard?.writeText(own.pass_number).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  };
+          ? "bg-amber-500/15 text-amber-800"
+          : "bg-rose-500/15 text-rose-700";
 
   return (
     <>
@@ -552,83 +568,19 @@ function Profile({
           Message from the company: {own.note}
         </p>
       )}
-      <div className={`grid items-start gap-5 ${isWide ? "lg:grid-cols-[20rem_1fr]" : ""}`}>
-        <div className="space-y-3">
-          <section aria-label="Pass" className={`${opsPanel} space-y-3 text-center`}>
-            <h2 className="text-lg font-semibold">{isSample ? "Sample pass" : "My pass"}</h2>
-            {own.photo && (
-              <img
-                src={own.photo}
-                alt={`Photo of ${own.name}`}
-                className="mx-auto size-24 rounded-lg object-cover"
-              />
-            )}
-            <div>
-              <p className="text-sm text-muted-foreground">Visitor ID</p>
-              <div className="mt-0.5 flex items-center justify-center gap-2">
-                <p className="text-3xl font-bold tracking-wide text-primary">{own.pass_number}</p>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 shrink-0"
-                  aria-label="Copy pass number"
-                  onClick={copyPass}
-                >
-                  {copied ? (
-                    <Check className="size-4 text-emerald-600" aria-hidden="true" />
-                  ) : (
-                    <Copy className="size-4" aria-hidden="true" />
-                  )}
-                </Button>
-              </div>
-            </div>
-            <p
-              className={`inline-block rounded-full px-3.5 py-1 text-sm font-semibold ${statusTone}`}
-            >
-              {status.label}
-            </p>
-            {problem ? (
-              <p role="status" className="text-sm">
-                {problem}
-              </p>
-            ) : (
-              <>
-                <QrImage
-                  text={own.pass_number}
-                  alt="QR code of your pass number"
-                  className="w-44"
-                />
-                {isOverstaying && (
-                  <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
-                    Show this QR code at the exit gate to check out.
-                  </p>
-                )}
-              </>
-            )}
-          </section>
-          <Button
-            type="button"
-            className="h-12 w-full text-base"
-            disabled={problem !== null}
-            onClick={() =>
-              saveBadge(
-                {
-                  type: typeName(own),
-                  name: own.name,
-                  pass: own.pass_number,
-                  lines: [...lines, `${status.label} on ${showDay(today())}`],
-                  code: own.pass_number,
-                },
-                `gatewatch-pass-${own.pass_number}`,
-              )
-            }
-          >
-            <Download className="size-4" aria-hidden="true" />
-            Save as picture
-          </Button>
+      <div
+        className={`grid grid-cols-1 items-start gap-5 ${isWide ? "lg:grid-cols-[20rem_1fr]" : ""}`}
+      >
+        <div className="min-w-0 space-y-3">
+          <VisitorTicket
+            ticket={ticket}
+            tone={statusTone}
+            problem={problem}
+            note={isOverstaying ? "Show this QR code at the exit gate to check out." : undefined}
+          />
+          <TicketActions ticket={ticket} email={own.email} isOff={problem !== null} />
         </div>
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Details
             title="My profile"
             rows={[
@@ -676,7 +628,11 @@ function Profile({
               [
                 "Equipment",
                 (extra.equipment ?? [])
-                  .map((e) => [`${e.quantity} ${e.kind}`, e.detail].filter(Boolean).join(", "))
+                  .map((e) =>
+                    [`${e.quantity} ${e.kind}`, e.detail, e.serial && `serial ${e.serial}`]
+                      .filter(Boolean)
+                      .join(", "),
+                  )
                   .join("; "),
               ],
             ]}

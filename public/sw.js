@@ -3,7 +3,7 @@
 // Phase 6: PWA Service Worker with Explicit Security Isolation
 // ============================================================================
 
-const CACHE_NAME = "gatewatch-shell-v11";
+const CACHE_NAME = "gatewatch-shell-v14";
 
 // Screens that open without internet
 const SCREENS = ["/", "/capture"];
@@ -11,7 +11,7 @@ const SCREENS = ["/", "/capture"];
 const STATIC_FILES = [
   "/manifest.webmanifest",
   "/favicon.ico",
-  "/isi-logo.png",
+  "/trustgrid-logo.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];
@@ -115,7 +115,7 @@ async function openScreen(event, path) {
     return (
       (await caches.match(path)) ||
       (await caches.match("/")) ||
-      offlineAnswer("Open Gatewatch once with internet first.")
+      offlineAnswer("Open the app once with internet first.")
     );
   }
 }
@@ -159,7 +159,7 @@ self.addEventListener("fetch", (event) => {
 
 // Push notification listener
 self.addEventListener("push", (event) => {
-  let data = { title: "Gatewatch Security Alert", body: "New security notification." };
+  let data = { title: "TRUSTGRID.AI alert", body: "New security notification." };
   try {
     if (event.data) {
       data = event.data.json();

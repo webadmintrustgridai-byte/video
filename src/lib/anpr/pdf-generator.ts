@@ -21,7 +21,11 @@ function truncateText(text: string, maxChars: number): string {
   return `${text.slice(0, Math.max(1, maxChars - 3))}...`;
 }
 
-export function generateReportPdfBytes(report: GeneratedReport): Uint8Array {
+/** With `note` the page says that instead of the date range and the filters of a report. */
+export function generateReportPdfBytes(
+  report: GeneratedReport,
+  { note }: { note?: string } = {},
+): Uint8Array {
   // A4 Landscape: 842 x 595 pt
   const pageWidth = 842;
   const pageHeight = 595;
@@ -73,7 +77,7 @@ export function generateReportPdfBytes(report: GeneratedReport): Uint8Array {
     pushText(
       marginX,
       pageHeight - 24,
-      `GATEWATCH ANPR VEHICLE INTELLIGENCE - ${report.title.toUpperCase()}`,
+      `TRUSTGRID.AI - ${report.title.toUpperCase()}`,
       12,
       true,
       "0.95 0.98 1",
@@ -81,7 +85,7 @@ export function generateReportPdfBytes(report: GeneratedReport): Uint8Array {
     pushText(
       marginX,
       pageHeight - 40,
-      `Generated: ${new Date(report.generatedAt).toLocaleString("en-IN")} | Operator: ${report.generatedBy} | Date Range: ${report.filters.startDate} to ${report.filters.endDate}${isContinuation ? " (Continued)" : ""}`,
+      `Generated: ${new Date(report.generatedAt).toLocaleString("en-IN")} | Operator: ${report.generatedBy} | ${note ?? `Date Range: ${report.filters.startDate} to ${report.filters.endDate}`}${isContinuation ? " (Continued)" : ""}`,
       8,
       false,
       "0.68 0.78 0.88",
@@ -110,16 +114,18 @@ export function generateReportPdfBytes(report: GeneratedReport): Uint8Array {
     report.filters.registrationNumber ? `Plate: ${report.filters.registrationNumber}` : null,
   ].filter(Boolean);
 
-  pushRect(marginX, y - 16, contentWidth, 22, "0.94 0.96 0.98");
-  pushText(
-    marginX + 8,
-    y - 9,
-    `Applied Filters: ${filterParts.join(" | ")}`,
-    8,
-    false,
-    "0.22 0.28 0.36",
-  );
-  y -= 30;
+  if (note === undefined) {
+    pushRect(marginX, y - 16, contentWidth, 22, "0.94 0.96 0.98");
+    pushText(
+      marginX + 8,
+      y - 9,
+      `Applied Filters: ${filterParts.join(" | ")}`,
+      8,
+      false,
+      "0.22 0.28 0.36",
+    );
+    y -= 30;
+  }
 
   // Summary Metrics Cards Row
   const kpiCount = Math.min(6, Math.max(1, report.summaryMetrics.length));
@@ -135,16 +141,25 @@ export function generateReportPdfBytes(report: GeneratedReport): Uint8Array {
 
   // Table Headers Helper
   const visibleColumns = report.columns.slice(0, 9);
-  const colWidth = contentWidth / Math.max(1, visibleColumns.length);
-  const maxCharsPerCol = Math.max(10, Math.floor(colWidth / 4.8));
+  // Each column gets room for its own text, so long names are not cut while short ones have space.
+  const need = visibleColumns.map((col) => {
+    const longest = report.records
+      .slice(0, 200)
+      .reduce((most, row) => Math.max(most, String(row[col.key] ?? "").length), 0);
+    return Math.min(38, Math.max(9, longest + 2, col.label.length + 4));
+  });
+  const allNeed = need.reduce((sum, n) => sum + n, 0) || 1;
+  const widths = need.map((n) => (n / allNeed) * contentWidth);
+  const lefts = widths.map((_, i) => marginX + widths.slice(0, i).reduce((sum, w) => sum + w, 0));
+  const maxChars = widths.map((w) => Math.max(6, Math.floor(w / 4.2)));
 
   const drawTableHeader = () => {
     pushRect(marginX, y - 14, contentWidth, 18, "0.12 0.18 0.28");
     visibleColumns.forEach((col, i) => {
       pushText(
-        marginX + i * colWidth + 4,
+        lefts[i]! + 4,
         y - 9,
-        truncateText(col.label.toUpperCase(), maxCharsPerCol),
+        truncateText(col.label.toUpperCase(), maxChars[i]!),
         7.5,
         true,
         "1 1 1",
@@ -165,7 +180,7 @@ export function generateReportPdfBytes(report: GeneratedReport): Uint8Array {
       "0.4 0.45 0.52",
     );
   } else {
-    report.records.slice(0, 400).forEach((row, rowIdx) => {
+    report.records.forEach((row, rowIdx) => {
       if (y < 48) {
         startNewPage(true);
         drawTableHeader();
@@ -178,9 +193,9 @@ export function generateReportPdfBytes(report: GeneratedReport): Uint8Array {
         const txt =
           rawVal !== null && rawVal !== undefined && rawVal !== "" ? String(rawVal) : "--";
         pushText(
-          marginX + i * colWidth + 4,
+          lefts[i]! + 4,
           y - 8,
-          truncateText(txt, maxCharsPerCol),
+          truncateText(txt, maxChars[i]!),
           7.5,
           i === 0,
           "0.12 0.16 0.22",
@@ -195,7 +210,7 @@ export function generateReportPdfBytes(report: GeneratedReport): Uint8Array {
   pushText(
     marginX,
     20,
-    `Total Records: ${report.totalRecords} | Gatewatch ANPR Vehicle Intelligence Platform`,
+    `Total Records: ${report.totalRecords} | TRUSTGRID.AI`,
     7.5,
     false,
     "0.45 0.5 0.58",

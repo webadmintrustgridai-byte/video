@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { checkTable } from "@/lib/anpr/detail-table";
 import { plateKey } from "@/lib/anpr/registration";
 import { useRegistry } from "@/lib/anpr/registry-context";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
@@ -95,6 +96,11 @@ function Checks() {
         stats={[
           {
             label: "Waiting",
+            details: () =>
+              checkTable(
+                rows.filter((c) => c.result === "waiting"),
+                siteName,
+              ),
             value: count("waiting"),
             note: "for an answer",
             icon: Clock,
@@ -102,11 +108,26 @@ function Checks() {
           },
           {
             label: "Need a decision",
+            details: () =>
+              checkTable(
+                rows.filter((c) => c.result === "concern"),
+                siteName,
+              ),
             value: count("concern"),
             alert: count("concern") > 0,
             icon: ShieldAlert,
           },
-          { label: "Nothing found", value: count("clear"), icon: ShieldCheck, tone: "success" },
+          {
+            label: "Nothing found",
+            details: () =>
+              checkTable(
+                rows.filter((c) => c.result === "clear"),
+                siteName,
+              ),
+            value: count("clear"),
+            icon: ShieldCheck,
+            tone: "success",
+          },
         ]}
       />
       <section aria-label="New check" className={`${opsPanel} space-y-3`}>

@@ -26,7 +26,7 @@ export function MenuGuideDialog({
         <DialogHeader>
           <DialogTitle>What each menu does</DialogTitle>
           <DialogDescription>
-            Gatewatch keeps track of the vehicles, visitors and cameras at all your sites in one
+            TRUSTGRID.AI keeps track of the vehicles, visitors and cameras at all your sites in one
             place. Choose a menu to open it.
           </DialogDescription>
         </DialogHeader>

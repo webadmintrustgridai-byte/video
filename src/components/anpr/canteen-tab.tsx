@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { tableOf } from "@/lib/anpr/detail-table";
 import { downloadCsvFile } from "@/lib/anpr/export-service";
 import type { ManufacturingFacility } from "@/lib/anpr/facility-types";
 import { canteenTotals, mealPlanId } from "@/lib/anpr/site-safety";
@@ -51,9 +52,31 @@ export function CanteenTab() {
       <StatRow
         label="Meals"
         stats={[
-          { label: "All meals", value: sum.total, icon: Utensils, tone: "navy" },
+          {
+            label: "All meals",
+            details: () =>
+              tableOf(sum.rows, [
+                ["Meal", (r) => MEAL_LABEL[r.meal]],
+                ["Employees", (r) => r.employees],
+                ["Visitors", (r) => r.visitors],
+                ["Contractors", (r) => r.contractors],
+                ["Total", (r) => r.total],
+              ]),
+            value: sum.total,
+            icon: Utensils,
+            tone: "navy",
+          },
           ...sum.rows.map((r) => ({
             label: MEAL_LABEL[r.meal],
+
+            details: () => ({
+              columns: ["For", "Meals"],
+              rows: [
+                ["Employees", r.employees],
+                ["Visitors", r.visitors],
+                ["Contractors", r.contractors],
+              ],
+            }),
             value: r.total,
             icon: MEAL_ICON[r.meal],
             note: `${r.visitors + r.contractors} for visitors and contractors`,

@@ -9,19 +9,16 @@ what is left before real use.
 
 ## 1. In short
 
-- The six apps are online and work with sample data.
+- The four apps are online and work with sample data.
 - The code and scripts for a shared Supabase database are finished and tested on a local copy.
 - **No Supabase project is connected yet.** Until then each browser keeps its own records.
 - **Number plates are not really read yet.** The readings on screen are samples. A plate reading service must be connected.
 - No real camera, barrier, RFID reader, sensor, email, SMS or WhatsApp service is connected.
 
-| App      | Web                                  | Phone                                       |
-| -------- | ------------------------------------ | ------------------------------------------- |
-| Admin    | https://video-chi-ten.vercel.app     | https://gatewatch-mobile.vercel.app         |
-| Customer | https://gatewatch-user.vercel.app    | https://gatewatch-user-mobile.vercel.app    |
-| Visitor  | https://gatewatch-visitor.vercel.app | https://gatewatch-visitor-mobile.vercel.app |
-
-The customer app is called "Gatewatch User" on screen.
+| App     | Web                                  | Phone                                       |
+| ------- | ------------------------------------ | ------------------------------------------- |
+| Admin   | https://video-chi-ten.vercel.app     | https://gatewatch-mobile.vercel.app         |
+| Visitor | https://gatewatch-visitor.vercel.app | https://gatewatch-visitor-mobile.vercel.app |
 
 ## 2. Audit and gaps
 
@@ -38,7 +35,6 @@ named is missing. **Not connected** needs equipment or an account.
 | C Plate reading        | Code to send pictures to a plate reading service, and a queue that tries again                                                             | Not connected | The service itself. Until then the app shows 10 sample plates, marked as simulated, and keeps them out of a connected database | High     |
 | C Vehicle 360          | Visits, time inside, calendar, charts, history, unresolved records                                                                         | Working       | Real plate readings. The figures come from sample or typed records today                                                       | High     |
 | C Mismatch checks      | Type, colour, impossible travel, low confidence, side-by-side pictures                                                                     | Working       | Real camera readings to tune the limits                                                                                        | High     |
-| D Customer dashboard   | Own locations only, no visitor details, no cases                                                                                           | Working       | Employee and visitor totals are not shown to customers, on purpose                                                             | Low      |
 | E Command Post         | Shift handover, device list, scanner, quick checks                                                                                         | Working       | Use on a real gate                                                                                                             | High     |
 | F Command Center       | Totals, map, comparison, search, full screen                                                                                               | Partly        | Storage use, a layout each person can arrange                                                                                  | Low      |
 | G Video evidence       | Private files, links that end after 15 minutes, file check, bookmarks, protection from deletion                                            | Working       | Real recordings. WordPress code exists but has no site or account and was not tried                                            | Medium   |
@@ -56,7 +52,6 @@ named is missing. **Not connected** needs equipment or an account.
 flowchart LR
   V[Visitor apps] -->|one database function, no sign-in| DB[(Supabase)]
   A[Admin apps] -->|sign-in, own role and locations| DB
-  C[Customer apps] -->|sign-in, own locations| DB
   A --> F[(Private files)]
   F --> DB
 ```
@@ -117,8 +112,8 @@ After changing a script, run `node scripts/build-database-setup.mjs`.
 | Automatic tests, including the 25 situations of section 37                            | All 322 pass. One slow screen test sometimes runs out of time when the computer is busy, and passes on its own |
 | Database scripts on a new project and on the older database layout                    | 60 and 61 checks passed                                                                                        |
 | Several people at once through the real Supabase code: conflicts, photos, other sites | Passed                                                                                                         |
-| Visitor registers, guard checks in and out, customer and other site cannot see it     | Passed                                                                                                         |
-| Every Admin and Customer menu opened in a browser with the database on                | No crash                                                                                                       |
+| Visitor registers, guard checks in and out, another site cannot see it                | Passed                                                                                                         |
+| Every Admin menu opened in a browser with the database on                             | No crash                                                                                                       |
 | A case from opening to approved closure, with a file                                  | Passed                                                                                                         |
 | Search in 50,000 records                                                              | About 0.2 seconds                                                                                              |
 | The six online links                                                                  | Open and show the right app                                                                                    |

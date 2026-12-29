@@ -43,6 +43,7 @@ import {
   type CameraStatus,
   type StreamType,
 } from "@/lib/anpr/types";
+import { cameraTable } from "@/lib/anpr/detail-table";
 import { AssignZoneDialog } from "./assign-zone-dialog";
 import { CameraDetailsDialog } from "./camera-details-dialog";
 import { CameraFormDialog } from "./camera-form-dialog";
@@ -195,14 +196,38 @@ export function CameraManagementPanel({ onWatchCameraLive }: CameraManagementPan
         stats={[
           {
             label: "Cameras",
+            details: () => cameraTable(cameras, healthById),
             value: counts.total,
             note: `${zones.length} zones`,
             icon: Camera,
             tone: "navy",
           },
-          { label: "Online", value: counts.online, icon: Wifi, tone: "success" },
+          {
+            label: "Online",
+            details: () =>
+              cameraTable(
+                cameras.filter(
+                  (c) =>
+                    c.enabled &&
+                    ["ONLINE", "LAGGING"].includes(healthById[c.id]?.status ?? c.status),
+                ),
+                healthById,
+              ),
+            value: counts.online,
+            icon: Wifi,
+            tone: "success",
+          },
           {
             label: "Offline",
+            details: () =>
+              cameraTable(
+                cameras.filter(
+                  (c) =>
+                    c.enabled &&
+                    ["OFFLINE", "ERROR"].includes(healthById[c.id]?.status ?? c.status),
+                ),
+                healthById,
+              ),
             value: counts.offlineOrError,
             note: "or with a fault",
             icon: WifiOff,
@@ -210,6 +235,11 @@ export function CameraManagementPanel({ onWatchCameraLive }: CameraManagementPan
           },
           {
             label: "Switched off",
+            details: () =>
+              cameraTable(
+                cameras.filter((c) => !c.enabled),
+                healthById,
+              ),
             value: counts.disabled,
             note: "no alerts for these",
             icon: PowerOff,

@@ -9,7 +9,7 @@ import { handleAdminLogin } from "../src/lib/admin-login";
 const web = path.resolve(import.meta.dirname, "..");
 const WEB_FILES = [
   "favicon.ico",
-  "isi-logo.png",
+  "trustgrid-logo.svg",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/apple-touch-icon.png",
@@ -22,6 +22,7 @@ function webAppFiles(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const file = WEB_FILES.find((f) => req.url === `/${f}`);
+        if (file?.endsWith(".svg")) res.setHeader("content-type", "image/svg+xml");
         if (file) res.end(readFileSync(path.join(web, "public", file)));
         else next();
       });

@@ -41,6 +41,8 @@ export interface EquipmentItem {
   /** Make and model, or what it is. */
   detail: string;
   serial: string;
+  /** A small picture, for example of a laptop. */
+  photo?: string;
   quantity: number;
   reason: string;
   /** Found at the gate, not declared before. */

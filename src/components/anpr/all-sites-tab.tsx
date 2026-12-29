@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import type { LocationSummary } from "@/lib/anpr/location-summary";
+import { tableOf } from "@/lib/anpr/detail-table";
 import { useSiteOps } from "@/lib/anpr/site-ops-context";
 import { siteSummary, type SiteSummary } from "@/lib/anpr/site-safety";
 import { useSiteSafety } from "@/lib/anpr/site-safety-context";
@@ -118,6 +119,12 @@ export function AllSitesTab({
         stats={COLUMNS.map(({ key, label, tab, icon, tone, alert }) => ({
           label,
           value: total(key),
+          details: () =>
+            tableOf(sites, [
+              ["Site", (s) => s.facility.name],
+              ["City", (s) => s.facility.city],
+              [label, (s) => s[key]],
+            ]),
           icon,
           ...(tone && { tone }),
           alert: Boolean(alert) && total(key) > 0,

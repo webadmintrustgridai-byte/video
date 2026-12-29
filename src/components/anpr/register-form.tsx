@@ -1,4 +1,4 @@
-import { Camera, ImagePlus, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Camera, ImagePlus, Laptop as LaptopIcon, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -38,7 +38,7 @@ import {
   type FormRules,
 } from "@/lib/anpr/site-rules";
 import { MEAL_LABEL, MEALS, type MealCounts } from "@/lib/anpr/visit-extra";
-import { photoFromVideo, smallPhoto } from "@/lib/anpr/visit-photo";
+import { itemPhoto, photoFromVideo, smallPhoto } from "@/lib/anpr/visit-photo";
 
 import { Field, Problem } from "./form-field";
 import { opsSelect } from "./ops-ui";
@@ -360,6 +360,105 @@ function PhotoField({
   );
 }
 
+interface Laptop {
+  detail: string;
+  serial: string;
+  photo: string;
+}
+
+/** Model, serial number and a picture, so the gate can see that the same laptop leaves. */
+function LaptopFields({
+  laptop,
+  canSendPhoto,
+  onChange,
+}: {
+  laptop: Laptop;
+  canSendPhoto: boolean;
+  onChange: (laptop: Laptop) => void;
+}) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement | null>(null);
+  const take = async (chosen: File | undefined) => {
+    if (!chosen) return;
+    try {
+      onChange({ ...laptop, photo: await itemPhoto(chosen) });
+      setProblem(null);
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field name="laptop-model" label="Laptop make and model">
+        <Input
+          id="reg-laptop-model"
+          required
+          maxLength={120}
+          className="h-11"
+          placeholder="Dell Latitude 5440"
+          value={laptop.detail}
+          onChange={(e) => onChange({ ...laptop, detail: e.target.value })}
+        />
+      </Field>
+      <Field name="laptop-serial" label="Laptop serial number">
+        <Input
+          id="reg-laptop-serial"
+          required
+          maxLength={60}
+          autoCapitalize="characters"
+          autoComplete="off"
+          className="h-11"
+          placeholder="On the sticker under the laptop"
+          value={laptop.serial}
+          onChange={(e) => onChange({ ...laptop, serial: e.target.value })}
+        />
+      </Field>
+      {canSendPhoto && (
+        <div className="flex items-center gap-3 sm:col-span-2">
+          {laptop.photo ? (
+            <img
+              src={laptop.photo}
+              alt="Your laptop"
+              className="h-20 w-28 rounded-lg border border-border bg-white object-contain"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="grid h-20 w-28 place-items-center rounded-lg border border-dashed border-border text-muted-foreground"
+            >
+              <LaptopIcon className="size-7" />
+            </span>
+          )}
+          <div className="space-y-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={() => file.current?.click()}
+            >
+              <ImagePlus className="size-4" aria-hidden="true" />
+              {laptop.photo ? "Change laptop photo" : "Add laptop photo"}
+            </Button>
+            <p className="text-xs text-muted-foreground">Optional</p>
+          </div>
+          <input
+            ref={file}
+            type="file"
+            accept="image/*"
+            aria-label="Laptop photo"
+            className="hidden"
+            onChange={(e) => {
+              void take(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      )}
+      <Problem text={problem} />
+    </div>
+  );
+}
+
 interface Item {
   key: number;
   kind: string;
@@ -462,6 +561,7 @@ export function RegisterForm({
   own,
   isSample,
   canSendPhoto,
+  canSendItemPhoto,
   isOldServer,
   send,
   onDone,
@@ -473,6 +573,8 @@ export function RegisterForm({
   isSample: boolean;
   /** Google Sheets has no room for photos. */
   canSendPhoto: boolean;
+  /** Whether the database was updated to keep a picture of a laptop. */
+  canSendItemPhoto: boolean;
   /** A script that was not updated yet knows only the older questions. */
   isOldServer: boolean;
   send: Send;
@@ -485,10 +587,18 @@ export function RegisterForm({
   const [department, setDepartment] = useState(before?.department ?? "");
   const [hasVehicle, setHasVehicle] = useState(Boolean(own?.vehicle_number));
   const [hasMeals, setHasMeals] = useState(Boolean(before?.meals));
-  const [hasEquipment, setHasEquipment] = useState(Boolean(before?.equipment?.length));
+  const [oldLaptop] = useState(() => before?.equipment?.find((e) => e.kind === "Laptop"));
+  const oldItems = before?.equipment?.filter((e) => e !== oldLaptop) ?? [];
+  const [hasLaptop, setHasLaptop] = useState(oldLaptop !== undefined);
+  const [laptop, setLaptop] = useState<Laptop>({
+    detail: oldLaptop?.detail ?? "",
+    serial: oldLaptop?.serial ?? "",
+    photo: oldLaptop?.photo ?? "",
+  });
+  const [hasEquipment, setHasEquipment] = useState(oldItems.length > 0);
   const [items, setItems] = useState<Item[]>(
-    before?.equipment?.length
-      ? before.equipment.map((e, key) => ({
+    oldItems.length
+      ? oldItems.map((e, key) => ({
           key,
           kind: e.kind,
           detail: e.detail,
@@ -567,13 +677,27 @@ export function RegisterForm({
       emergencyPhone: input["emergencyPhone"] ?? "",
       institution: input["institution"] ?? "",
       ...(hasMeals ? { meals, mealAt: input["mealAt"] ?? "" } : {}),
-      ...(hasEquipment
+      ...(hasLaptop || hasEquipment
         ? {
-            equipment: items.map(({ key: _key, ...item }) => ({
-              ...item,
-              quantity: Number(item.quantity),
-              reason: person["purpose"],
-            })),
+            equipment: [
+              ...(hasLaptop
+                ? [
+                    {
+                      kind: "Laptop",
+                      detail: laptop.detail,
+                      serial: laptop.serial,
+                      quantity: oldLaptop?.quantity ?? 1,
+                      ...(canSendItemPhoto && laptop.photo ? { photo: laptop.photo } : {}),
+                    },
+                  ]
+                : []),
+              ...(hasEquipment
+                ? items.map(({ key: _key, ...item }) => ({
+                    ...item,
+                    quantity: Number(item.quantity),
+                  }))
+                : []),
+            ].map((item) => ({ ...item, reason: person["purpose"] })),
           }
         : {}),
       safety: input["safety"] === "on",
@@ -911,8 +1035,8 @@ export function RegisterForm({
 
             <Section
               step={3}
-              title="Vehicle, meals & equipment (optional)"
-              subtitle="Turn on only what applies to your visit"
+              title="Vehicle, laptop and meals"
+              subtitle="Everything is No. Change only what applies to you"
             >
               <div className="space-y-5 divide-y divide-border/60">
                 <div className="space-y-4">
@@ -933,6 +1057,20 @@ export function RegisterForm({
 
                 {!isOldServer && (
                   <>
+                    <div className="space-y-4 pt-4">
+                      <YesNo
+                        question="Are you bringing a laptop?"
+                        value={hasLaptop}
+                        onChange={setHasLaptop}
+                      />
+                      {hasLaptop && (
+                        <LaptopFields
+                          laptop={laptop}
+                          canSendPhoto={canSendItemPhoto}
+                          onChange={setLaptop}
+                        />
+                      )}
+                    </div>
                     <div className="space-y-4 pt-4">
                       <YesNo
                         question="Do you need a meal?"
@@ -969,7 +1107,7 @@ export function RegisterForm({
                     </div>
                     <div className="space-y-4 pt-4">
                       <YesNo
-                        question="Are you bringing a laptop, camera, tools or other equipment?"
+                        question="Are you bringing a camera, tools or other equipment?"
                         value={hasEquipment}
                         onChange={setHasEquipment}
                       />

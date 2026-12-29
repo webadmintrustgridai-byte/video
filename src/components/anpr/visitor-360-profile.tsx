@@ -36,6 +36,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/anpr/auth-context";
+import { detailTime, tableOf } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { compactPlateKey } from "@/lib/anpr/master-data-engine";
 import { useRegistry } from "@/lib/anpr/registry-context";
@@ -378,6 +379,17 @@ export function Visitor360AndLifecyclePanel({
     toast.success(`${appt.visitorName} checked out & visit closed.`);
   }
 
+  const visitTable = (pick: (a: VisitorAppointmentRecord) => boolean) =>
+    tableOf(appointments.filter(pick), [
+      ["Name", (a) => a.visitorName],
+      ["Company", (a) => a.organization],
+      ["Meeting", (a) => a.hostEmployee],
+      ["Site", (a) => a.locationName],
+      ["Stage", (a) => a.lifecycleStage.replace(/_/g, " ")],
+      ["Expected", (a) => detailTime(a.expectedArrival)],
+      ["Checked in", (a) => detailTime(a.checkInAt)],
+      ["Vehicle", (a) => a.vehicleNumber],
+    ]);
   const occupiedSlots = locSlots.filter((s) => s.status === "occupied").length;
   const availableSlots = locSlots.filter((s) => s.status === "available").length;
   const reservedSlots = locSlots.filter((s) => s.status === "reserved").length;
@@ -387,8 +399,8 @@ export function Visitor360AndLifecyclePanel({
   return (
     <div className="space-y-5" aria-label="Visitor 360, Approvals and Parking">
       <PageHeader
-        title="Visitor 360° Intelligence, Approvals & Decoupled Parking"
-        description="Full 8-stage visitor lifecycle, multi-tier approvals, live queue SLA monitoring, independent vehicle/visitor parking, and objective Visitor 360° analytics."
+        title="Visitor 360° & Parking"
+        description="Earlier visits, approvals and parking places of each visitor."
       />
 
       {queueMetrics.queueAlertTriggered && (
@@ -406,27 +418,40 @@ export function Visitor360AndLifecyclePanel({
         stats={[
           {
             label: "Awaiting Approval",
+            details: () => visitTable((a) => a.lifecycleStage === "pending_approval"),
             value: queueMetrics.awaitingApprovalCount,
             note: "multi-tier",
           },
           {
             label: "Waiting at Gate",
+            details: () => visitTable((a) => Boolean(a.arrivedAt) && !a.checkInAt),
             value: queueMetrics.waitingAtGateCount,
             note: `Avg wait ${queueMetrics.avgWaitingMinutes}m`,
             alert: queueMetrics.queueAlertTriggered,
           },
           {
             label: "Currently Inside",
+            details: () =>
+              visitTable((a) => ["checked_in", "in_progress"].includes(a.lifecycleStage)),
             value: queueMetrics.currentlyInsideCount,
             note: `${queueMetrics.overstayingCount} overstaying`,
           },
           {
             label: "No-Show Rate",
+            details: () => visitTable((a) => ["no_show", "cancelled"].includes(a.lifecycleStage)),
             value: `${queueMetrics.noShowRatePercent}%`,
             note: `${queueMetrics.noShowCount} no-shows · ${queueMetrics.cancelledCount} cancelled`,
           },
           {
             label: "Parking Capacity",
+            details: () =>
+              tableOf(locSlots, [
+                ["Place", (s) => s.slotCode],
+                ["Zone", (s) => s.zoneName],
+                ["For", (s) => s.slotType],
+                ["Status", (s) => s.status],
+                ["Reserved for", (s) => s.reservedFor],
+              ]),
             value: `${occupiedSlots}/${locSlots.length}`,
             note: `${parkingUtilPct}% used · ${availableSlots} free · ${reservedSlots} reserved`,
             alert: parkingUtilPct >= 90,

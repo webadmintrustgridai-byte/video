@@ -32,9 +32,11 @@ import {
 } from "@/components/ui/select";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
 import { formatRelativeHeartbeat, formatUptimeDuration } from "@/lib/anpr/camera-health-engine";
+import { cameraTable, detailTime, tableFromData, tableOf } from "@/lib/anpr/detail-table";
 import type { CameraRecord, SimulatedFaultMode } from "@/lib/anpr/types";
 import { CameraStatusBadge, StreamProtocolBadge } from "./camera-status-badge";
 import { StatRow } from "./ops-ui";
+import { ChartHeading } from "./ops-details";
 
 export function CameraHealthPanel({
   readOnly = false,
@@ -210,6 +212,7 @@ export function CameraHealthPanel({
         stats={[
           {
             label: "Uptime",
+            details: () => cameraTable(cameras, healthById),
             value: `${summary.avgUptime}%`,
             note: `${summary.onlineCount} of ${summary.enabledCount} online`,
             icon: Gauge,
@@ -217,6 +220,11 @@ export function CameraHealthPanel({
           },
           {
             label: "Delay",
+            details: () =>
+              cameraTable(
+                cameras.filter((c) => c.enabled),
+                healthById,
+              ),
             value: `${summary.avgLatencyMs} ms`,
             note: summary.laggingCount > 0 ? `${summary.laggingCount} slow` : "on average",
             icon: Activity,
@@ -224,6 +232,15 @@ export function CameraHealthPanel({
           },
           {
             label: "Offline",
+            details: () =>
+              cameraTable(
+                cameras.filter(
+                  (c) =>
+                    c.enabled &&
+                    ["OFFLINE", "ERROR"].includes(healthById[c.id]?.status ?? c.status),
+                ),
+                healthById,
+              ),
             value: summary.offlineCount,
             note: "or with a fault",
             icon: WifiOff,
@@ -231,6 +248,18 @@ export function CameraHealthPanel({
           },
           {
             label: "Failures",
+            details: () =>
+              tableOf(
+                cameras.filter((c) => healthById[c.id]),
+                [
+                  ["Camera", (c) => c.cameraId],
+                  ["Name", (c) => c.name],
+                  ["Failures", (c) => healthById[c.id]!.connectionFailures],
+                  ["Connected again", (c) => healthById[c.id]!.reconnectionCount],
+                  ["Last fault", (c) => healthById[c.id]!.lastError],
+                  ["Last seen", (c) => detailTime(healthById[c.id]!.lastHeartbeat)],
+                ],
+              ),
             value: summary.totalFailures,
             note: `${summary.totalReconnects} connected again`,
             icon: Clock3,
@@ -243,7 +272,10 @@ export function CameraHealthPanel({
         <div className="rounded-lg border border-border/80 bg-card p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Live Stream Telemetry Trend</h2>
+              <ChartHeading
+                title="Picture rate and delay"
+                table={() => tableFromData(selectedHealth?.history ?? [])}
+              />
               <p className="mt-0.5 text-[11px] text-muted-foreground">
                 FPS and Latency (ms) across recent periodic health checks
               </p>

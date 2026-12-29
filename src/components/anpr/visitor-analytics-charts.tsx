@@ -24,12 +24,14 @@ import {
 } from "recharts";
 
 import { Button } from "@/components/ui/button";
+import { tableFromData, type DetailTable } from "@/lib/anpr/detail-table";
 import type { ManufacturingFacility } from "@/lib/anpr/facility-types";
 import { localDayHour } from "@/lib/anpr/gate-counts";
 import { rulesOf } from "@/lib/anpr/site-rules";
 import { visitMs } from "@/lib/anpr/visit-tracking";
 import { isOverstaying, type VisitorRecord } from "@/lib/anpr/visitor-engine";
 
+import { useChartDetails } from "./ops-details";
 import { opsPanel } from "./ops-ui";
 
 const PURPOSE_COLORS = [
@@ -64,15 +66,18 @@ const HOUR_LABEL = (h: number) => {
 
 function ChartCard({
   title,
+  table,
   subtitle,
   icon: Icon,
   children,
 }: {
   title: string;
+  table: () => DetailTable;
   subtitle?: string;
   icon?: typeof BarChart3;
   children: React.ReactNode;
 }) {
+  const { button, body } = useChartDetails(title, subtitle, table);
   return (
     <article className="flex flex-col rounded-xl border border-border/80 bg-card p-4 shadow-[0_1px_2px_rgba(23,32,51,0.04)]">
       <div className="mb-2.5 flex items-start justify-between gap-2">
@@ -80,13 +85,14 @@ function ChartCard({
           <h3 className="truncate text-sm font-semibold text-foreground">{title}</h3>
           {subtitle && <p className="text-[11px] text-muted-foreground">{subtitle}</p>}
         </div>
+        {button}
         {Icon && (
           <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
             <Icon className="size-3.5" aria-hidden="true" />
           </span>
         )}
       </div>
-      <div className="flex-1">{children}</div>
+      {body(children, "flex-1")}
     </article>
   );
 }
@@ -186,7 +192,7 @@ export function VisitorAnalyticsCharts({
         const here = visitors.filter((v) => v.facilityId === f.id);
         const shortName =
           f.name
-            .replace(/^(ISI|TRUSTGRID)\s+/i, "")
+            .replace(/^(ISI|TRUSTGRID(\.AI)?)\s+/i, "")
             .replace(/\s+(Plant|Tech Campus|Logistics Hub)$/i, "")
             .trim() || f.name;
         return {
@@ -252,7 +258,7 @@ export function VisitorAnalyticsCharts({
         const pct = capacity > 0 ? Math.round((occupied / capacity) * 100) : 0;
         const shortName =
           f.name
-            .replace(/^(ISI|TRUSTGRID)\s+/i, "")
+            .replace(/^(ISI|TRUSTGRID(\.AI)?)\s+/i, "")
             .replace(/\s+(Plant|Tech Campus|Logistics Hub)$/i, "")
             .trim() || f.name;
         return { name: shortName, fullName: f.name, occupied, available, capacity, pct };
@@ -351,6 +357,16 @@ export function VisitorAnalyticsCharts({
               {/* 1. Hourly Visitor Movement */}
               <ChartCard
                 title="Hourly Visitor Movement"
+                table={() =>
+                  tableFromData(
+                    hourlyMovement.map(({ label, checkIn, checkOut }) => ({
+                      label,
+                      checkIn,
+                      checkOut,
+                    })),
+                    { label: "Hour", checkIn: "Checked in", checkOut: "Checked out" },
+                  )
+                }
                 subtitle="Check-ins vs check-outs by hour"
                 icon={BarChart3}
               >
@@ -401,6 +417,7 @@ export function VisitorAnalyticsCharts({
               {/* 2. Check-in vs Check-out Overview */}
               <ChartCard
                 title="Check-in vs Check-out"
+                table={() => tableFromData(checkInOutData)}
                 subtitle="Gate movement & active stay status"
                 icon={BarChart3}
               >
@@ -442,6 +459,9 @@ export function VisitorAnalyticsCharts({
               {/* 3. Visit Purpose Distribution */}
               <ChartCard
                 title="Visit Purpose Distribution"
+                table={() =>
+                  tableFromData(purposeData, { name: "Kind of visit", value: "Visitors" })
+                }
                 subtitle="Breakdown by registered visit type"
                 icon={PieChartIcon}
               >
@@ -497,6 +517,9 @@ export function VisitorAnalyticsCharts({
               {/* 4. Visitor Duration Analytics */}
               <ChartCard
                 title="Visitor Duration Analytics"
+                table={() =>
+                  tableFromData(durationData, { label: "Time inside", count: "Visitors" })
+                }
                 subtitle="Dwell time distribution of checked-in visits"
                 icon={Clock}
               >
@@ -543,6 +566,7 @@ export function VisitorAnalyticsCharts({
               {/* 5. Department-wise Occupancy */}
               <ChartCard
                 title="Department-wise Occupancy"
+                table={() => tableFromData(departmentData, { name: "Department" })}
                 subtitle="Active inside vs total visitors by host department"
                 icon={Building2}
               >
@@ -599,6 +623,7 @@ export function VisitorAnalyticsCharts({
               {/* 6. Site-wise Visitor Distribution */}
               <ChartCard
                 title="Site-wise Visitor Distribution"
+                table={() => tableFromData(siteData)}
                 subtitle="Live inside, expected, and checked-out counts per site"
                 icon={Building2}
               >
@@ -655,6 +680,7 @@ export function VisitorAnalyticsCharts({
               {asksGender && (
                 <ChartCard
                   title="Male & Female Occupancy"
+                  table={() => tableFromData(genderData)}
                   subtitle="Authorized site safety count (inside vs total)"
                   icon={Users}
                 >
@@ -730,6 +756,7 @@ export function VisitorAnalyticsCharts({
               {/* 8. Parking Utilization by Site */}
               <ChartCard
                 title="Parking Utilization"
+                table={() => tableFromData(parkingData, { pct: "Used %" })}
                 subtitle="Allocated visitor slots vs capacity per site"
                 icon={ParkingSquare}
               >

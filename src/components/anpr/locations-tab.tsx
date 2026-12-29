@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/anpr/auth-context";
 import { useCameraPlatform } from "@/lib/anpr/camera-context";
+import { tableOf } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import type { ManufacturingFacility } from "@/lib/anpr/facility-types";
 import { ALL_LOCATIONS, cameraKey, facilityForCamera } from "@/lib/anpr/location-scope";
@@ -81,6 +82,20 @@ export function LocationsTab({
     if (created) setIsAddOpen(false);
   }
 
+  const placeTable = () =>
+    tableOf(here, [
+      ["Location", (l) => l.facility.name],
+      ["City", (l) => l.facility.city],
+      ["Cameras online", (l) => `${l.cameras.online} of ${l.cameras.total}`],
+      ["Vehicles inside", (l) => l.counts.inside],
+      [
+        "Visitors inside",
+        (l) => shownSites.find((s) => s.facility.id === l.facility.id)?.visitorsInside,
+      ],
+      ["Open alerts", (l) => l.openAlerts],
+      ["Critical", (l) => l.criticalAlerts],
+    ]);
+
   return (
     <div className="space-y-5" aria-label="Locations">
       <PageHeader
@@ -107,21 +122,37 @@ export function LocationsTab({
           <StatRow
             label="Location figures"
             stats={[
-              { label: "Locations", value: here.length, icon: Building2, tone: "navy" },
+              {
+                label: "Locations",
+                details: () => placeTable(),
+                value: here.length,
+                icon: Building2,
+                tone: "navy",
+              },
               {
                 label: "Areas",
+                details: () =>
+                  tableOf(
+                    here.flatMap((l) => l.facility.locations.map((area) => ({ l, area }))),
+                    [
+                      ["Area", ({ area }) => area.name],
+                      ["Location", ({ l }) => l.facility.name],
+                    ],
+                  ),
                 value: here.reduce((n, l) => n + l.facility.locations.length, 0),
                 icon: LayoutGrid,
                 tone: "info",
               },
               {
                 label: "Cameras online",
+                details: () => placeTable(),
                 value: `${sum((l) => l.cameras.online)} of ${sum((l) => l.cameras.total)}`,
                 icon: Camera,
                 tone: "success",
               },
               {
                 label: "Vehicles inside",
+                details: () => placeTable(),
                 value: sum((l) => l.counts.inside),
                 icon: Car,
                 tone: "info",
@@ -131,6 +162,7 @@ export function LocationsTab({
                 : [
                     {
                       label: "Visitors inside",
+                      details: () => placeTable(),
                       value: visitorsInside,
                       icon: UserCheck,
                       tone: "navy" as const,
@@ -138,6 +170,7 @@ export function LocationsTab({
                   ]),
               {
                 label: "Open alerts",
+                details: () => placeTable(),
                 value: sum((l) => l.openAlerts),
                 note: `${sum((l) => l.criticalAlerts)} critical`,
                 icon: TriangleAlert,

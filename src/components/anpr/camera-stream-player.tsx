@@ -240,7 +240,7 @@ export const CameraStreamPlayer = forwardRef<CameraStreamPlayerHandle, CameraStr
             ctx.font = "600 12px monospace";
             const stamp = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
             ctx.fillText(
-              `GATEWATCH SNAPSHOT | ${camera.cameraId} · ${camera.name} | ${camera.zone} | ${stamp}`,
+              `TRUSTGRID.AI | ${camera.cameraId} · ${camera.name} | ${camera.zone} | ${stamp}`,
               12,
               outCanvas.height - 11,
             );
@@ -862,7 +862,10 @@ export const CameraStreamPlayer = forwardRef<CameraStreamPlayerHandle, CameraStr
           resolved.protocol !== "blocked_rtsp" &&
           playerStatus === "CONNECTING" && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/65 p-4 text-center backdrop-blur-[1px]">
-              <Loader2 className="size-6 animate-spin text-sky-700 dark:text-sky-400" aria-hidden="true" />
+              <Loader2
+                className="size-6 animate-spin text-sky-700 dark:text-sky-400"
+                aria-hidden="true"
+              />
               <p className="font-mono text-xs font-semibold uppercase text-sky-700 dark:text-sky-300">
                 Connecting stream…
               </p>
