@@ -109,7 +109,8 @@ describe("Setup part", () => {
 
     await go("Start");
     expect(screen.getByRole("heading", { name: "Set up Client One" })).toBeVisible();
-    expect(screen.getByText("5 of 7 done")).toBeVisible();
+    expect(screen.getByText("3 of 9 done")).toBeVisible();
+    expect(screen.getByText("1 of 2 done")).toBeVisible();
   });
 });
 

@@ -19,6 +19,7 @@ import type {
   VehicleAssociationRecord,
 } from "./master-data-types";
 import type { VehicleCategory, VehicleRecord } from "./registry-types";
+import { newUuid } from "./uuid";
 
 export const DEFAULT_ORG_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -214,7 +215,8 @@ export function recordVehicleAssociationChange(
   });
 
   const created: VehicleAssociationRecord = {
-    id: `VASSOC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    // Long enough for a whole file of vehicles added at once.
+    id: `VASSOC-${newUuid()}`,
     organizationId: input.organizationId,
     vehicleId: input.vehicleId,
     normalizedPlate: plateKey,
@@ -287,7 +289,41 @@ export function parseBulkEmployeeImport(
   organizationId: string,
   defaultLocationId: string,
 ): BulkImportResult<EmployeeMasterRecord> {
-  const matrix = parseCsvText(csvText);
+  return readEmployeeRows(
+    parseCsvText(csvText),
+    existingEmployees,
+    organizationId,
+    defaultLocationId,
+  );
+}
+
+/** Other headings people use in their own files. */
+const EMPLOYEE_HEADINGS: Record<string, string> = {
+  employee_id: "employee_code",
+  emp_id: "employee_code",
+  employee_no: "employee_code",
+  employee_number: "employee_code",
+  id: "employee_code",
+  name: "full_name",
+  employee_name: "full_name",
+  role: "designation",
+  job_title: "designation",
+  mobile: "phone",
+  mobile_number: "phone",
+  phone_number: "phone",
+  manager: "manager_code",
+  manager_id: "manager_code",
+  manager_employee_id: "manager_code",
+  reports_to: "manager_code",
+};
+
+/** The same for the rows of an Excel or CSV file. */
+export function readEmployeeRows(
+  matrix: string[][],
+  existingEmployees: EmployeeMasterRecord[],
+  organizationId: string,
+  defaultLocationId: string,
+): BulkImportResult<EmployeeMasterRecord> {
   if (matrix.length < 2) {
     return {
       totalRows: 0,
@@ -304,9 +340,12 @@ export function parseBulkEmployeeImport(
     };
   }
 
-  const headers = (matrix[0] ?? []).map((h) => h.toLowerCase().replace(/\s+/g, "_"));
+  const headers = (matrix[0] ?? [])
+    .map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"))
+    .map((h) => EMPLOYEE_HEADINGS[h] ?? h);
   const col = (name: string) => headers.indexOf(name);
   const idxCode = col("employee_code");
+  const idxManager = col("manager_code");
   const idxName = col("full_name");
   const idxDept = col("department");
   const idxDesig = col("designation");
@@ -323,7 +362,7 @@ export function parseBulkEmployeeImport(
           rowNumber: 1,
           field: "headers",
           value: headers.join(","),
-          reason: "Required headers missing: employee_code, full_name",
+          reason: "Required headers missing: employee_code, full_name (or Employee ID, Name)",
         },
       ],
     };
@@ -394,6 +433,7 @@ export function parseBulkEmployeeImport(
       fullName,
       department: department || "Operations",
       designation,
+      ...(row[idxManager]?.trim() ? { managerCode: row[idxManager].trim().toUpperCase() } : {}),
       email,
       phone,
       canApproveVisitors: true,

@@ -17,3 +17,8 @@ writeFileSync(
   path.join(folder, "setup-all.sql"),
   `-- Made by scripts/build-database-setup.mjs. Do not edit; change the files it is made from.\n-- Paste all of it into the Supabase SQL Editor and press Run. Safe to run again.\n\n${parts.join("\n")}`,
 );
+// The newest changes alone, for a project that was set up before. The parts hold their own begin and commit.
+writeFileSync(
+  path.join(folder, "update-now.sql"),
+  `-- Made by scripts/build-database-setup.mjs. For a project that is already set up.\n-- Paste all of it into the Supabase SQL Editor and press Run. It deletes no records. Safe to run again.\n\n${["laptop-photo.sql", "migrations/008_locations_gates_cameras.sql"].map((file) => `-- >>>>>>>> ${file} <<<<<<<<\n${read(file)}\n`).join("\n")}`,
+);

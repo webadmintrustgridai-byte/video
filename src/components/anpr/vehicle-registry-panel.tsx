@@ -61,6 +61,7 @@ import { durationText } from "@/lib/anpr/visit-tracking";
 
 import { BarList, ChartPanel, countNames } from "./ops-charts";
 import { PageHeader, StatRow } from "./ops-ui";
+import { VehicleCheck } from "./vehicle-check";
 import { VehicleFileUpload } from "./vehicle-file-upload";
 
 export function VehicleRegistryPanel({
@@ -331,6 +332,7 @@ export function VehicleRegistryPanel({
           },
         ]}
       />
+      <VehicleCheck />
       <div className="grid gap-5 md:grid-cols-2">
         <ChartPanel title="By category" note="Registered vehicles">
           <BarList items={countNames(vehicles.map((v) => v.vehicleCategory))} />

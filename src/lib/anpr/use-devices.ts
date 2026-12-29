@@ -24,8 +24,8 @@ export const DEVICE_TYPES = {
   vibration_sensor: "Vibration sensor",
   barrier_controller: "Barrier",
   visitor_system: "Visitor system",
-  directory_sync: "Employee or company list",
-  cms_connector: "Video storage",
+  directory_sync: "Company database (HR, payroll)",
+  cms_connector: "CMS (video management)",
   third_party_api: "Other company's API",
 } as const;
 

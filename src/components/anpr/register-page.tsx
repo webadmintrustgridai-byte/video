@@ -15,6 +15,7 @@ import {
   today,
   type OwnRegistration,
 } from "@/lib/anpr/registration";
+import { gateNames } from "@/lib/anpr/site-gates";
 import type { TicketDetails } from "@/lib/anpr/badge";
 import { formRules, NEW_SITE_RULES } from "@/lib/anpr/site-rules";
 import { getDefaultVisitorLinkCode } from "@/lib/anpr/supabase-config";
@@ -25,6 +26,7 @@ import { visitorRequests } from "@/lib/anpr/visitor-requests";
 import { AppBrand } from "./app-brand";
 import { Field, Problem } from "./form-field";
 import { opsPanel } from "./ops-ui";
+import { PlaceNote } from "./place-note";
 import { RegisterForm, type Send, type SiteChoice } from "./register-form";
 import { TicketActions, VisitorTicket } from "./visitor-ticket";
 
@@ -35,7 +37,14 @@ const LINK_KEY = "gatewatch_visitor_link_v1";
 /** Shown without a link, so the form can be tried. Nothing is sent anywhere. */
 const SAMPLE_FORM = {
   ...formRules(NEW_SITE_RULES),
-  form: { ...NEW_SITE_RULES.form, emergencyContact: true },
+  form: {
+    ...NEW_SITE_RULES.form,
+    emergencyContact: true,
+    place: {
+      address: "Sample address",
+      gates: [{ name: "Main gate", vehicles: true, directions: "Sample: opposite the bus stop" }],
+    },
+  },
   hosts: [
     { name: "Sample Host A", department: "Human Resources" },
     { name: "Sample Host B", department: "Maintenance" },
@@ -98,6 +107,7 @@ function ticketOf(own: OwnRegistration, status: string): TicketDetails {
       : "Not needed";
   const rows: [string, string][] = [
     ["Location", own.site],
+    ["Enter by", gateNames(own.form?.form.place, Boolean(own.vehicle_number))],
     ["Meeting", own.host],
     ["Visit date", own.visit_at ? showDay(today(Date.parse(own.visit_at))) : ""],
     ["Valid until", own.leave_at ? showTime(own.leave_at) : ""],
@@ -579,6 +589,11 @@ function Profile({
             note={isOverstaying ? "Show this QR code at the exit gate to check out." : undefined}
           />
           <TicketActions ticket={ticket} email={own.email} isOff={problem !== null} />
+          <PlaceNote
+            place={own.form?.form.place}
+            hasVehicle={Boolean(own.vehicle_number)}
+            help={`I need help at ${own.site}. My pass is ${own.pass_number}.`}
+          />
         </div>
         <div className="min-w-0 space-y-5">
           <Details

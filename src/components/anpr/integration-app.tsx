@@ -2,10 +2,13 @@ import {
   Activity,
   Camera,
   CheckCircle2,
+  Clapperboard,
   Cpu,
+  Database,
   Drone,
   KeyRound,
   LayoutGrid,
+  MessageSquareWarning,
   MonitorPlay,
   PlugZap,
   Plus,
@@ -55,6 +58,7 @@ import { newUuid } from "@/lib/anpr/uuid";
 import { AppShell, StepList, usePage, type AppPage } from "./app-shell";
 import { CameraManagementPanel } from "./camera-management-panel";
 import { CameraStreamPlayer } from "./camera-stream-player";
+import { DatabaseStatus, Messages } from "./connect-pages";
 import { ControlRoom } from "./control-room";
 import { Field, Problem } from "./form-field";
 import { GatewaySettingsPanel } from "./gateway-settings-panel";
@@ -70,16 +74,72 @@ import {
 import { SensorsTab } from "./sensors-tab";
 import { SETUP_PAGES, SetupPage, type SetupPageId } from "./setup-pages";
 
+/** Pages that list what staff added themselves. Every kind of device is on one of them. */
+const GROUPS = {
+  drones: {
+    title: "Drones & phones",
+    description: "Drones, and phones that send live video. On the phone, open Photo or video.",
+    add: "Add a drone or phone",
+    types: ["drone_feed", "mobile_camera"],
+  },
+  devices: {
+    title: "Other devices",
+    description: "Access control, QR scanners, RFID readers, and systems of other companies.",
+    add: "Add a device",
+    types: [
+      "access_control",
+      "qr_scanner",
+      "rfid_reader",
+      "barrier_controller",
+      "parking_system",
+      "iot_sensor",
+      "vibration_sensor",
+      "visitor_system",
+      "third_party_api",
+      "cctv_camera",
+      "anpr_camera",
+    ],
+  },
+  cms: {
+    title: "CMS",
+    description: "The video management systems you already have. Add one, or several.",
+    add: "Add a CMS",
+    types: ["cms_connector"],
+  },
+  database: {
+    title: "Database",
+    description: "Where records are kept, and other databases of the company, such as HR.",
+    add: "Add a company database",
+    types: ["directory_sync"],
+  },
+} satisfies Record<
+  string,
+  { title: string; description: string; add: string; types: [DeviceType, ...DeviceType[]] }
+>;
+type Group = keyof typeof GROUPS;
+
 type Page =
-  SetupPageId | "overview" | "cameras" | "sensors" | "devices" | "servers" | "tests" | "control";
+  | SetupPageId
+  | Group
+  | "overview"
+  | "cameras"
+  | "sensors"
+  | "messages"
+  | "servers"
+  | "tests"
+  | "control";
 
 const toConnect = { section: "Integration", needs: "cameras:manage" } as const;
 const PAGES: AppPage<Page>[] = [
   ...SETUP_PAGES,
   { id: "overview", label: "Overview", icon: LayoutGrid, ...toConnect },
   { id: "cameras", label: "Cameras", icon: Camera, ...toConnect },
+  { id: "drones", label: "Drones & phones", icon: Drone, ...toConnect },
   { id: "sensors", label: "Sensors", icon: RadioTower, ...toConnect },
   { id: "devices", label: "Other devices", icon: Cpu, ...toConnect },
+  { id: "cms", label: "CMS", icon: Clapperboard, ...toConnect },
+  { id: "database", label: "Database", icon: Database, ...toConnect },
+  { id: "messages", label: "Jira & messages", icon: MessageSquareWarning, ...toConnect },
   { id: "servers", label: "Video server", icon: Server, ...toConnect },
   { id: "tests", label: "Tests & errors", icon: Activity, ...toConnect },
   {
@@ -95,8 +155,8 @@ const PAGES: AppPage<Page>[] = [
 const KINDS: { title: string; icon: LucideIcon; types: DeviceType[]; page: Page }[] = [
   { title: "CCTV cameras", icon: Camera, types: ["cctv_camera"], page: "cameras" },
   { title: "Number plate cameras", icon: Camera, types: ["anpr_camera"], page: "cameras" },
-  { title: "Phone cameras", icon: Smartphone, types: ["mobile_camera"], page: "cameras" },
-  { title: "Drones", icon: Drone, types: ["drone_feed"], page: "devices" },
+  { title: "Phone cameras", icon: Smartphone, types: ["mobile_camera"], page: "drones" },
+  { title: "Drones", icon: Drone, types: ["drone_feed"], page: "drones" },
   {
     title: "IoT sensors",
     icon: RadioTower,
@@ -110,10 +170,12 @@ const KINDS: { title: string; icon: LucideIcon; types: DeviceType[]; page: Page 
     page: "devices",
   },
   { title: "QR scanners", icon: QrCode, types: ["qr_scanner"], page: "devices" },
+  { title: "CMS", icon: Clapperboard, types: ["cms_connector"], page: "cms" },
+  { title: "Company databases", icon: Database, types: ["directory_sync"], page: "database" },
   {
     title: "Other systems (API)",
     icon: Webhook,
-    types: ["third_party_api", "cms_connector", "directory_sync", "visitor_system"],
+    types: ["third_party_api", "visitor_system"],
     page: "devices",
   },
 ];
@@ -234,8 +296,20 @@ export function IntegrationApp() {
       )}
       {watching && <CameraPicture camera={watching} onClose={() => setWatching(null)} />}
       {page === "sensors" && <SensorsTab />}
-      {page === "devices" && (
-        <OtherDevices own={own} setOwn={setOwn} rows={devices} tests={tests} />
+      {(page === "drones" || page === "devices" || page === "cms" || page === "database") && (
+        <OtherDevices
+          key={page}
+          group={GROUPS[page]}
+          own={own}
+          setOwn={setOwn}
+          rows={devices}
+          tests={tests}
+        >
+          {page === "database" && <DatabaseStatus />}
+        </OtherDevices>
+      )}
+      {page === "messages" && (
+        <Messages onSites={() => open("sites")} onTeam={() => open("team")} />
       )}
       {page === "servers" && <GatewaySettingsPanel videoOnly />}
       {page === "tests" && <TestsAndErrors devices={devices} tests={tests} />}
@@ -293,6 +367,7 @@ function Overview({
 }) {
   const { connected, failing, waiting, noPlace } = useDeviceStats(devices);
   const { gatewayConfig } = useCameraPlatform();
+  const { facilities } = useFacilities();
   const realCameras = devices.filter(
     (d) => d.source === "camera" && d.connectivityStatus !== "simulated_test",
   );
@@ -399,6 +474,22 @@ function Overview({
             onOpen: () => open("devices"),
           },
           {
+            title: "Add your CMS and company databases",
+            text: "The video management systems you have, and HR or other lists.",
+            isDone: devices.some(
+              (d) =>
+                (d.deviceType === "cms_connector" || d.deviceType === "directory_sync") &&
+                d.address,
+            ),
+            onOpen: () => open("cms"),
+          },
+          {
+            title: "Send alerts to Jira, email and WhatsApp",
+            text: "Major alerts reach the security team even when nobody looks at the screen.",
+            isDone: facilities.some((f) => f.rules?.helpWhatsapp),
+            onOpen: () => open("messages"),
+          },
+          {
             title: "Give each device its place",
             text:
               noPlace.length === 0
@@ -431,11 +522,15 @@ const EMPTY_DEVICE = {
 };
 
 function OtherDevices({
+  group,
+  children,
   own,
   setOwn,
   rows,
   tests,
 }: {
+  group: { title: string; description: string; add: string; types: [DeviceType, ...DeviceType[]] };
+  children?: React.ReactNode;
   own: UnifiedDeviceRecord[];
   setOwn: React.Dispatch<React.SetStateAction<UnifiedDeviceRecord[]>>;
   rows: DeviceRow[];
@@ -443,21 +538,26 @@ function OtherDevices({
 }) {
   const [editing, setEditing] = useState<Partial<UnifiedDeviceRecord> | null>(null);
   const [removing, setRemoving] = useState<UnifiedDeviceRecord | null>(null);
-  const mine = rows.filter((d) => d.source === "own");
+  const mine = rows.filter((d) => d.source === "own" && group.types.includes(d.deviceType));
   return (
     <>
       <PageHeader
-        title="Other devices"
-        description="Access control, QR scanners, RFID readers, drones, and systems of other companies."
+        title={group.title}
+        description={group.description}
         action={
           <Button type="button" onClick={() => setEditing({})}>
             <Plus className="size-4" aria-hidden="true" />
-            Add a device
+            {group.add}
           </Button>
         }
       />
+      {children}
       {mine.length === 0 ? (
-        <EmptyState icon={Cpu} title="No devices yet" description="Press Add a device to begin." />
+        <EmptyState
+          icon={Cpu}
+          title="Nothing here yet"
+          description={`Press ${group.add} to begin.`}
+        />
       ) : (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {mine.map((d) => {
@@ -531,6 +631,7 @@ function OtherDevices({
       {editing && (
         <DeviceForm
           device={editing}
+          types={group.types}
           codes={own.filter((d) => d.id !== editing.id).map((d) => d.deviceCode)}
           onClose={() => setEditing(null)}
           onSave={(next) => {
@@ -573,17 +674,19 @@ function OtherDevices({
 
 function DeviceForm({
   device,
+  types,
   codes,
   onClose,
   onSave,
 }: {
   device: Partial<UnifiedDeviceRecord>;
+  types: [DeviceType, ...DeviceType[]];
   codes: string[];
   onClose: () => void;
   onSave: (device: UnifiedDeviceRecord) => void;
 }) {
   const { facilities } = useFacilities();
-  const [draft, setDraft] = useState({ ...EMPTY_DEVICE, ...device });
+  const [draft, setDraft] = useState({ ...EMPTY_DEVICE, deviceType: types[0], ...device });
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
   const site = facilities.find((f) => f.id === draft.facilityId);
@@ -618,7 +721,9 @@ function DeviceForm({
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{device.id ? "Change the device" : "Add a device"}</DialogTitle>
+          <DialogTitle>
+            {device.id ? `Change ${device.name}` : `Add: ${DEVICE_TYPES[draft.deviceType]}`}
+          </DialogTitle>
           <DialogDescription>Passwords and keys are never written here.</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="space-y-4">
@@ -630,9 +735,9 @@ function DeviceForm({
                 value={draft.deviceType}
                 onChange={(e) => set({ deviceType: e.target.value as DeviceType })}
               >
-                {Object.entries(DEVICE_TYPES).map(([id, name]) => (
+                {types.map((id) => (
                   <option key={id} value={id}>
-                    {name}
+                    {DEVICE_TYPES[id]}
                   </option>
                 ))}
               </select>

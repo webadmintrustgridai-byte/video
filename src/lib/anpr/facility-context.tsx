@@ -15,6 +15,7 @@ import { ALL_LOCATIONS, assignCamera } from "./location-scope";
 import { useRecordsDb, type RecordsDb } from "./records-db";
 import { useSharedRefresh } from "./use-shared-refresh";
 import type { ManufacturingFacility } from "./facility-types";
+import { withPublicPlace } from "./site-gates";
 import { NEW_SITE_RULES } from "./site-rules";
 import type { CameraRecord } from "./types";
 
@@ -189,7 +190,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   };
 
   const createFacility = async (input: ManufacturingFacility) => {
-    const facility = { ...input, rules: input.rules ?? NEW_SITE_RULES };
+    const facility = withPublicPlace({ ...input, rules: input.rules ?? NEW_SITE_RULES });
     const exists = facilities.some(
       (item) =>
         item.facilityId.toLowerCase() === facility.facilityId.toLowerCase() ||
@@ -226,7 +227,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     setFacilities(next);
   };
 
-  const updateFacility = async (facility: ManufacturingFacility) => {
+  const updateFacility = async (input: ManufacturingFacility) => {
+    const facility = withPublicPlace(input);
     const duplicate = facilities.find(
       (item) =>
         item.id !== facility.id &&

@@ -23,12 +23,38 @@ or opens one with its pass number and mobile number.
 If you ran an older `setup-all.sql` before, run the new one again. It adds the site safety records (script `007`) and
 the site rules, and keeps everything already saved.
 
-Two small optional files, for a project that is already set up:
+For a project that is already set up, run these:
 
-| File                                                       | What it does                                                                               |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [laptop-photo.sql](./laptop-photo.sql)                     | Lets visitors add a photo of their laptop. Until it is run, the photo button stays hidden. |
-| [rename-to-trustgrid-ai.sql](./rename-to-trustgrid-ai.sql) | Writes the company name in full, TRUSTGRID.AI, in the names of locations.                  |
+| File                                                       | What it does                                                                                                                                                                                  |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [update-now.sql](./update-now.sql)                         | **Run this once.** Adds the tables for company locations, gates and IP cameras, the list of alerts sent to Jira and email, and the visitor's laptop photo. It keeps everything already saved. |
+| [rename-to-trustgrid-ai.sql](./rename-to-trustgrid-ai.sql) | Writes the company name in full, TRUSTGRID.AI, in the names of locations.                                                                                                                     |
+
+The apps save locations as before. Three tables are filled from them by the database itself, and can
+only be read:
+
+| Table               | One row for each                                                               |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `company_locations` | Location: company, address, latitude and longitude                             |
+| `company_gates`     | Gate: its location, and if visitors and vehicles may use it                    |
+| `ip_cameras`        | IP camera: its location and address, always without the user name and password |
+
+### Jira and email
+
+Major alerts become one Jira ticket and one email to the security team. In Vercel, open the project
+**gatewatch-integration**, then **Settings**, **Environment Variables**, add these yourself, and
+publish again. They stay on the server.
+
+| For   | Names                                                                          |
+| ----- | ------------------------------------------------------------------------------ |
+| Jira  | `JIRA_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT_KEY`                 |
+| Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` (optional) |
+
+For Jira, use a project of its own for alerts. Then the tickets do not mix with other work.
+`JIRA_URL` can be any link of your Jira site. Tickets are made as type Task; if the project has no
+Task, write its type in `JIRA_ISSUE_TYPE`. Make the token at
+<https://id.atlassian.com/manage-profile/security/api-tokens> with **Create API token**, the one
+without scopes. After publishing, open **Integration**, **Jira & messages** and press **Test Jira**.
 
 ## 2. Create the first administrator
 

@@ -35,6 +35,7 @@ import {
 import type { DetailTable } from "@/lib/anpr/detail-table";
 import { useFacilities } from "@/lib/anpr/facility-context";
 import { vehicleGroups } from "@/lib/anpr/gate-counts";
+import { useWhoseVehicle } from "@/lib/anpr/use-whose-vehicle";
 import { facilityCameraScope, inScope, visitInScope } from "@/lib/anpr/location-scope";
 import { useMasterData } from "@/lib/anpr/master-data-context";
 import { useRegistry } from "@/lib/anpr/registry-context";
@@ -53,6 +54,7 @@ import { LocationSelector } from "./location-selector";
 import { DetailsDialog } from "./ops-details";
 import { PlanPicture } from "./setup-pages";
 import { SharedDataNotice } from "./shared-data-notice";
+import { VehicleKindPill } from "./vehicle-kind-pill";
 
 const GRIDS = [1, 2, 3, 4] as const;
 type Grid = (typeof GRIDS)[number];
@@ -234,6 +236,7 @@ export function ControlRoom({
   const { config } = useSettings();
   const { activeOrganization } = useMasterData();
   const allAlerts = useOpenAlerts();
+  const whose = useWhoseVehicle();
   const demo = useDemoData();
   const now = useClock();
   const theme = useTheme();
@@ -581,8 +584,11 @@ export function ControlRoom({
             {selectedFacility
               ? data.latest.map((v) => (
                   <li key={v.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                    <span className="font-mono font-semibold">{v.plateNumber}</span>
-                    <span className="text-xs text-muted-foreground 2xl:text-base">
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="block font-mono font-semibold">{v.plateNumber}</span>
+                      <VehicleKindPill answer={whose(v.plateNumber)} />
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground 2xl:text-base">
                       {v.exitTimestamp ? "Out" : "In"}{" "}
                       {detailTime(v.exitTimestamp ?? v.entryTimestamp)}
                     </span>

@@ -7,11 +7,13 @@ import {
   DoorOpen,
   Image as ImageIcon,
   ImagePlus,
+  KeyRound,
   Layers,
   ListChecks,
   MapPin,
   MonitorPlay,
   Plus,
+  ShieldCheck,
   SquareDashed,
   Trash2,
   Users,
@@ -44,31 +46,52 @@ import { useMasterData } from "@/lib/anpr/master-data-context";
 import type { PlanMark, SitePlan } from "@/lib/anpr/master-data-types";
 import { planPicture } from "@/lib/anpr/plan-picture";
 import type { CameraRecord } from "@/lib/anpr/types";
+import { NEW_SITE_RULES, rulesOf } from "@/lib/anpr/site-rules";
 import { newUuid } from "@/lib/anpr/uuid";
+
+import { positionText, readPosition, gatesOf, whatsappNumber } from "@/lib/anpr/site-gates";
 
 import { StepList, type AppPage } from "./app-shell";
 import { EMPTY_FACILITY } from "./facility-monitoring-platform";
 import { Field, Problem } from "./form-field";
 import { EmptyState, opsPanel, opsSelect, PageHeader, StatRow } from "./ops-ui";
 import { RegistrationLinks } from "./registration-links";
+import { Gates } from "./setup-gates";
+import { NoSite, PositionField, SitePicker, useSite } from "./setup-parts";
+import { CompanyVehicles, Employees, SecurityTeam } from "./setup-people";
 import { SheetStaffPanel } from "./sheet-staff-panel";
 import { SiteRulesTab } from "./site-rules-tab";
 import { StaffAccessPanel } from "./staff-access-panel";
 
 export type SetupPageId =
-  "start" | "company" | "sites" | "areas" | "plans" | "places" | "rules" | "people";
+  | "start"
+  | "company"
+  | "team"
+  | "people"
+  | "employees"
+  | "vehicles"
+  | "sites"
+  | "gates"
+  | "areas"
+  | "plans"
+  | "places"
+  | "rules";
 type Open = (page: SetupPageId | "overview" | "control") => void;
 
 const inSetup = { section: "Setup", needs: "settings:manage" } as const;
 export const SETUP_PAGES: AppPage<SetupPageId>[] = [
   { id: "start", label: "Start", icon: ListChecks, ...inSetup },
   { id: "company", label: "Company", icon: Building2, ...inSetup },
+  { id: "team", label: "Security team", icon: ShieldCheck, ...inSetup },
+  { id: "people", label: "Staff & links", icon: KeyRound, ...inSetup },
+  { id: "employees", label: "Employees", icon: Users, ...inSetup },
+  { id: "vehicles", label: "Vehicles", icon: Car, ...inSetup },
   { id: "sites", label: "Locations", icon: MapPin, ...inSetup },
+  { id: "gates", label: "Gates", icon: DoorOpen, ...inSetup },
   { id: "areas", label: "Floors & areas", icon: Layers, ...inSetup },
   { id: "plans", label: "Floor plans", icon: ImageIcon, ...inSetup },
   { id: "places", label: "Device places", icon: Camera, ...inSetup },
   { id: "rules", label: "Visitor rules", icon: ClipboardCheck, ...inSetup },
-  { id: "people", label: "Staff & links", icon: Users, ...inSetup },
 ];
 
 const INDUSTRIES = [
@@ -105,7 +128,11 @@ export function SetupPage({
     <>
       {page === "start" && <Start open={open} hasDevices={hasDevices} />}
       {page === "company" && <Company />}
+      {page === "team" && <SecurityTeam onLogins={() => open("people")} />}
+      {page === "employees" && <Employees />}
+      {page === "vehicles" && <CompanyVehicles />}
       {page === "sites" && <Sites />}
+      {page === "gates" && <Gates onAddSite={() => open("sites")} />}
       {page === "areas" && <Areas onAddSite={() => open("sites")} />}
       {page === "plans" && <Plans onAddSite={() => open("sites")} />}
       {page === "places" && <DevicePlaces onAddSite={() => open("sites")} />}
@@ -122,6 +149,8 @@ function siteTable(sites: ManufacturingFacility[]) {
     ["Company", (f) => f.companyName],
     ["City", (f) => f.city],
     ["State", (f) => f.state],
+    ["Map position", (f) => (f.latitude === null ? "" : `${f.latitude}, ${f.longitude}`)],
+    ["Gates", (f) => gatesOf(f).length],
     ["Areas", (f) => f.locations.length],
     ["Cameras", (f) => f.videoSources.length],
     ["Visitor parking", (f) => f.visitorParking ?? 0],
@@ -133,12 +162,106 @@ function Start({ open, hasDevices }: { open: Open; hasDevices: boolean }) {
   const { hasPermission } = useAuth();
   const { facilities } = useFacilities();
   const { cameras } = useCameraPlatform();
-  const { activeOrganization } = useMasterData();
+  const { activeOrganization, employees, vehicleAssociations } = useMasterData();
   const plans = activeOrganization.plans ?? [];
   const areas = facilities.flatMap((f) => f.locations.map((l) => ({ ...l, site: f.name })));
   const placed = cameras.filter((c) => facilityForCamera(facilities, c.cameraId));
   const parking = facilities.reduce((sum, f) => sum + (f.visitorParking ?? 0), 0);
-  const siteName = (id: string) => facilities.find((f) => f.id === id)?.name ?? "";
+  const openSites = facilities.filter((f) => f.status === "ACTIVE");
+  const hasSites = openSites.length > 0;
+  const linkedVehicles = vehicleAssociations.filter(
+    (a) => a.isActive && (a.subjectType === "employee" || a.subjectType === "company"),
+  );
+
+  /** What daily work needs. `without` says what does not work until it is done. */
+  const needed = [
+    {
+      title: "Company",
+      text: "Name, company ID, industry and number of employees.",
+      without: "the form and passes have no company name",
+      isDone: Boolean(activeOrganization.industry),
+      onOpen: () => open("company"),
+    },
+    {
+      title: "Security team",
+      text: "The security head, supervisors and guards.",
+      without: "nobody is told about an alert",
+      isDone: activeOrganization.securityContacts.length > 1,
+      onOpen: () => open("team"),
+    },
+    {
+      title: "Employees and structure",
+      text: "Employee IDs, departments and managers. Upload one file.",
+      without: "the system does not know who works here",
+      isDone: employees.length > 0,
+      onOpen: () => open("employees"),
+    },
+    {
+      title: "Employee and company vehicles",
+      text: "Number plates, with the employee ID of the owner.",
+      without: "an employee's vehicle looks the same as a stranger's",
+      isDone: linkedVehicles.length > 0,
+      onOpen: () => open("vehicles"),
+    },
+    {
+      title: "Locations",
+      text: "Every branch, with its address and place on the map.",
+      without: "visitors cannot choose where to go",
+      isDone: hasSites && openSites.every((f) => f.latitude !== null),
+      onOpen: () => open("sites"),
+    },
+    {
+      title: "Gates",
+      text: "Every gate, and which ones visitors may use.",
+      without: "the pass cannot say where to come in",
+      isDone: hasSites && openSites.every((f) => gatesOf(f).some((g) => g.visitors)),
+      onOpen: () => open("gates"),
+    },
+    {
+      title: "Buildings, floors and areas",
+      text: "Reception, offices and closed areas.",
+      without: "nobody can be stopped at a closed area",
+      isDone: areas.length > 0,
+      onOpen: () => open("areas"),
+    },
+    {
+      title: "Visitor rules",
+      text: "What the visitor form asks, visiting hours and approval.",
+      without: "visits are not approved by anyone",
+      isDone: hasSites && openSites.every((f) => (f.rules?.approvals ?? []).length > 0),
+      onOpen: () => open("rules"),
+    },
+    ...(hasPermission("cameras:manage")
+      ? [
+          {
+            title: "Connect your devices",
+            text: "Cameras, sensors and other systems, in the Integration part.",
+            without: "the Control Room has no live pictures",
+            isDone: hasDevices,
+            onOpen: () => open("overview"),
+          },
+        ]
+      : []),
+  ];
+  const missing = needed.filter((s) => !s.isDone);
+  const steps = needed.map(({ without, ...s }) => ({
+    ...s,
+    text: s.isDone ? s.text : `${s.text} Without it, ${without}.`,
+  }));
+  const later = [
+    {
+      title: "Floor plans",
+      text: "Upload the layout and mark gates, areas and cameras on it.",
+      isDone: plans.length > 0,
+      onOpen: () => open("plans"),
+    },
+    {
+      title: "Where each camera is",
+      text: "Give every camera its location and area.",
+      isDone: cameras.length > 0 && placed.length === cameras.length,
+      onOpen: () => open("places"),
+    },
+  ];
 
   return (
     <>
@@ -154,6 +277,25 @@ function Start({ open, hasDevices }: { open: Open; hasDevices: boolean }) {
           )
         }
       />
+      <section aria-label="Ready for daily work" className={`${opsPanel} space-y-2`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-semibold">
+            {missing.length === 0
+              ? "Ready for daily work"
+              : `${missing.length} ${missing.length === 1 ? "step" : "steps"} left before daily work can start`}
+          </h2>
+          {missing[0] && (
+            <Button type="button" className="h-10" onClick={missing[0].onOpen}>
+              Next: {missing[0].title}
+            </Button>
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {missing.length === 0
+            ? "Guards use the Command Center, visitors use the visitor app, and the Control Room shows it live."
+            : "Cameras can be connected and tested while the lists are being filled in."}
+        </p>
+      </section>
       <StatRow
         label="What is set up"
         stats={[
@@ -164,6 +306,18 @@ function Start({ open, hasDevices }: { open: Open; hasDevices: boolean }) {
             tone: "navy",
             details: () => siteTable(facilities),
             onClick: () => open("sites"),
+          },
+          {
+            label: "Employees",
+            value: employees.length,
+            icon: Users,
+            details: () =>
+              tableOf(employees, [
+                ["Employee ID", (e) => e.employeeCode],
+                ["Name", (e) => e.fullName],
+                ["Department", (e) => e.department],
+              ]),
+            onClick: () => open("employees"),
           },
           {
             label: "Areas",
@@ -177,20 +331,6 @@ function Start({ open, hasDevices }: { open: Open; hasDevices: boolean }) {
                 ["Floor", (a) => a.floorNumber],
               ]),
             onClick: () => open("areas"),
-          },
-          {
-            label: "Floor plans",
-            value: plans.length,
-            icon: ImageIcon,
-            details: () =>
-              tableOf(plans, [
-                ["Plan", (p) => p.name],
-                ["Location", (p) => siteName(p.facilityId)],
-                ["Building", (p) => p.building],
-                ["Floor", (p) => p.floor],
-                ["Marks", (p) => p.marks.length],
-              ]),
-            onClick: () => open("plans"),
           },
           {
             label: "Cameras with a place",
@@ -216,57 +356,8 @@ function Start({ open, hasDevices }: { open: Open; hasDevices: boolean }) {
           },
         ]}
       />
-      <StepList
-        label="Setup steps"
-        steps={[
-          {
-            title: "Company details",
-            text: "Name, company ID, industry and contact.",
-            isDone: Boolean(activeOrganization.industry),
-            onOpen: () => open("company"),
-          },
-          {
-            title: "Locations",
-            text: "Every branch, with its address and parking places.",
-            isDone: facilities.length > 0,
-            onOpen: () => open("sites"),
-          },
-          {
-            title: "Buildings, floors and areas",
-            text: "Gates, reception, offices and closed areas.",
-            isDone: areas.length > 0,
-            onOpen: () => open("areas"),
-          },
-          {
-            title: "Floor plans",
-            text: "Upload the layout and mark gates, areas and cameras on it.",
-            isDone: plans.length > 0,
-            onOpen: () => open("plans"),
-          },
-          {
-            title: "Where each camera is",
-            text: "Give every camera its location and area.",
-            isDone: cameras.length > 0 && placed.length === cameras.length,
-            onOpen: () => open("places"),
-          },
-          {
-            title: "Visitor rules",
-            text: "What the visitor form asks, visiting hours and approval.",
-            isDone: facilities.some((f) => Object.keys(f.rules ?? {}).length > 0),
-            onOpen: () => open("rules"),
-          },
-          ...(hasPermission("cameras:manage")
-            ? [
-                {
-                  title: "Connect your devices",
-                  text: "Cameras, sensors and other systems, in the Integration part.",
-                  isDone: hasDevices,
-                  onOpen: () => open("overview"),
-                },
-              ]
-            : []),
-        ]}
-      />
+      <StepList label="Needed for daily work" steps={steps} />
+      <StepList label="Can wait" steps={later} />
     </>
   );
 }
@@ -297,6 +388,7 @@ function Company() {
       name: text("name"),
       slug,
       industry: text("industry"),
+      headcount: Number(text("headcount") || 0),
       timezone: text("timezone"),
       securityContacts: [
         {
@@ -392,6 +484,12 @@ function Company() {
           {box("contactName", "Main contact", contact?.name ?? "")}
           {box("contactPhone", "Contact phone", contact?.phone ?? "", { type: "tel" })}
           {box("contactEmail", "Contact email", contact?.email ?? "", { type: "email" })}
+          {box("headcount", "Number of employees", String((!isNew && company.headcount) || ""), {
+            type: "number",
+            inputMode: "numeric",
+            min: 0,
+            max: 999999,
+          })}
           <Field name="timezone" label="Time zone">
             <select
               id="reg-timezone"
@@ -427,10 +525,21 @@ function Sites() {
   const { facilities, createFacility, updateFacility } = useFacilities();
   const { activeOrganization } = useMasterData();
   const [editing, setEditing] = useState<ManufacturingFacility | null>(null);
+  const [position, setPosition] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const isNew = editing !== null && !facilities.some((f) => f.id === editing.id);
+  const edit = (facility: ManufacturingFacility) => {
+    setError(null);
+    setPosition(
+      facility.latitude !== null && facility.longitude !== null
+        ? positionText([facility.latitude, facility.longitude])
+        : "",
+    );
+    setEditing(facility);
+  };
 
   const start = () =>
-    setEditing({
+    edit({
       ...EMPTY_FACILITY,
       id: newUuid(),
       facilityId: `MF-${String(facilities.length + 1).padStart(4, "0")}`,
@@ -444,8 +553,21 @@ function Sites() {
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
     const now = new Date().toISOString();
+    const place = readPosition(position);
+    if (position.trim() && !place) {
+      return setError("Write the map position like this: 12.971600, 80.220900");
+    }
+    const helpWhatsapp = text("helpWhatsapp");
+    if (helpWhatsapp && !whatsappNumber(helpWhatsapp)) {
+      return setError("Check the WhatsApp number");
+    }
+    setError(null);
+    const rules = isNew ? NEW_SITE_RULES : rulesOf(editing);
     const next: ManufacturingFacility = {
       ...editing,
+      latitude: place?.[0] ?? null,
+      longitude: place?.[1] ?? null,
+      rules: { ...rules, helpWhatsapp, form: { ...rules.form, listed: form.has("listed") } },
       name: text("name"),
       facilityId: text("facilityId"),
       companyName: text("companyName"),
@@ -536,9 +658,10 @@ function Sites() {
                   </p>
                 </div>
               </div>
-              <dl className="grid grid-cols-3 gap-2 text-center">
+              <dl className="grid grid-cols-4 gap-1.5 text-center">
                 {(
                   [
+                    ["Gates", gatesOf(f).length],
                     ["Areas", f.locations.length],
                     ["Cameras", f.videoSources.length],
                     ["Parking", f.visitorParking ?? 0],
@@ -555,7 +678,7 @@ function Sites() {
                 variant="outline"
                 className="mt-auto h-10"
                 aria-label={`Change ${f.name}`}
-                onClick={() => setEditing(f)}
+                onClick={() => edit(f)}
               >
                 Change
               </Button>
@@ -586,6 +709,17 @@ function Sites() {
               {box("contactName", "Contact name")}
               {box("contactPhone", "Contact phone", { type: "tel" })}
               {box("contactEmail", "Contact email", { type: "email" })}
+              <Field name="helpWhatsapp" label="Security's WhatsApp number (optional)">
+                <Input
+                  id="reg-helpWhatsapp"
+                  name="helpWhatsapp"
+                  type="tel"
+                  className="h-11"
+                  maxLength={20}
+                  placeholder="98765 43210"
+                  defaultValue={editing?.rules?.helpWhatsapp ?? ""}
+                />
+              </Field>
               {box("visitorParking", "Visitor parking places", {
                 type: "number",
                 inputMode: "numeric",
@@ -597,6 +731,22 @@ function Sites() {
                 ["INACTIVE", "Closed"],
               ])}
             </div>
+            <PositionField
+              name="position"
+              label="Map position (latitude, longitude)"
+              value={position}
+              onChange={setPosition}
+            />
+            <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+              <input
+                type="checkbox"
+                name="listed"
+                className="size-5 accent-primary"
+                defaultChecked={isNew || rulesOf(editing).form.listed}
+              />
+              Visitors of the company can choose this location in the form
+            </label>
+            <Problem text={error} />
             <Button type="submit" className="h-11 w-full">
               Save location
             </Button>
@@ -604,50 +754,6 @@ function Sites() {
         </DialogContent>
       </Dialog>
     </>
-  );
-}
-
-/** Which location the page is about. */
-function useSite() {
-  const { facilities, selectedFacility, selectFacility } = useFacilities();
-  return {
-    facilities,
-    site: selectedFacility ?? facilities[0] ?? null,
-    choose: selectFacility,
-  };
-}
-
-function SitePicker() {
-  const { facilities, site, choose } = useSite();
-  return (
-    <label className="flex items-center gap-2 text-sm">
-      <span className="text-muted-foreground">Location</span>
-      <select
-        className={`${opsSelect} h-10 sm:w-60`}
-        value={site?.id ?? ""}
-        onChange={(e) => choose(e.target.value)}
-      >
-        {facilities.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function NoSite({ onAdd }: { onAdd: () => void }) {
-  return (
-    <EmptyState
-      icon={MapPin}
-      title="Add a location first"
-      action={
-        <Button type="button" onClick={onAdd}>
-          Add a location
-        </Button>
-      }
-    />
   );
 }
 

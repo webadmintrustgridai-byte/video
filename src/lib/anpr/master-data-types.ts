@@ -83,6 +83,8 @@ export interface OrganizationRecord {
   /** Set in the Setup part of the Integration app. */
   industry?: string;
   plans?: SitePlan[];
+  /** How many people work here, as the company says. */
+  headcount?: number;
   status: "ACTIVE" | "SUSPENDED" | "ARCHIVED";
   timezone: string;
   retentionDaysDetections: number;
@@ -96,7 +98,15 @@ export interface OrganizationRecord {
     allow24x7?: boolean;
   };
   holidayCalendar: Array<{ date: string; name: string }>;
-  securityContacts: Array<{ name: string; role: string; phone: string; email: string }>;
+  /** The first is the main contact. The others handle security. */
+  securityContacts: Array<{
+    name: string;
+    role: string;
+    phone: string;
+    email: string;
+    /** The location they look after. Empty: every location. */
+    facilityId?: string;
+  }>;
   emergencyContacts: Array<{ name: string; service: string; phone: string }>;
   escalationMatrix: Array<{
     level: number;
@@ -135,6 +145,8 @@ export interface EmployeeMasterRecord {
   fullName: string;
   department: string;
   designation: string;
+  /** The employee ID of their manager. */
+  managerCode?: string;
   email: string;
   phone: string;
   canApproveVisitors: boolean;

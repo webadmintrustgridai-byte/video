@@ -42,6 +42,7 @@ import { itemPhoto, photoFromVideo, smallPhoto } from "@/lib/anpr/visit-photo";
 
 import { Field, Problem } from "./form-field";
 import { opsSelect } from "./ops-ui";
+import { PlaceNote } from "./place-note";
 import { VisitTime } from "./visit-time";
 
 export type Send = (action: string, body: Record<string, unknown>) => Promise<Row>;
@@ -934,7 +935,7 @@ export function RegisterForm({
             >
               <div className="grid gap-4 sm:grid-cols-2">
                 {!own && sites.length > 1 && (
-                  <Field name="site" label="Site">
+                  <Field name="site" label="Location">
                     <select
                       id="reg-site"
                       className={`${opsSelect} h-11`}
@@ -952,6 +953,11 @@ export function RegisterForm({
                     </select>
                   </Field>
                 )}
+                <PlaceNote
+                  place={rules.form.place}
+                  hasVehicle={hasVehicle}
+                  className="sm:col-span-2"
+                />
                 {pick("visitor_type", "Type of visit", [...oldType, ...types], {
                   value: visitType,
                   onChange: (e) => setVisitType(e.target.value),

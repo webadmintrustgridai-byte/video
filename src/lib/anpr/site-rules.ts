@@ -1,4 +1,5 @@
 import type { FacilityLocation, ManufacturingFacility } from "./facility-types";
+import type { Position, PublicPlace, SiteGate } from "./site-gates";
 
 // What each site decides for itself. Saved with the site, so every site can differ.
 // docs/database/shared-access.sql and apps-script/Code.gs read the same names.
@@ -127,7 +128,14 @@ export interface SiteRules {
     safetyText: string;
     /** Other sites' forms may offer this site. */
     listed: boolean;
+    /** Where to go and which gate to use. Made from the setup by `withPublicPlace`. */
+    place?: PublicPlace;
   };
+  gates?: SiteGate[];
+  /** The corners of the site, in order. */
+  perimeter?: Position[];
+  /** Visitors may write to or call this number on WhatsApp. */
+  helpWhatsapp?: string;
   /** Null: visitors may come at any time. */
   hours: { from: string; to: string; days: number[]; slotMinutes: number } | null;
   departments: string[];
@@ -206,6 +214,7 @@ export const NEW_SITE_RULES: SiteRules = {
     ...NO_RULES.form,
     safetyText:
       "I will follow the site's safety rules, stay with my host, and go only to the areas on my pass.",
+    listed: true,
   },
   hours: { from: "09:00", to: "18:00", days: [1, 2, 3, 4, 5, 6], slotMinutes: 30 },
   departments: ["Administration", "Human Resources", "Production", "Maintenance", "Stores"],

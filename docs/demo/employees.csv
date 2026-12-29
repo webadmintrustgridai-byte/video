@@ -1,0 +1,9 @@
+Employee ID,Name,Department,Role,Manager ID,Email,Phone
+DEMO-001,Anita Rao,Administration,Plant head,,anita.rao@example.com,9840010001
+DEMO-002,Karthik Iyer,Production,Production manager,DEMO-001,karthik.iyer@example.com,9840010002
+DEMO-003,Meena Das,Production,Line supervisor,DEMO-002,meena.das@example.com,9840010003
+DEMO-004,Joseph Mathew,Production,Technician,DEMO-003,joseph.mathew@example.com,9840010004
+DEMO-005,Farah Khan,Human Resources,HR manager,DEMO-001,farah.khan@example.com,9840010005
+DEMO-006,Ravi Kumar,Security,Security head,DEMO-001,ravi.kumar@example.com,9840010006
+DEMO-007,Divya Nair,Security,Shift supervisor,DEMO-006,divya.nair@example.com,9840010007
+DEMO-008,Suresh Babu,Maintenance,Maintenance manager,DEMO-001,suresh.babu@example.com,9840010008

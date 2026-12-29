@@ -1,6 +1,7 @@
 import { useAuth } from "./auth-context";
 import { useCameraPlatform } from "./camera-context";
 import { useFacilities } from "./facility-context";
+import { facilityForCamera } from "./location-scope";
 import { useRegistry } from "./registry-context";
 import { useSiteOps } from "./site-ops-context";
 import { openOverstayAlerts, useOptionalSiteSafety } from "./site-safety-context";
@@ -17,6 +18,14 @@ export function useOpenAlerts() {
   return [
     ...overstays.map((a) => ({
       id: a.id,
+      // Every reminder about one visit belongs to the same ticket.
+      ticketId: `OVERSTAY-${a.visitor.id}`,
+      kind: "overstay",
+      // Samples are never sent on.
+      isMajor: !a.visitor.demo,
+      // Without the name, for the message that leaves this system.
+      publicTitle: "Visitor overstay",
+      facilityId: a.visitor.facilityId,
       title: `Overstay: ${a.visitor.name}`,
       text: `Tell ${a.step.who}`,
       place: facilities.find((f) => f.id === a.visitor.facilityId)?.name ?? "",
@@ -32,6 +41,11 @@ export function useOpenAlerts() {
       .filter((a) => a.status === "UNACKNOWLEDGED")
       .map((a) => ({
         id: a.id,
+        ticketId: a.id,
+        kind: "watchlist",
+        isMajor: true,
+        publicTitle: `Watchlist vehicle ${a.vehicleNumber}`,
+        facilityId: facilityForCamera(facilities, a.cameraId)?.id ?? "",
         title: `Watchlist vehicle ${a.vehicleNumber}`,
         text: a.reason,
         place: a.cameraName || a.location,
@@ -42,6 +56,11 @@ export function useOpenAlerts() {
       .filter((a) => !a.acknowledged)
       .map((a) => ({
         id: a.id,
+        ticketId: a.id,
+        kind: "camera",
+        isMajor: a.severity === "critical",
+        publicTitle: `Camera ${a.eventType}: ${a.cameraName}`,
+        facilityId: facilityForCamera(facilities, a.cameraId)?.id ?? "",
         title: `Camera ${a.eventType}`,
         text: a.message,
         place: a.cameraName,

@@ -1,6 +1,7 @@
 import { CITY_COORDINATES } from "./india-geo";
 import type { FacilityLocation, ManufacturingFacility } from "./facility-types";
 import { assignCamera, facilityForCamera } from "./location-scope";
+import { withPublicPlace, type SiteGate } from "./site-gates";
 import { NEW_SITE_RULES, ZONE_PRESETS, type SiteRules } from "./site-rules";
 import type { CameraRecord } from "./types";
 
@@ -51,9 +52,25 @@ export const DEMO_RULES: SiteRules = {
 
 /** Sample sites made by an older version have no rules or areas yet. */
 export function withDemoRules(facility: ManufacturingFacility): ManufacturingFacility {
-  if (!isDemoSite(facility) || (facility.rules && Object.keys(facility.rules).length > 0)) {
-    return facility;
-  }
+  if (!isDemoSite(facility) || facility.rules?.gates) return facility;
+  const rules = Object.keys(facility.rules ?? {}).length > 0 ? facility.rules : DEMO_RULES;
+  const gate = (
+    name: string,
+    visitors: boolean,
+    vehicles: boolean,
+    directions: string,
+    step: number,
+  ) =>
+    ({
+      id: `${facility.id}-gate-${step}`,
+      name,
+      visitors,
+      vehicles,
+      directions,
+      ...(facility.latitude !== null && facility.longitude !== null
+        ? { position: [facility.latitude + step * 0.0006, facility.longitude + step * 0.0004] }
+        : {}),
+    }) as SiteGate;
   const areas = DEMO_AREAS.map((name, i): FacilityLocation => ({
     id: `${facility.id}-area-${i}`,
     name,
@@ -67,11 +84,18 @@ export function withDemoRules(facility: ManufacturingFacility): ManufacturingFac
     status: "ACTIVE",
     access: ZONE_PRESETS[name]!,
   }));
-  return {
+  return withPublicPlace({
     ...facility,
-    rules: DEMO_RULES,
+    rules: {
+      ...rules,
+      gates: [
+        gate("Main gate", true, true, "Opposite the bus stop", 0),
+        gate("Reception gate", true, false, "Next to the car park, on foot", 1),
+        gate("Goods gate", false, true, "Trucks only", 2),
+      ],
+    },
     locations: facility.locations.length > 0 ? facility.locations : areas,
-  };
+  });
 }
 
 /** Adds sample sites and spreads any camera without a site across the first four. */

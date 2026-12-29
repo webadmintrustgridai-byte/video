@@ -36,6 +36,7 @@ export type SharedName =
   | "safety_permits"
   | "security_checks"
   | "sensor_events"
+  | "sent_alerts"
   | "sensors"
   | "vehicle_associations"
   | "vehicle_meta"

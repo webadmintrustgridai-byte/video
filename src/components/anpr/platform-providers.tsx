@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 
+import { AlertSender } from "@/components/anpr/alert-sender";
 import { AccountGate } from "@/components/anpr/account-gate";
 import { LoginGate } from "@/components/anpr/login-gate";
 import { ANPRProvider } from "@/lib/anpr/anpr-context";
@@ -42,7 +43,10 @@ export function PlatformProviders({
                             <SensorProvider>
                               <SiteOpsProvider>
                                 <SiteSafetyProvider>
-                                  <RegistrationsProvider>{children}</RegistrationsProvider>
+                                  <RegistrationsProvider>
+                                    <AlertSender />
+                                    {children}
+                                  </RegistrationsProvider>
                                 </SiteSafetyProvider>
                               </SiteOpsProvider>
                             </SensorProvider>
